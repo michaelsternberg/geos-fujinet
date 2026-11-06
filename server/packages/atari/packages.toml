@@ -31,7 +31,7 @@ description = "FujiNet Epson: prints on FujiNet's printer (Epson 80 on its web p
 
 [package.synack]
 category = "Games"
-description = "SYN-ACK WIRE: online multiplayer through FujiNet. Install its instructions too (SYN-ACK WIRE ?)."
+description = "SYN-ACK WIRE: online multiplayer through FujiNet. Install its instructions too (SYN-ACK Help)."
 
 [package.synack-help]
 category = "Games"
