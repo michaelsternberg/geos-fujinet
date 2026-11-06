@@ -15,9 +15,10 @@ XEX        = $(GEOS_ATARI)/build/atari_130_bigsio/GEOS_BIGSIO.XEX
 BUILD      = build
 ATR        = $(BUILD)/GEOS_FUJINET.ATR
 # the files of the disk, after the apps and the printer driver: DESK TOP, geoWrite, fonts, desk accessories; not
-# the C64's MPS-803 driver (it prints through the C64's serial bus): FujiNet Epson is the disk's printer
+# the C64's MPS-803 driver (it prints through the C64's serial bus): FujiNet Epson is the disk's printer; and
+# Calendar as it is: build/CALENDAR.CVT instead, its years 20xx (../../tools/calendar2000.py)
 BASE_CVT   = $(GEOS_ATARI)/ramdisk/cvt-320k/*
-NOT_BASE   = MPS-803.CVT
+CALENDAR   = $(BUILD)/CALENDAR.CVT
 # the GEOS Store's programs besides the apps
 SAMPLES    = $(GEOS_ATARI)/ramdisk/cvt-128k/EGYPTIAN.CVT $(GEOS_ATARI)/ramdisk/cvt-128k/Yahtzee.cvt \
 	     $(GEOS_ATARI)/ramdisk/cvt-128k/GEOTILE.CVT $(GEOS_ATARI)/ramdisk/cvt-128k/GEOTACTO.CVT \
@@ -36,10 +37,13 @@ geos:
 	@test -d $(GEOS_ATARI) || { echo "no geos-atari at $(GEOS_ATARI): GEOS_ATARI=dir"; exit 1; }
 	$(MAKE) -C $(GEOS_ATARI) bigsio
 
-$(ATR): apps geos | $(BUILD)
-	set --; for f in $(BASE_CVT); do case "$$f" in */$(NOT_BASE)) ;; *) set -- "$$@" "$$f" ;; esac; done; \
-	$(PYTHON) $(GEOS_ATARI)/tools/mkbigatr.py --name FUJINET --xex $(XEX) -o $@ $(APP_CVT) "$$@"
+$(ATR): apps geos $(CALENDAR) | $(BUILD)
+	set --; for f in $(BASE_CVT); do case "$$f" in */MPS-803.CVT|*/CALENDAR.CVT) ;; *) set -- "$$@" "$$f" ;; esac; \
+	done; $(PYTHON) $(GEOS_ATARI)/tools/mkbigatr.py --name FUJINET --xex $(XEX) -o $@ $(APP_CVT) $(CALENDAR) "$$@"
 	$(PYTHON) $(GEOS_ATARI)/tools/geosimg.py check $@
+
+$(CALENDAR): $(GEOS_ATARI)/ramdisk/cvt-320k/CALENDAR.CVT ../../tools/calendar2000.py | $(BUILD)
+	$(PYTHON) ../../tools/calendar2000.py "$<" $@
 
 packages: apps
 	mkdir -p ../../server/packages/atari
