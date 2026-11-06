@@ -4,6 +4,7 @@
     tests/run_app.py ../../apps/build/atari/news.cvt --at 40 60 [--hsio 3] [--instance 8] [--keep DIR]
         --press 70:17 72:13      keys at given seconds (17 down, 16 up, 13 RETURN, or a character)
         --click 80:96,112        a click (96,112 is YES/OK in GEOS's standard dialog box)
+        --printer                FujiNet-PC's printer an Epson 80; its PDF to DIR/paper.pdf at the end
 
 The app is renamed DESK TOP on the disk (as syn-ack-wire's tools/run-geos.sh does), so GEOS starts straight into it.
 Uses geos-atari (GEOS_ATARI, default ../../../geos-atari from here): its `make bigsio`, tools/mkbigatr.py and
@@ -16,6 +17,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GEOS_ATARI = os.path.abspath(os.environ.get("GEOS_ATARI", os.path.join(HERE, "..", "..", "..", "..", "geos-atari")))
@@ -42,6 +46,7 @@ def main():
     p.add_argument("--extra", nargs="*", default=[], help="more .cvt files for the disk")
     p.add_argument("--click", nargs="*", default=[], help="SECONDS:X,Y, a mouse click for GEOS at that point")
     p.add_argument("--mem", action="store_true", help="save the memory at each time too")
+    p.add_argument("--printer", action="store_true", help="FujiNet-PC's printer an Epson 80, its PDF to the work dir")
     p.add_argument("--keys", nargs="*", default=[], help="FRAME:monitor command (e.g. 2600:C 02FC 21)")
     p.add_argument("--press", nargs="*", default=[],
                    help="SECONDS:KEY, a key for GEOS (its keyboard queue): a number (13 RETURN, 17 down, 16 up) "
@@ -76,8 +81,22 @@ def main():
             f"C 3A {x & 0xff:02X} {x >> 8:02X}", f"C 3C {y:02X}", "C 8505 00", "C 39 20"])
         # and the button up again a little later
         extra.setdefault(int(float(sec) * 50) + 10, []).extend(["C 8505 80", "C 39 20"])
+    fn_ini, fetch = [], None
+    if args.printer:
+        fn_ini = ["", "[Printer1]", "type=12", "port=1"]     # Epson 80 (FujiNet's lib/device/sio/printer.h)
+
+        def fetch(web):
+            # FujiNet answers 400 while its printer is busy (a few seconds after the last record)
+            for _ in range(15):
+                try:
+                    with urllib.request.urlopen(f"{web}/print", timeout=30) as r:
+                        open(os.path.join(work, "paper.pdf"), "wb").write(r.read())
+                    return
+                except urllib.error.HTTPError:
+                    time.sleep(2)
     shots = emushot.run(disk, args.at, os.path.join(work, "screen"), fujinet=True, hsio=args.hsio,
-                        instance=args.instance, extra_cmds=extra, dump_mem=args.mem, timeout=int(max(args.at)) * 3 + 120)
+                        instance=args.instance, extra_cmds=extra, dump_mem=args.mem, timeout=int(max(args.at)) * 3 + 120,
+                        fn_ini=fn_ini, before_stop=fetch)
     for s in shots:
         print(s)
     if not args.keep:

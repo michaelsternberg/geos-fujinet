@@ -2,6 +2,7 @@
 #   make [FN_SERVER=N:HTTPS://host] [GEOS_ATARI=dir]     build/GEOS_FUJINET.ATR, for D1: of a FujiNet
 #   make packages                                       the GEOS Store's programs: ../../server/packages/atari
 #   make test-app APP=news AT="70 80" [PRESS=..] [CLICK=..]   an app as DESK TOP in atari800 + FujiNet-PC
+#   make test-printer                                   a test page through FujiNet Epson: build/test-printer/*.png
 
 GEOS_ATARI ?= $(abspath ../../../geos-atari)
 FN_SERVER  ?= N:HTTP://localhost:8089
@@ -9,12 +10,14 @@ PYTHON     ?= python3
 
 APPS_DIR   = ../../apps
 APPS       = fconfig wifi news weather store
-APP_CVT    = $(foreach a,$(APPS),$(APPS_DIR)/build/atari/$(a).cvt)
+APP_CVT    = $(foreach a,$(APPS),$(APPS_DIR)/build/atari/$(a).cvt) $(APPS_DIR)/build/atari/epson.cvt
 XEX        = $(GEOS_ATARI)/build/atari_130_bigsio/GEOS_BIGSIO.XEX
 BUILD      = build
 ATR        = $(BUILD)/GEOS_FUJINET.ATR
-# the files of the disk, after the apps: DESK TOP, geoWrite, fonts, desk accessories
+# the files of the disk, after the apps and the printer driver: DESK TOP, geoWrite, fonts, desk accessories; not
+# the C64's MPS-803 driver (it prints through the C64's serial bus): FujiNet Epson is the disk's printer
 BASE_CVT   = $(GEOS_ATARI)/ramdisk/cvt-320k/*
+NOT_BASE   = MPS-803.CVT
 # the GEOS Store's programs besides the apps
 SAMPLES    = $(GEOS_ATARI)/ramdisk/cvt-128k/EGYPTIAN.CVT $(GEOS_ATARI)/ramdisk/cvt-128k/Yahtzee.cvt \
 	     $(GEOS_ATARI)/ramdisk/cvt-128k/GEOTILE.CVT $(GEOS_ATARI)/ramdisk/cvt-128k/GEOTACTO.CVT \
@@ -34,7 +37,8 @@ geos:
 	$(MAKE) -C $(GEOS_ATARI) bigsio
 
 $(ATR): apps geos | $(BUILD)
-	$(PYTHON) $(GEOS_ATARI)/tools/mkbigatr.py --name FUJINET --xex $(XEX) -o $@ $(APP_CVT) $(BASE_CVT)
+	set --; for f in $(BASE_CVT); do case "$$f" in */$(NOT_BASE)) ;; *) set -- "$$@" "$$f" ;; esac; done; \
+	$(PYTHON) $(GEOS_ATARI)/tools/mkbigatr.py --name FUJINET --xex $(XEX) -o $@ $(APP_CVT) "$$@"
 	$(PYTHON) $(GEOS_ATARI)/tools/geosimg.py check $@
 
 packages: apps
@@ -42,6 +46,9 @@ packages: apps
 	cp $(APP_CVT) ../../server/packages/atari/
 	@test -n "$(SYNACK_CVT)" || echo "no SYN-ACK WIRE: make -C $(SYN_ACK_WIRE) geos build/geos/synack-help.cvt"
 	for f in $(SAMPLES) $(SYNACK_CVT); do b=$$(basename "$$f"); cp "$$f" "../../server/packages/atari/$${b%.*}.cvt"; done
+
+test-printer: apps geos
+	$(PYTHON) tests/run_prntest.py --keep $(BUILD)/test-printer
 
 APP ?= news
 AT  ?= 75
@@ -55,4 +62,4 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all apps geos packages test-app clean
+.PHONY: all apps geos packages test-app test-printer clean

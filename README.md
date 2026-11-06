@@ -11,6 +11,7 @@ the Apple II.
 | News | headlines and their short summaries from news sources in the US, Canada, the UK and Europe, in English, German, French, Spanish or Italian |
 | Weather | now and the next three days for a place (a name or a postal code), in the region's units, dates and times |
 | GEOS Store | installs, updates and deletes GEOS programs from the server |
+| FujiNet Epson | a printer driver: geoWrite, geoPaint and the rest print on FujiNet's printer (set to "Epson 80" on its web page, which makes a PDF) or an Epson FX-80 |
 
 They look like any GEOS program: the system font, GEOS's patterns, menus and dialog boxes. News, Weather and the
 Store talk to a small server (`server/`), which reads the feeds and [Open-Meteo](https://open-meteo.com) and
@@ -24,6 +25,7 @@ answers in short ASCII lines. Classic FujiNet firmware.
       transport/<platform> how the platform reaches FujiNet: fn_present(), fn_cmd(), and platform.h (device IDs,
                            free memory for downloads)
       fconfig/ wifi/ news/ weather/ store/    the programs
+      printer/             FujiNet Epson (epson.s); where its bytes go is transport/<platform>/prn.inc
       icons/               their file icons and Weather's pictures as text (tools/mkicon.py)
     platforms/<platform>/  the disk with GEOS and the programs, and tests in an emulator
     server/                the server (Python's standard library), its tests and deployment
@@ -71,6 +73,7 @@ and in atari800 HSIO index 3 stalls MyPicoDOS on this disk.
 Headless, for tests (geos-atari's tools/emushot.py runs atari800 and FujiNet-PC and saves GEOS's screen):
 
     make -C platforms/atari test-app APP=weather AT="66 92" PRESS="62:P 62.5:a 63:r 63.5:i 64:s 65:13 80:17 81:13"
+    make -C platforms/atari test-printer    # a test page through FujiNet Epson: FujiNet-PC's PDF as PNGs
     # or platforms/atari/tests/run_app.py ...  --press SECONDS:KEY  --click SECONDS:X,Y  --keep DIR
 
 The app runs as DESK TOP of a fresh disk; keys go into GEOS's keyboard queue (13 RETURN, 16 up, 17 down, or a
@@ -87,6 +90,14 @@ built for it), the Store (install a program, run it, delete it).
 - The Store tells installed programs by name, and updates by their GEOS class (name and version); it asks before
   installing past DESK TOP's 144 files.
 - Pasting FConfig's Text Scrap into geoWrite isn't tested yet.
+- FujiNet Epson: GEOS's 80 dpi across are printed at 120 dpi (2 dots as 3), down at 72 dpi (8 pins), so a page
+  is about 10% wider than tall compared to the screen, as with GEOS's own Epson drivers. On the Atari a column of
+  graphics that is $9B (ATASCII's EOL, which ends FujiNet's printer record) loses its bottom dot. FujiNet's PDF
+  ends with a blank page (the last form feed). Tested: geoWrite (high quality) in the emulator and tests/prntest;
+  not yet geoWrite's draft and NLQ, geoPaint, or real hardware.
+- C64 programs print what they draw into GEOS's background screen, at its C64 address (geoWrite: $7680). On the
+  Atari that screen is in the 130XE's bank 0, a line after the other: the driver reads it through geos-atari's
+  SIO block (SioBack, version 2) and clears it after each row (geoWrite clears it at $7680 in main memory).
 
 ## License
 

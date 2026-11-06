@@ -1,0 +1,8 @@
+; FujiNet Epson: GEOS printer driver for an Epson FX-80 or FujiNet's "Epson 80" printer
+
+HEADER PRINTER "FujiNet Epson" "FujiNetEpson" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "Prints on FujiNet's printer (set it to Epson 80 on FujiNet's web page) or an Epson FX-80."
+icon "build/icons/epson.raw"
+}

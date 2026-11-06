@@ -37,13 +37,14 @@ else
     cp "$DISK" "$WORK/sd/geos.atr"
 fi
 
-awk -v netsio=$NETSIO -v hsio="${HSIO:-8}" '/^\[/ { skip = /^\[Mount[0-9]+\]/; boip = /^\[BOIP\]/ }
+awk -v netsio=$NETSIO -v hsio="${HSIO:-8}" '/^\[/ { skip = /^\[(Mount|Printer)[0-9]+\]/; boip = /^\[BOIP\]/ }
      /^configenabled=/ { $0 = "configenabled=0" }
      /^boot_mode=/ { $0 = "boot_mode=0" }
      /^hsioindex=/ { $0 = "hsioindex=" hsio }
      boip && /^port=/ { $0 = "port=" netsio }
      !skip' "$FUJINET_DIR/fnconfig.ini" > "$WORK/fnconfig.ini"
-printf '\n[Mount1]\nhostslot=1\npath=/geos.atr\nmode=w\n' >> "$WORK/fnconfig.ini"
+# and its printer an Epson 80, for FujiNet Epson (the PDF: FujiNet's web page, http://localhost:$WEB/print)
+printf '\n[Mount1]\nhostslot=1\npath=/geos.atr\nmode=w\n\n[Printer1]\ntype=12\nport=1\n' >> "$WORK/fnconfig.ini"
 
 (cd "$FUJINET_DIR" && while :; do
     rc=0

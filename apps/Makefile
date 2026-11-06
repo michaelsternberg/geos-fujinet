@@ -25,7 +25,7 @@ COMMON    = common/fujinet.c common/ui.c common/prefs.c common/disk.s
 HEADERS   = $(wildcard common/*.h transport/$(PLATFORM)/*.h)
 CFLAGS    = -t $(TARGET) -O -I common -I transport/$(PLATFORM) -I $(ICONS) -DFN_SERVER='"$(FN_SERVER)"'
 
-all: $(foreach a,$(APPS),$(BUILD)/$(a).cvt)
+all: $(foreach a,$(APPS),$(BUILD)/$(a).cvt) $(BUILD)/epson.cvt
 
 $(ICONS)/%.raw: icons/%.txt ../tools/mkicon.py | $(ICONS)
 	$(PYTHON) ../tools/mkicon.py raw $< $@
@@ -41,6 +41,12 @@ $(BUILD)/$(1).cvt: $(1)/$(1).c $(1)/$(1).grc $(ICONS)/$(1).raw $(COMMON) $(TRANS
 	rm -f $(1)/*.o common/*.o transport/*/*.o
 endef
 $(foreach a,$(APPS),$(eval $(call app,$(a))))
+
+# the printer driver: printer/epson.s, the platform's printer in transport/<platform>/prn.inc; at $7900
+$(BUILD)/epson.cvt: printer/epson.s printer/epson.grc transport/$(PLATFORM)/prn.inc $(ICONS)/epson.raw | $(BUILD)
+	$(CL65) -t $(TARGET) -C geos-c-prn.cfg --asm-include-dir transport/$(PLATFORM) -m $(BUILD)/epson.map \
+	    -Ln $(BUILD)/epson.lbl -o $@ printer/epson.grc printer/epson.s
+	rm -f printer/*.o
 
 $(BUILD) $(ICONS):
 	mkdir -p $@

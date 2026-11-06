@@ -25,6 +25,10 @@ description = "This program: installs, updates and deletes GEOS programs."
 category = "Games"
 description = "Egyptian Siege (Seega), the ancient Egyptian board game."
 
+[package.epson]
+category = "Printers"
+description = "FujiNet Epson: prints on FujiNet's printer (Epson 80 on its web page) or an Epson FX-80."
+
 [package.synack]
 category = "Games"
 description = "SYN-ACK WIRE: online multiplayer through FujiNet. Install its instructions too (SYN-ACK WIRE ?)."

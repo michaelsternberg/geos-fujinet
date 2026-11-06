@@ -1,0 +1,7 @@
+; prntest: prints a test page through the printer driver on the disk, run as DESK TOP
+
+HEADER APPLICATION "DESK TOP" "prntest" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition tests"
+info "Printer driver test."
+}
