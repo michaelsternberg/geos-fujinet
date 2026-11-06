@@ -35,6 +35,8 @@ answers in short ASCII lines. Classic FujiNet firmware.
 
 GEOS from [geos-atari](../geos-atari) (`GEOS_ATARI=dir`, default next to this) on its big SIO disk: one ~16MB
 image for D1: of a FujiNet that boots GEOS and is a 15.8MB GEOS disk (geos-atari's README-BigSIO.md). The apps
+GEOS's clock comes from FujiNet's at start-up (set FujiNet's time zone on its web page; run-emu.sh gives
+FujiNet-PC this PC's). The apps
 reach FujiNet through that disk driver's SIO entry ($904E), at the disk's high speed, and keep downloads in
 $6000-$7FFF (GEOS on the Atari keeps the screen's back buffer in expanded RAM). A 130XE (128K) or more.
 

@@ -10,6 +10,8 @@
 #                       atari800, index 3 stalls MyPicoDOS at GEOS.XEX's second sector on this disk (index 0 too,
 #                       says syn-ack-wire): not known yet whether real hardware does
 #   KEEP=1              write back to DISK.ATR itself (default: a copy, named when atari800 quits)
+#   TIMEZONE=tz         FujiNet's time zone, which GEOS's clock gets at start-up (a POSIX TZ string; default this
+#                       PC's, from /etc/localtime, e.g. CST6CDT,M3.2.0,M11.1.0)
 #
 # The pointer: the PC's mouse stands in for the joystick in port 1 (moving it pushes the stick, its button is
 # fire), MOUSESPEED=1-9 (default 3); or the numeric keypad's 8, 4, 6, 2 and Right Ctrl. News, Weather and the Store
@@ -37,7 +39,10 @@ else
     cp "$DISK" "$WORK/sd/geos.atr"
 fi
 
-awk -v netsio=$NETSIO -v hsio="${HSIO:-8}" '/^\[/ { skip = /^\[(Mount|Printer)[0-9]+\]/; boip = /^\[BOIP\]/ }
+TIMEZONE=${TIMEZONE:-$(tail -n1 /etc/localtime 2>/dev/null | tr -cd ' -~')}
+awk -v netsio=$NETSIO -v hsio="${HSIO:-8}" -v tz="$TIMEZONE" '/^\[/ { skip = /^\[(Mount|Printer)[0-9]+\]/; boip = /^\[BOIP\]/ }
+     /^timezone=/ { next }
+     /^\[General\]/ && tz != "" { print; print "timezone=" tz; next }
      /^configenabled=/ { $0 = "configenabled=0" }
      /^boot_mode=/ { $0 = "boot_mode=0" }
      /^hsioindex=/ { $0 = "hsioindex=" hsio }
