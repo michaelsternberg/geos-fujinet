@@ -25,6 +25,14 @@ description = "This program: installs, updates and deletes GEOS programs."
 category = "Games"
 description = "Egyptian Siege (Seega), the ancient Egyptian board game."
 
+[package.synack]
+category = "Games"
+description = "SYN-ACK WIRE: online multiplayer through FujiNet. Install its instructions too (SYN-ACK WIRE ?)."
+
+[package.synack-help]
+category = "Games"
+description = "The instructions for SYN-ACK WIRE: press ? on its title screen."
+
 [package.Yahtzee]
 category = "Games"
 description = "Yahtzee for two players."

@@ -19,6 +19,10 @@ BASE_CVT   = $(GEOS_ATARI)/ramdisk/cvt-320k/*
 SAMPLES    = $(GEOS_ATARI)/ramdisk/cvt-128k/EGYPTIAN.CVT $(GEOS_ATARI)/ramdisk/cvt-128k/Yahtzee.cvt \
 	     $(GEOS_ATARI)/ramdisk/cvt-128k/GEOTILE.CVT $(GEOS_ATARI)/ramdisk/cvt-128k/GEOTACTO.CVT \
 	     $(GEOS_ATARI)/ramdisk/cvt-320k/ROMA.CVT $(GEOS_ATARI)/ramdisk/cvt-320k/CALIFORN.CVT
+# SYN-ACK WIRE and its instructions (it finds them by their class), from a syn-ack-wire checkout's
+# make geos build/geos/synack-help.cvt (left out when they aren't built)
+SYN_ACK_WIRE ?= $(abspath ../../../syn-ack-wire/client)
+SYNACK_CVT = $(wildcard $(SYN_ACK_WIRE)/build/geos/synack.cvt $(SYN_ACK_WIRE)/build/geos/synack-help.cvt)
 
 all: $(ATR)
 
@@ -36,7 +40,8 @@ $(ATR): apps geos | $(BUILD)
 packages: apps
 	mkdir -p ../../server/packages/atari
 	cp $(APP_CVT) ../../server/packages/atari/
-	for f in $(SAMPLES); do b=$$(basename "$$f"); cp "$$f" "../../server/packages/atari/$${b%.*}.cvt"; done
+	@test -n "$(SYNACK_CVT)" || echo "no SYN-ACK WIRE: make -C $(SYN_ACK_WIRE) geos build/geos/synack-help.cvt"
+	for f in $(SAMPLES) $(SYNACK_CVT); do b=$$(basename "$$f"); cp "$$f" "../../server/packages/atari/$${b%.*}.cvt"; done
 
 APP ?= news
 AT  ?= 75

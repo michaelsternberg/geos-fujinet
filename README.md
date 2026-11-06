@@ -64,7 +64,11 @@ Europe behind one hostname).
 
 ## Testing on the Atari
 
-In atari800 with FujiNet-PC (geos-atari's tools/emushot.py runs them headless and saves GEOS's screen):
+To use it: `platforms/atari/run-emu.sh` (atari800 in a window, FujiNet-PC with the disk in D1: read/write, at HSIO
+index 8; the mouse is the joystick). atari800's own drive can't boot it (it reads only the first 32768 sectors),
+and in atari800 HSIO index 3 stalls MyPicoDOS on this disk.
+
+Headless, for tests (geos-atari's tools/emushot.py runs atari800 and FujiNet-PC and saves GEOS's screen):
 
     make -C platforms/atari test-app APP=weather AT="66 92" PRESS="62:P 62.5:a 63:r 63.5:i 64:s 65:13 80:17 81:13"
     # or platforms/atari/tests/run_app.py ...  --press SECONDS:KEY  --click SECONDS:X,Y  --keep DIR
