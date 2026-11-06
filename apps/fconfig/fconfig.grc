@@ -1,0 +1,8 @@
+; FConfig for GEOS: FujiNet's network settings
+
+HEADER APPLICATION "FConfig" "FConfig" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "Shows FujiNet's network settings, as FujiNet's FCONFIG does. Copies them to the Text Scrap."
+icon "build/icons/fconfig.raw"
+}

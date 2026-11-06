@@ -1,0 +1,31 @@
+# fly.io: the GEOS FujiNet apps' server (server/README.md, "Deploying"). One app name, one hostname
+# (<app>.fly.dev); fly's anycast sends each FujiNet to the nearest machine: one in North America, one in Europe
+#   fly scale count 2 --region iad,ams
+app = "geos-fujinet"            # your app's name (unique across fly.io)
+primary_region = "iad"          # Ashburn, Virginia; the second machine goes to "ams" (Amsterdam)
+
+[build]
+  dockerfile = "Dockerfile"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
+
+# HTTPS for FujiNet's N:HTTPS:// and plain HTTP for older firmware or slow TLS (N:HTTP://)
+[http_service]
+  internal_port = 8080
+  force_https = false
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 50
+    hard_limit = 80
+
+[[http_service.checks]]
+  grace_period = "10s"
+  interval = "60s"
+  method = "GET"
+  path = "/v1/ping"
+  timeout = "5s"

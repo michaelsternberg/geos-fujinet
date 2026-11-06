@@ -1,0 +1,8 @@
+; News for GEOS: headlines through FujiNet
+
+HEADER APPLICATION "News" "News" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "Headlines from news sources in North America and Europe, through FujiNet."
+icon "build/icons/news.raw"
+}

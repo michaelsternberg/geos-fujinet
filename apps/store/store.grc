@@ -1,0 +1,8 @@
+; GEOS Store: install, update and delete GEOS programs through FujiNet
+
+HEADER APPLICATION "GEOS Store" "GEOS Store" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "Installs, updates and deletes GEOS programs from the FujiNet apps' server."
+icon "build/icons/store.raw"
+}

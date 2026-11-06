@@ -1,0 +1,156 @@
+"""The HTTP server for the GEOS FujiNet apps (News, Weather, GEOS Store).
+
+    GET /v1/ping                                    OK|1
+    GET /v1/news?src=bbc&region=uk&lang=en&n=15     news.py
+    GET /v1/geo?q=Paris&lang=en                     weather.py: places
+    GET /v1/weather?lat=48.85&lon=2.35&name=Paris&region=eu&temp=c&wind=kmh&clock=24&datefmt=dmy.&lang=fr
+    GET /v1/index?platform=atari                    packages.py (the platform's programs, packages/<platform>/)
+    GET /v1/pkg/<file>.cvt?platform=atari           a package
+
+Everything but the packages is plain 7-bit ASCII text, one record per line (\\n), fields separated by |.
+Upstream answers are cached by URL; requests are logged without client addresses or query strings (no places).
+"""
+
+import http.server
+import os
+import re
+import threading
+import time
+import tomllib
+import urllib.parse
+import urllib.request
+
+from . import news, regional, weather
+from .packages import Packages
+from .text import record
+
+USER_AGENT = "geosnet/1.0 (GEOS FujiNet apps server)"
+
+
+class Cache:
+    """URL -> body, for a while, so that many Ataris don't fetch the same feed again and again."""
+
+    def __init__(self, ttl=600, size=500):
+        self.ttl, self.size = ttl, size
+        self.data = {}
+        self.lock = threading.Lock()
+
+    def get(self, key, make, ttl=None):
+        now = time.monotonic()
+        with self.lock:
+            hit = self.data.get(key)
+            if hit and hit[0] > now:
+                return hit[1]
+        value = make()
+        with self.lock:
+            if len(self.data) >= self.size:
+                for k in sorted(self.data, key=lambda k: self.data[k][0])[:self.size // 4]:
+                    del self.data[k]
+            self.data[key] = (now + (ttl or self.ttl), value)
+        return value
+
+
+def web_fetch(url, timeout=10):
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+class Service:
+    def __init__(self, feeds_path, packages_dir, fetch=web_fetch, ttl=600):
+        with open(feeds_path, "rb") as f:
+            self.feeds = tomllib.load(f).get("feed", [])
+        self.packages_dir = packages_dir
+        self.platforms = {}
+        self.cache = Cache(ttl)
+        self.raw_fetch = fetch
+
+    def packages(self, platform):
+        """The programs for a platform (packages/<platform>/), None for one there are none for."""
+        if not re.fullmatch(r"[a-z0-9]{1,16}", platform or ""):
+            return None
+        folder = os.path.join(self.packages_dir, platform)
+        if not os.path.isdir(folder):
+            return None
+        if platform not in self.platforms:
+            self.platforms[platform] = Packages(folder)
+        return self.platforms[platform]
+
+    def fetch(self, url):
+        return self.cache.get(url, lambda: self.raw_fetch(url))
+
+    def handle(self, path, query):
+        """(status, content type, body bytes) for a GET."""
+        q = urllib.parse.parse_qs(query)
+        s = regional.settings(q)
+
+        def one(name, default=""):
+            v = q.get(name)
+            return v[0] if v else default
+
+        try:
+            if path == "/v1/ping":
+                return 200, "text/plain", b"OK|1\n"
+            if path == "/v1/news":
+                n = max(1, min(20, int(one("n", "15") or 15)))
+                body = news.news_response(self.fetch, self.feeds, one("src"), s, n)
+            elif path == "/v1/geo":
+                body = weather.geo_response(self.fetch, one("q"), s)
+            elif path == "/v1/weather":
+                lat, lon = float(one("lat")), float(one("lon"))
+                if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    raise ValueError("lat/lon")
+                # forecasts change slowly: rounded places share the cache
+                body = weather.weather_response(self.fetch, round(lat, 2), round(lon, 2), one("name", "?"), s)
+            elif path == "/v1/index" or path.startswith("/v1/pkg/"):
+                pk = self.packages(one("platform", "atari"))
+                if pk is None:
+                    return 404, "text/plain", (record("ERR", "No programs for this computer") + "\n").encode()
+                if path == "/v1/index":
+                    return 200, "text/plain; charset=us-ascii", pk.index_response().encode("ascii", "replace")
+                fn = pk.file(urllib.parse.unquote(path[len("/v1/pkg/"):]))
+                if not fn:
+                    return 404, "text/plain", (record("ERR", "No such package") + "\n").encode()
+                with open(fn, "rb") as f:
+                    return 200, "application/octet-stream", f.read()
+            else:
+                return 404, "text/plain", (record("ERR", "Unknown request") + "\n").encode()
+        except ValueError:
+            return 400, "text/plain", (record("ERR", "Bad request") + "\n").encode()
+        except Exception:      # an upstream feed or API failed
+            return 502, "text/plain", (record("ERR", "The source didn't answer, try later") + "\n").encode()
+        return 200, "text/plain; charset=us-ascii", body.encode("ascii", "replace")
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    service = None
+    server_version = "geosnet/1.0"
+
+    def do_GET(self):
+        url = urllib.parse.urlsplit(self.path)
+        status, ctype, body = self.service.handle(url.path, url.query)
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, fmt, *args):
+        # no client address, no query (places people look up)
+        path = self.path.split("?")[0] if hasattr(self, "path") else "-"
+        print(f"{self.log_date_time_string()} {getattr(self, 'command', '-')} {path} "
+              f"{args[1] if len(args) > 1 else ''}", flush=True)
+
+
+def serve(host, port, feeds_path, packages_dir):
+    Handler.service = Service(feeds_path, packages_dir)
+    httpd = http.server.ThreadingHTTPServer((host, port), Handler)
+    httpd.daemon_threads = True
+    print(f"geosnet on {host}:{port}, packages in {packages_dir}/<platform>", flush=True)
+    httpd.serve_forever()
+
+
+def default_paths():
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(here, "feeds.toml"), os.path.join(here, "packages")

@@ -1,0 +1,39 @@
+/*
+ * FujiNet for GEOS: the settings News and Weather share, in the data file "FujiNet Prefs" (key=value lines)
+ */
+
+#ifndef PREFS_H
+#define PREFS_H
+
+#ifndef FN_SERVER
+#define FN_SERVER "N:HTTP://localhost:8089"
+#endif
+
+typedef struct {
+    char region[3];     /* us, ca, uk, eu */
+    char temp[2];       /* c, f */
+    char wind[4];       /* kmh, mph, ms */
+    char precip[3];     /* mm, in */
+    char datefmt[5];    /* mdy, dmy, dmy., ymd */
+    char clock[3];      /* 12, 24 */
+    char lang[3];       /* en, de, fr, es, it */
+    char server[48];    /* N:HTTPS://host[:port] of the apps' server */
+    char place[41];     /* the Weather app's place */
+    char lat[10], lon[10];
+    char news[16];      /* the News app's source */
+} prefs_t;
+
+extern prefs_t prefs;
+
+/* read the file (or the defaults: US, the build's server), returns 1 if there was a file */
+unsigned char prefs_load(void);
+/* write it, returns 0 on success (a GEOS error otherwise) */
+unsigned char prefs_save(void);
+/* a region's preset for all units and formats */
+void prefs_region(const char *region);
+/* "region=..&temp=..&wind=..&precip=..&datefmt=..&clock=..&lang=.." for the server */
+const char *prefs_query(void);
+/* URL-encode s (for a query value) into out, at most size bytes */
+void url_encode(char *out, const char *s, unsigned size);
+
+#endif

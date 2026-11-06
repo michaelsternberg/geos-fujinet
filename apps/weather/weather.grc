@@ -1,0 +1,8 @@
+; Weather for GEOS: now and the next three days, through FujiNet
+
+HEADER APPLICATION "Weather" "Weather" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "Weather now and for the next three days, anywhere, through FujiNet. Data: Open-Meteo.com."
+icon "build/icons/weather.raw"
+}

@@ -1,0 +1,160 @@
+"""Weather from Open-Meteo (no key needed): place search and forecasts, formatted for the GEOS Weather app.
+
+Responses (one record per line, fields separated by |):
+
+    GEO|1                                   place search
+    PLACE|<lat>|<lon>|<name, region, country code>
+    ...
+
+    WX|1                                    forecast
+    LOC|<name>
+    NOW|<icon>|<temperature>|<description>|<feels like>|<wind>|<humidity>|<updated>
+    DAY|<icon>|<day>|<high>|<low>|<description>|<precipitation>|<chance>
+    ... (3 days)
+
+    ERR|<message>
+"""
+
+import datetime
+import json
+import urllib.parse
+
+from . import regional
+from .text import ascii_text, record
+
+GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+
+# WMO weather codes: icon name and description per language
+ICONS = ("sun", "moon", "partly", "cloud", "fog", "drizzle", "rain", "snow", "storm")
+_WMO = {
+    0: ("sun", {"en": "Clear", "de": "Klar", "fr": "Degage", "es": "Despejado", "it": "Sereno"}),
+    1: ("partly", {"en": "Mostly clear", "de": "Ueberwiegend klar", "fr": "Plutot degage", "es": "Poco nuboso",
+                   "it": "Poco nuvoloso"}),
+    2: ("partly", {"en": "Partly cloudy", "de": "Teilweise bewoelkt", "fr": "Partiellement nuageux",
+                   "es": "Parcialmente nublado", "it": "Parzialmente nuvoloso"}),
+    3: ("cloud", {"en": "Overcast", "de": "Bedeckt", "fr": "Couvert", "es": "Cubierto", "it": "Coperto"}),
+    45: ("fog", {"en": "Fog", "de": "Nebel", "fr": "Brouillard", "es": "Niebla", "it": "Nebbia"}),
+    48: ("fog", {"en": "Freezing fog", "de": "Reifnebel", "fr": "Brouillard givrant", "es": "Niebla helada",
+                 "it": "Nebbia gelata"}),
+    51: ("drizzle", {"en": "Light drizzle", "de": "Leichter Niesel", "fr": "Bruine legere", "es": "Llovizna",
+                     "it": "Pioggerella"}),
+    53: ("drizzle", {"en": "Drizzle", "de": "Nieselregen", "fr": "Bruine", "es": "Llovizna", "it": "Pioggerella"}),
+    55: ("drizzle", {"en": "Heavy drizzle", "de": "Starker Niesel", "fr": "Forte bruine", "es": "Llovizna densa",
+                     "it": "Pioggerella fitta"}),
+    56: ("drizzle", {"en": "Freezing drizzle", "de": "Gefrierender Niesel", "fr": "Bruine verglacante",
+                     "es": "Llovizna helada", "it": "Pioggerella gelata"}),
+    57: ("drizzle", {"en": "Freezing drizzle", "de": "Gefrierender Niesel", "fr": "Bruine verglacante",
+                     "es": "Llovizna helada", "it": "Pioggerella gelata"}),
+    61: ("rain", {"en": "Light rain", "de": "Leichter Regen", "fr": "Pluie faible", "es": "Lluvia ligera",
+                  "it": "Pioggia debole"}),
+    63: ("rain", {"en": "Rain", "de": "Regen", "fr": "Pluie", "es": "Lluvia", "it": "Pioggia"}),
+    65: ("rain", {"en": "Heavy rain", "de": "Starker Regen", "fr": "Forte pluie", "es": "Lluvia fuerte",
+                  "it": "Pioggia forte"}),
+    66: ("rain", {"en": "Freezing rain", "de": "Gefrierender Regen", "fr": "Pluie verglacante",
+                  "es": "Lluvia helada", "it": "Pioggia gelata"}),
+    67: ("rain", {"en": "Freezing rain", "de": "Gefrierender Regen", "fr": "Pluie verglacante",
+                  "es": "Lluvia helada", "it": "Pioggia gelata"}),
+    71: ("snow", {"en": "Light snow", "de": "Leichter Schnee", "fr": "Neige faible", "es": "Nieve ligera",
+                  "it": "Neve debole"}),
+    73: ("snow", {"en": "Snow", "de": "Schnee", "fr": "Neige", "es": "Nieve", "it": "Neve"}),
+    75: ("snow", {"en": "Heavy snow", "de": "Starker Schnee", "fr": "Forte neige", "es": "Nevada fuerte",
+                  "it": "Neve forte"}),
+    77: ("snow", {"en": "Snow grains", "de": "Griesel", "fr": "Neige en grains", "es": "Granizo fino",
+                  "it": "Neve granulosa"}),
+    80: ("rain", {"en": "Showers", "de": "Schauer", "fr": "Averses", "es": "Chubascos", "it": "Rovesci"}),
+    81: ("rain", {"en": "Showers", "de": "Schauer", "fr": "Averses", "es": "Chubascos", "it": "Rovesci"}),
+    82: ("rain", {"en": "Heavy showers", "de": "Starke Schauer", "fr": "Fortes averses", "es": "Chubascos fuertes",
+                  "it": "Rovesci forti"}),
+    85: ("snow", {"en": "Snow showers", "de": "Schneeschauer", "fr": "Averses de neige", "es": "Chubascos de nieve",
+                  "it": "Rovesci di neve"}),
+    86: ("snow", {"en": "Snow showers", "de": "Schneeschauer", "fr": "Averses de neige", "es": "Chubascos de nieve",
+                  "it": "Rovesci di neve"}),
+    95: ("storm", {"en": "Thunderstorm", "de": "Gewitter", "fr": "Orage", "es": "Tormenta", "it": "Temporale"}),
+    96: ("storm", {"en": "Thunderstorm, hail", "de": "Gewitter, Hagel", "fr": "Orage, grele",
+                   "es": "Tormenta, granizo", "it": "Temporale, grandine"}),
+    99: ("storm", {"en": "Thunderstorm, hail", "de": "Gewitter, Hagel", "fr": "Orage, grele",
+                   "es": "Tormenta, granizo", "it": "Temporale, grandine"}),
+}
+_LABELS = {
+    "en": ("feels like", "wind", "humidity", "updated"),
+    "de": ("gefuehlt", "Wind", "Feuchte", "Stand"),
+    "fr": ("ressenti", "vent", "humidite", "mis a jour"),
+    "es": ("sensacion", "viento", "humedad", "actualizado"),
+    "it": ("percepita", "vento", "umidita", "aggiornato"),
+}
+
+
+def describe(code, is_day, lang):
+    icon, names = _WMO.get(code, ("cloud", {"en": "?"}))
+    if icon == "sun" and not is_day:
+        icon = "moon"
+    return icon, names.get(lang, names["en"])
+
+
+def search(fetch, q, lang="en", count=8):
+    """Places matching a name or postal code: list of (lat, lon, display name)."""
+    q = q.strip()
+    if len(q) < 2:
+        return []
+    url = GEOCODE_URL + "?" + urllib.parse.urlencode(
+        {"name": q, "count": count, "language": lang if lang in ("en", "de", "fr", "es", "it") else "en",
+         "format": "json"})
+    data = json.loads(fetch(url))
+    places = []
+    for r in data.get("results") or []:
+        parts = [r.get("name", "")]
+        if r.get("admin1") and r.get("admin1") != r.get("name"):
+            parts.append(r["admin1"])
+        parts.append(r.get("country_code", ""))
+        name = ascii_text(", ".join(p for p in parts if p), lang)
+        places.append((round(r["latitude"], 3), round(r["longitude"], 3), name))
+    return places
+
+
+def geo_response(fetch, q, s):
+    places = search(fetch, q, s["lang"])
+    lines = [record("GEO", 1)]
+    for lat, lon, name in places:
+        lines.append(record("PLACE", lat, lon, name))
+    if not places:
+        lines.append(record("ERR", {"de": "Kein Ort gefunden", "fr": "Aucun lieu trouve",
+                                    "es": "Ningun lugar encontrado", "it": "Nessun luogo trovato"}
+                            .get(s["lang"], "No place found")))
+    return "\n".join(lines) + "\n"
+
+
+def forecast(fetch, lat, lon):
+    url = FORECAST_URL + "?" + urllib.parse.urlencode({
+        "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 4,
+        "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,"
+                 "precipitation_probability_max",
+    })
+    return json.loads(fetch(url))
+
+
+def weather_response(fetch, lat, lon, name, s):
+    data = forecast(fetch, lat, lon)
+    lang = s["lang"]
+    labels = _LABELS.get(lang, _LABELS["en"])
+    cur = data["current"]
+    icon, desc = describe(cur.get("weather_code"), cur.get("is_day", 1), lang)
+    updated = datetime.datetime.fromisoformat(cur["time"])
+    lines = [record("WX", 1), record("LOC", ascii_text(name, lang))]
+    lines.append(record(
+        "NOW", icon, regional.temp(cur.get("temperature_2m"), s), desc,
+        f"{labels[0]} {regional.temp(cur.get('apparent_temperature'), s)}",
+        f"{labels[1]} {regional.wind(cur.get('wind_speed_10m'), s)}",
+        f"{labels[2]} {cur.get('relative_humidity_2m', '?')}%",
+        f"{labels[3]} {regional.time(updated, s)}"))
+    d = data["daily"]
+    for i in range(1, min(4, len(d["time"]))):     # the next three days
+        day = datetime.date.fromisoformat(d["time"][i])
+        dicon, ddesc = describe(d["weather_code"][i], 1, lang)
+        chance = d.get("precipitation_probability_max", [None] * 4)[i]
+        lines.append(record("DAY", dicon, regional.date(day, s), regional.temp(d["temperature_2m_max"][i], s),
+                            regional.temp(d["temperature_2m_min"][i], s), ddesc,
+                            regional.precip(d["precipitation_sum"][i], s),
+                            "" if chance is None else f"{chance}%"))
+    return "\n".join(lines) + "\n"

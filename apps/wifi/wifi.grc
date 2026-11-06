@@ -1,0 +1,8 @@
+; WiFi Setup for GEOS: scan for networks and connect FujiNet to one
+
+HEADER APPLICATION "WiFi Setup" "WiFi Setup" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "Scans for WiFi networks and connects FujiNet to one. FujiNet remembers it."
+icon "build/icons/wifi.raw"
+}

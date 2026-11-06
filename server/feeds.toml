@@ -1,0 +1,130 @@
+# News sources for the GEOS News app, per region (us, ca, uk, eu, or all) and language (the app's "edition").
+# type "rss" (RSS 2.0, RSS 1.0, Atom) or "hn" (Hacker News's API). Only headlines and the feeds' own short
+# summaries are shown, with the source's name. utc_offset: the hours the app's times are shown in for that
+# source (its home time zone, roughly). order: lower first.
+
+[[feed]]
+id = "npr"
+name = "NPR News"
+url = "https://feeds.npr.org/1001/rss.xml"
+regions = ["us"]
+lang = "en"
+utc_offset = -5
+order = 10
+
+[[feed]]
+id = "cbc"
+name = "CBC News"
+url = "https://www.cbc.ca/webfeed/rss/rss-topstories"
+regions = ["ca", "us"]
+lang = "en"
+utc_offset = -5
+order = 10
+
+[[feed]]
+id = "bbc"
+name = "BBC News"
+url = "https://feeds.bbci.co.uk/news/rss.xml"
+regions = ["uk", "eu", "us", "ca"]
+lang = "en"
+utc_offset = 0
+order = 20
+
+[[feed]]
+id = "guardian"
+name = "The Guardian"
+url = "https://www.theguardian.com/uk/rss"
+regions = ["uk"]
+lang = "en"
+utc_offset = 0
+order = 15
+
+[[feed]]
+id = "dw"
+name = "DW News"
+url = "https://rss.dw.com/rdf/rss-en-all"
+regions = ["eu", "uk"]
+lang = "en"
+utc_offset = 1
+order = 10
+
+[[feed]]
+id = "euronews"
+name = "Euronews"
+url = "https://www.euronews.com/rss"
+regions = ["eu"]
+lang = "en"
+utc_offset = 1
+order = 15
+
+[[feed]]
+id = "rfi-en"
+name = "RFI English"
+url = "https://www.rfi.fr/en/rss"
+regions = ["eu"]
+lang = "en"
+utc_offset = 1
+order = 25
+
+[[feed]]
+id = "tagesschau"
+name = "tagesschau"
+url = "https://www.tagesschau.de/xml/rss2/"
+regions = ["eu"]
+lang = "de"
+utc_offset = 1
+order = 10
+
+[[feed]]
+id = "dw-de"
+name = "DW Nachrichten"
+url = "https://rss.dw.com/rdf/rss-de-all"
+regions = ["eu"]
+lang = "de"
+utc_offset = 1
+order = 20
+
+[[feed]]
+id = "france24"
+name = "France 24"
+url = "https://www.france24.com/fr/rss"
+regions = ["eu", "ca"]
+lang = "fr"
+utc_offset = 1
+order = 10
+
+[[feed]]
+id = "rfi-fr"
+name = "RFI"
+url = "https://www.rfi.fr/fr/rss"
+regions = ["eu", "ca"]
+lang = "fr"
+utc_offset = 1
+order = 20
+
+[[feed]]
+id = "elpais"
+name = "El Pais"
+url = "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada"
+regions = ["eu", "us"]
+lang = "es"
+utc_offset = 1
+order = 10
+
+[[feed]]
+id = "ansa"
+name = "ANSA"
+url = "https://www.ansa.it/sito/ansait_rss.xml"
+regions = ["eu"]
+lang = "it"
+utc_offset = 1
+order = 10
+
+[[feed]]
+id = "hn"
+name = "Hacker News"
+type = "hn"
+regions = ["all"]
+lang = "en"
+utc_offset = 0
+order = 90
