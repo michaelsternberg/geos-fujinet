@@ -83,3 +83,7 @@ built for it), the Store (install a program, run it, delete it).
 - The Store tells installed programs by name, and updates by their GEOS class (name and version); it asks before
   installing past DESK TOP's 144 files.
 - Pasting FConfig's Text Scrap into geoWrite isn't tested yet.
+
+## License
+
+GPL-3.0 (LICENSE).
