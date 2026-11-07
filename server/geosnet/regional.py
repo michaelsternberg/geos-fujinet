@@ -2,6 +2,8 @@
 
 import datetime
 
+from .text import ascii_text
+
 # region presets: what the apps start with (every setting can be changed on its own)
 PRESETS = {
     "us": {"temp": "f", "wind": "mph", "precip": "in", "datefmt": "mdy", "clock": 12, "lang": "en"},
@@ -15,15 +17,16 @@ WINDS = ("kmh", "mph", "ms")
 PRECIPS = ("mm", "in")
 DATEFMTS = ("mdy", "dmy", "dmy.", "ymd")
 LANGS = ("en", "de", "fr", "es", "it", "pl", "cs")
+CHARSETS = ("ascii", "geos1")     # geos1: the apps' font (charset.py), when they ask for it
 
 _DAYS = {
     "en": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
     "de": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
     "fr": ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"],
-    "es": ["lun", "mar", "mie", "jue", "vie", "sab", "dom"],
+    "es": ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"],
     "it": ["lun", "mar", "mer", "gio", "ven", "sab", "dom"],
-    "pl": ["pon", "wt", "sr", "czw", "pt", "sob", "ndz"],
-    "cs": ["po", "ut", "st", "ct", "pa", "so", "ne"],
+    "pl": ["pon", "wt", "śr", "czw", "pt", "sob", "ndz"],
+    "cs": ["po", "út", "st", "čt", "pá", "so", "ne"],
 }
 
 
@@ -36,8 +39,9 @@ def settings(query):
     region = one("region")
     s = dict(PRESETS.get(region, PRESETS["us"]))
     s["region"] = region if region in PRESETS else "us"
+    s["charset"] = "ascii"
     for name, allowed in (("temp", TEMPS), ("wind", WINDS), ("precip", PRECIPS), ("datefmt", DATEFMTS),
-                          ("lang", LANGS)):
+                          ("lang", LANGS), ("charset", CHARSETS)):
         v = one(name)
         if v in allowed:
             s[name] = v
@@ -84,7 +88,8 @@ def date(d, s, weekday=True):
     else:
         t = f"{d.month:02}-{d.day:02}"
     if weekday:
-        t = f"{_DAYS.get(s['lang'], _DAYS['en'])[d.weekday()]} {t}"
+        day = _DAYS.get(s["lang"], _DAYS["en"])[d.weekday()]
+        t = f"{ascii_text(day, s['lang'], s.get('charset', 'ascii'))} {t}"
     return t
 
 

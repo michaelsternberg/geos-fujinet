@@ -128,11 +128,14 @@ unsigned char prefs_save(void)
 }
 
 static char query[96];
+unsigned char prefs_charset;
 
 const char *prefs_query(void)
 {
-    sprintf(query, "region=%s&temp=%s&wind=%s&precip=%s&datefmt=%s&clock=%s&lang=%s", prefs.region, prefs.temp,
-            prefs.wind, prefs.precip, prefs.datefmt, prefs.clock, prefs.lang);
+    /* charset geos1: letters with accents as the language's font has them (font.c, server/geosnet/charset.py) */
+    sprintf(query, "region=%s&temp=%s&wind=%s&precip=%s&datefmt=%s&clock=%s&lang=%s%s", prefs.region,
+            prefs.temp, prefs.wind, prefs.precip, prefs.datefmt, prefs.clock, prefs.lang,
+            prefs_charset ? "&charset=geos1" : "");
     return query;
 }
 

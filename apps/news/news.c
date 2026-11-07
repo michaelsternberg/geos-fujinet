@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include "fujinet.h"
 #include "ui.h"
+#include "font.h"
 #include "prefs.h"
 
 #define VERSION "1.0"
@@ -25,7 +26,7 @@ static unsigned char nitems;
 static char *srcId[MAXSRC], *srcName[MAXSRC];
 static unsigned char nsrc;
 static char feedName[32], updated[24];
-static char url[200];
+static char url[256];      /* FujiNet's devicespec at most: server, request, query */
 static char row[100];
 static unsigned char reading = 0xff;     /* the item being read, 0xff: the headlines */
 
@@ -315,6 +316,7 @@ static void __fastcall__ menuLang(unsigned char n)
 {
     GotoFirstMenu();
     strcpy(prefs.lang, langs[n]);
+    font_lang(prefs.lang);
     prefs.news[0] = 0;
     prefs_save();
     load();
@@ -336,6 +338,7 @@ void main(void)
 {
     ui_background();
     prefs_load();
+    font_lang(prefs.lang);
     labels();
     ui_menu(&mainMenu);
     if (!fn_present()) {

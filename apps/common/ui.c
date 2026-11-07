@@ -60,8 +60,26 @@ unsigned char ui_window(struct window *w, const char *title)
     return w->top + 13 + 9;
 }
 
+/* the font for text: the system font, or one an app gives (its ASCII the same, more characters from 128) */
+static struct fontdesc *textFont;
+
+void ui_font(struct fontdesc *font)
+{
+    textFont = font;
+}
+
+/* before text is measured or drawn: GEOS sets the system font again for its menus and dialog boxes */
+static void useFont(void)
+{
+    if (textFont)
+        LoadCharSet(textFont);
+    else
+        UseSystemFont();
+}
+
 void ui_text(const char *s, unsigned char y, unsigned x)
 {
+    useFont();
     PutString((char *)s, y, x);
 }
 
@@ -86,6 +104,7 @@ void ui_text_fit(const char *s, unsigned char y, unsigned x, unsigned width)
     unsigned w = 0, dots;
     unsigned char n = 0;
 
+    useFont();
     bold = 0;
     while (s[n] && n < 76) {
         w += charWidth(s[n]);
@@ -117,6 +136,7 @@ unsigned char ui_wrap(const char *s, unsigned char y, unsigned x, unsigned width
     unsigned char lines = 0, n, lastSpace;
     unsigned w;
 
+    useFont();
     bold = 0;
     while (*s && lines < maxlines) {
         while (*s == ' ')
@@ -157,6 +177,7 @@ void ui_status(struct window *w, const char *s)
     SetPattern(0);
     rect(w->bot - 11, w->bot - 1, w->left + 1, w->right - 1);
     Rectangle();
+    useFont();
     for (p = s; *p; ++p)
         width += GetCharWidth(*p);
     PutString((char *)s, w->bot - 3, (w->left + w->right - width) / 2);
@@ -204,6 +225,7 @@ unsigned char ui_ask(const char *prompt, char *buf, unsigned char len)
 unsigned ui_width(const char *s)
 {
     unsigned w = 0;
+    useFont();
     bold = 0;
     for (; *s; ++s)
         w += charWidth(*s);

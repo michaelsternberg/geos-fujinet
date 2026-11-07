@@ -31,8 +31,10 @@ unsigned char prefs_load(void);
 unsigned char prefs_save(void);
 /* a region's preset for all units and formats */
 void prefs_region(const char *region);
-/* "region=..&temp=..&wind=..&precip=..&datefmt=..&clock=..&lang=.." for the server */
+/* "region=..&temp=..&wind=..&precip=..&datefmt=..&clock=..&lang=..[&charset=geos1]" for the server */
 const char *prefs_query(void);
+/* 1: the language's font is loaded (font.c), ask for its letters with accents (charset=geos1) */
+extern unsigned char prefs_charset;
 /* URL-encode s (for a query value) into out, at most size bytes */
 void url_encode(char *out, const char *s, unsigned size);
 

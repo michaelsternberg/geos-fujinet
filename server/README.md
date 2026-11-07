@@ -11,7 +11,8 @@ Python 3.11 or later, its standard library only.
 
 ## What it answers
 
-Plain 7-bit ASCII, one record per line, fields separated by `|` (`geosnet/app.py`):
+Plain 7-bit ASCII (with `charset=geos1` also the language's GEOS-1 codes 128-158, below), one record per line,
+fields separated by `|` (`geosnet/app.py`):
 
 | Request | Answer |
 |---|---|
@@ -34,7 +35,10 @@ dmy. 6.11., ymd 11-06), `clock` (12, 24), `lang` (en, de, fr, es, it, pl, cs). T
 | eu | C | km/h | mm | 6.11. | 24 hour |
 
 GEOS's system font is 7-bit ASCII: letters with accents and other characters are spelled out per language
-(`geosnet/text.py`: ä ae, ß ss, é e, ø o or oe, curly quotes and dashes plain, € EUR, ° deg).
+(`geosnet/text.py`: ä ae, ß ss, é e, ø o or oe, curly quotes and dashes plain, € EUR, ° deg). An app with the
+disk's "FujiNet Fonts" asks for `charset=geos1`: then the letters and signs of its language's set
+(`geosnet/charset.py`, up to 31) come as codes 128-158 its font has, and the rest as before. A place name the
+Weather app sends back (`name=`) comes in those codes too, or in UTF-8 from a browser.
 
 ## News sources
 

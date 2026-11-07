@@ -17,6 +17,12 @@ They look like any GEOS program: the system font, GEOS's patterns, menus and dia
 Store talk to a small server (`server/`), which reads the feeds and [Open-Meteo](https://open-meteo.com) and
 answers in short ASCII lines. Classic FujiNet firmware.
 
+News and Weather show the letters with accents of their language (ą ł ż, č ř ů, ä ß, é ç, ñ ¿ ...): "FujiNet
+Fonts" on the disk is GEOS's system font with a language's letters added, a font for each (`tools/mkfont.py`,
+made from geos-atari's system font at build time). A GEOS font holds at most 127 characters, so 31 more than
+ASCII: the server sends a language's letters as those codes (`server/geosnet/charset.py`, `charset=geos1`) and
+spells the rest in ASCII. Without the file the apps use the system font and plain ASCII.
+
 ## Layout
 
     apps/
@@ -29,7 +35,7 @@ answers in short ASCII lines. Classic FujiNet firmware.
       icons/               their file icons and Weather's pictures as text (tools/mkicon.py)
     platforms/<platform>/  the disk with GEOS and the programs, and tests in an emulator
     server/                the server (Python's standard library), its tests and deployment
-    tools/                 mkicon.py
+    tools/                 mkicon.py, mkfont.py (FujiNet Fonts), calendar2000.py
 
 ## The Atari
 
@@ -92,6 +98,9 @@ built for it), the Store (install a program, run it, delete it).
 - The Store tells installed programs by name, and updates by their GEOS class (name and version); it asks before
   installing past DESK TOP's 144 files.
 - Pasting FConfig's Text Scrap into geoWrite isn't tested yet.
+- FujiNet Fonts: capitals with an accent are a line shorter (the system font has no room above them), with the
+  accent one line high. A language's set has 31 letters and signs: French has no æ, ÿ, Æ, Ÿ, Ü, Czech no €; a
+  name from another language (a Czech place in the Polish edition) is spelled in ASCII where its set lacks one.
 - FujiNet Epson: GEOS's 80 dpi across are printed at 120 dpi (2 dots as 3), down at 72 dpi (8 pins), so a page
   is about 10% wider than tall compared to the screen, as with GEOS's own Epson drivers. On the Atari a column of
   graphics that is $9B (ATASCII's EOL, which ends FujiNet's printer record) loses its bottom dot. FujiNet's PDF

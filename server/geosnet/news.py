@@ -98,6 +98,7 @@ def news_response(fetch, feeds, source_id, s, n=15, now=None):
             local = when.astimezone(tz)
             w = regional.time(local, s) if local.date() == now.astimezone(tz).date() \
                 else regional.date(local.date(), s)
-        lines.append("|".join(["ITEM", field(ascii_text(title, lang), TITLE_MAX), w,
-                               field(plain(summary, lang), SUMMARY_MAX)]))
+        cs = s["charset"]
+        lines.append("|".join(["ITEM", field(ascii_text(title, lang, cs), TITLE_MAX), w,
+                               field(plain(summary, lang, cs), SUMMARY_MAX)]))
     return "\n".join(lines) + "\n"

@@ -10,7 +10,8 @@ PYTHON     ?= python3
 
 APPS_DIR   = ../../apps
 APPS       = fconfig wifi news weather store
-APP_CVT    = $(foreach a,$(APPS),$(APPS_DIR)/build/atari/$(a).cvt) $(APPS_DIR)/build/atari/epson.cvt
+APP_CVT    = $(foreach a,$(APPS),$(APPS_DIR)/build/atari/$(a).cvt) $(APPS_DIR)/build/atari/epson.cvt \
+             $(APPS_DIR)/build/atari/fonts.cvt
 XEX        = $(GEOS_ATARI)/build/atari_130_bigsio/GEOS_BIGSIO.XEX
 BUILD      = build
 ATR        = $(BUILD)/GEOS_FUJINET.ATR
@@ -31,7 +32,7 @@ SYNACK_CVT = $(wildcard $(SYN_ACK_WIRE)/build/geos/synack.cvt $(SYN_ACK_WIRE)/bu
 all: $(ATR)
 
 apps:
-	$(MAKE) -C $(APPS_DIR) PLATFORM=atari FN_SERVER='$(FN_SERVER)'
+	$(MAKE) -C $(APPS_DIR) PLATFORM=atari FN_SERVER='$(FN_SERVER)' GEOS_ATARI='$(GEOS_ATARI)'
 
 geos:
 	@test -d $(GEOS_ATARI) || { echo "no geos-atari at $(GEOS_ATARI): GEOS_ATARI=dir"; exit 1; }

@@ -12,7 +12,7 @@ import unittest
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from geosnet import app, news, packages, regional, text, weather  # noqa: E402
+from geosnet import app, charset, news, packages, regional, text, weather  # noqa: E402
 
 RSS = b"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel><title>Test</title>
@@ -78,6 +78,24 @@ class TestText(unittest.TestCase):
         self.assertEqual(text.ascii_text("Zażółć gęślą jaźń „Łódź”", "pl"), "Zazolc gesla jazn \"Lodz\"")
         self.assertEqual(text.ascii_text("„Příliš žluťoučký kůň“ – úpěl ďábelské ódy", "cs"),
                          "\"Prilis zlutoucky kun\" - upel dabelske ody")
+
+    def test_geos1(self):
+        def g(ch, lang):
+            return chr(charset.codes(lang)[ch])
+        self.assertEqual(text.ascii_text("Zażółć gęślą „Łódź”", "pl", "geos1"),
+                         "Za" + g("ż", "pl") + g("ó", "pl") + g("ł", "pl") + g("ć", "pl") + " g" + g("ę", "pl")
+                         + g("ś", "pl") + "l" + g("ą", "pl") + ' "' + g("Ł", "pl") + g("ó", "pl") + "d"
+                         + g("ź", "pl") + '"')
+        self.assertEqual(text.ascii_text("Straße 20°", "de", "geos1"), "Stra" + g("ß", "de") + "e 20" + g("°", "de"))
+        # one set a language (a font has room for 32 more characters): others in ASCII
+        self.assertEqual(text.ascii_text("Kraków, Brno, Plzeň", "pl", "geos1"),
+                         "Krak" + g("ó", "pl") + "w, Brno, Plzen")
+        # codes Python counts as white space stay
+        self.assertEqual(text.ascii_text("ą ą", "pl", "geos1"), g("ą", "pl") + " " + g("ą", "pl"))
+        for lang, chars in charset.SETS.items():
+            self.assertLessEqual(max(charset.codes(lang).values()), 0x9e, lang)
+        self.assertEqual(charset.decode(text.ascii_text("Kraków, Małopolskie", "pl", "geos1"), "pl"),
+                         "Kraków, Małopolskie")
 
     def test_punctuation_and_symbols(self):
         self.assertEqual(text.ascii_text("“Hi” – it’s 5€ … 20°"),
@@ -286,6 +304,14 @@ class TestService(unittest.TestCase):
         st, _, body = self.svc.handle("/v1/weather", "lat=48.853&lon=2.349&name=Paris&region=eu")
         self.assertEqual(st, 200)
         self.assertIn(b"NOW|rain|11C|", body)
+        # GEOS-1: the bytes 128 on, and a place name sent back in them (or in UTF-8, from a browser)
+        o, l = charset.codes("pl")["ó"], charset.codes("pl")["ł"]
+        st, _, body = self.svc.handle("/v1/weather", f"lat=50.06&lon=19.94&name=Krak%{o:02X}w&region=eu&lang=pl"
+                                                      "&charset=geos1")
+        self.assertIn(b"LOC|Krak" + bytes([o]) + b"w\n", body)
+        self.assertIn(b"NOW|rain|11C|S" + bytes([l]) + b"aby deszcz|", body)
+        st, _, body = self.svc.handle("/v1/weather", "lat=50.06&lon=19.94&name=Krak%C3%B3w&region=eu&lang=pl")
+        self.assertIn(b"LOC|Krakow\n", body)
         self.assertEqual(self.svc.handle("/v1/weather", "lat=99&lon=0")[0], 400)
         self.assertEqual(self.svc.handle("/v1/weather", "lat=x")[0], 400)
         self.assertEqual(self.svc.handle("/v1/nope", "")[0], 404)

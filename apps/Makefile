@@ -20,12 +20,16 @@ endif
 
 BUILD     = build/$(PLATFORM)
 ICONS     = build/icons
+# News's and Weather's fonts, a language's letters with accents each (common/font.c): "FujiNet Fonts", made from
+# GEOS's system font in geos-atari's kernal (the same on every GEOS) by ../tools/mkfont.py: no copy kept here
+GEOS_ATARI ?= ../../geos-atari
+FONT_APPS = news weather
 APPS      = fconfig wifi news weather store
 COMMON    = common/fujinet.c common/ui.c common/prefs.c common/disk.s
 HEADERS   = $(wildcard common/*.h transport/$(PLATFORM)/*.h)
 CFLAGS    = -t $(TARGET) -O -I common -I transport/$(PLATFORM) -I $(ICONS) -DFN_SERVER='"$(FN_SERVER)"'
 
-all: $(foreach a,$(APPS),$(BUILD)/$(a).cvt) $(BUILD)/epson.cvt
+all: $(foreach a,$(APPS),$(BUILD)/$(a).cvt) $(BUILD)/epson.cvt $(BUILD)/fonts.cvt
 
 $(ICONS)/%.raw: icons/%.txt ../tools/mkicon.py | $(ICONS)
 	$(PYTHON) ../tools/mkicon.py raw $< $@
@@ -35,9 +39,15 @@ $(ICONS)/wx.h: icons/wx.txt ../tools/mkicon.py | $(ICONS)
 	$(PYTHON) ../tools/mkicon.py c $< $@
 $(BUILD)/weather.cvt: $(ICONS)/wx.h
 
+$(BUILD)/fonts.cvt: $(GEOS_ATARI)/kernal/bswfont/bswfont.s ../tools/mkfont.py ../server/geosnet/charset.py \
+                    ../server/geosnet/regional.py | $(BUILD)
+	$(PYTHON) ../tools/mkfont.py $< $@
+
 define app
-$(BUILD)/$(1).cvt: $(1)/$(1).c $(1)/$(1).grc $(ICONS)/$(1).raw $(COMMON) $(TRANSPORT) $(HEADERS) | $(BUILD)
-	$(CL65) $(CFLAGS) -m $(BUILD)/$(1).map -o $$@ $(1)/$(1).grc $(1)/$(1).c $(COMMON) $(TRANSPORT)
+$(BUILD)/$(1).cvt: $(1)/$(1).c $(1)/$(1).grc $(ICONS)/$(1).raw $(COMMON) common/font.c $(TRANSPORT) $(HEADERS) \
+                   | $(BUILD)
+	$(CL65) $(CFLAGS) -m $(BUILD)/$(1).map -o $$@ $(1)/$(1).grc $(1)/$(1).c $(COMMON) $(TRANSPORT) \
+	    $(if $(filter $(1),$(FONT_APPS)),common/font.c)
 	rm -f $(1)/*.o common/*.o transport/*/*.o
 endef
 $(foreach a,$(APPS),$(eval $(call app,$(a))))

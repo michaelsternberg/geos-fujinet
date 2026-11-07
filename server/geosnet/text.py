@@ -1,8 +1,11 @@
-"""Text for GEOS's system font: 7-bit ASCII, transliterated per language, one record per line."""
+"""Text for GEOS: 7-bit ASCII transliterated per language, or GEOS-1 (charset.py) for the apps' font; one record
+per line."""
 
 import html
 import re
 import unicodedata
+
+from . import charset as _charset
 
 # letters that read better spelled out than stripped of their accents, per language
 _BY_LANG = {
@@ -24,40 +27,46 @@ _COMMON = {
 }
 
 
-def ascii_text(s, lang="en"):
-    """Unicode to printable 7-bit ASCII (32-126) for GEOS, keeping words readable."""
+def ascii_text(s, lang="en", charset="ascii"):
+    """Unicode to GEOS text: printable 7-bit ASCII (32-126), keeping words readable; with charset "geos1" the
+    letters and signs the language's GEOS-1 set has as its codes (128-158), the rest in ASCII. Only spaces count
+    as space: GEOS-1's codes include ones Python takes for white space."""
     if not s:
         return ""
     table = dict(_COMMON)
     table.update(_BY_LANG.get(lang, {}))
+    codes = _charset.codes(lang) if charset == "geos1" else {}
     out = []
     for ch in s:
+        if ch in codes:
+            out.append(chr(codes[ch]))
+            continue
         if ch in table:
             out.append(table[ch])
             continue
         if 32 <= ord(ch) < 127:
             out.append(ch)
             continue
-        if ch in "\t\r\n":
+        if ch in "\t\r\n\f\v":
             out.append(" ")
             continue
         base = unicodedata.normalize("NFKD", ch)
         base = "".join(c for c in base if 32 <= ord(c) < 127)
         out.append(base)
-    return re.sub(r"\s+", " ", "".join(out)).strip()
+    return re.sub(" +", " ", "".join(out)).strip(" ")
 
 
 _TAG = re.compile(r"<[^>]+>")
 
 
-def plain(s, lang="en"):
-    """HTML (as in feed summaries) to plain ASCII text."""
+def plain(s, lang="en", charset="ascii"):
+    """HTML (as in feed summaries) to plain text (ascii_text)."""
     if not s:
         return ""
     s = re.sub(r"(?i)<br\s*/?>|</p>", " ", s)
     s = _TAG.sub("", s)
     s = html.unescape(s)
-    return ascii_text(s, lang)
+    return ascii_text(s, lang, charset)
 
 
 def field(s, limit=None):

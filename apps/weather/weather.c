@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include "fujinet.h"
 #include "ui.h"
+#include "font.h"
 #include "prefs.h"
 #include "wx.h"
 
@@ -23,7 +24,7 @@ static struct window win = { 18, 194, 4, 315 };
 static struct window listArea;
 static ui_list places;
 #define data FREE_RAM
-static char url[200];
+static char url[256];      /* FujiNet's devicespec at most: server, request, query */
 static char line[90];
 static char *f[9];
 static char *plat[MAXPLACES], *plon[MAXPLACES], *pname[MAXPLACES];
@@ -304,7 +305,7 @@ static void askPlace(void)
     ui_window(&win, "Weather - places");
     ui_status(&win, "Looking for the place...");
     url_encode(qe, q, sizeof(qe));
-    sprintf(url, "%s/v1/geo?q=%s&lang=%s", prefs.server, qe, prefs.lang);
+    sprintf(url, "%s/v1/geo?q=%s&lang=%s%s", prefs.server, qe, prefs.lang, prefs_charset ? "&charset=geos1" : "");
     if (get("Can't look up places. Is WiFi set up?") < 0)
         return;
     while ((s = nextLine(&p)) != 0) {
@@ -396,6 +397,7 @@ static void __fastcall__ menuLang(unsigned char n)
 {
     GotoFirstMenu();
     strcpy(prefs.lang, langs[n]);
+    font_lang(prefs.lang);
     changed();
 }
 
@@ -435,6 +437,7 @@ void main(void)
 {
     ui_background();
     prefs_load();
+    font_lang(prefs.lang);
     labels();
     ui_menu(&mainMenu);
     if (!fn_present()) {
