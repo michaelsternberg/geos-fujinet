@@ -28,53 +28,67 @@ FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 # WMO weather codes: icon name and description per language
 ICONS = ("sun", "moon", "partly", "cloud", "fog", "drizzle", "rain", "snow", "storm")
 _WMO = {
-    0: ("sun", {"en": "Clear", "de": "Klar", "fr": "Degage", "es": "Despejado", "it": "Sereno"}),
+    0: ("sun", {"en": "Clear", "de": "Klar", "fr": "Degage", "es": "Despejado", "it": "Sereno",
+                "pl": "Bezchmurnie", "cs": "Jasno"}),
     1: ("partly", {"en": "Mostly clear", "de": "Ueberwiegend klar", "fr": "Plutot degage", "es": "Poco nuboso",
-                   "it": "Poco nuvoloso"}),
+                   "it": "Poco nuvoloso", "pl": "Przewaznie bezchmurnie", "cs": "Skoro jasno"}),
     2: ("partly", {"en": "Partly cloudy", "de": "Teilweise bewoelkt", "fr": "Partiellement nuageux",
-                   "es": "Parcialmente nublado", "it": "Parzialmente nuvoloso"}),
-    3: ("cloud", {"en": "Overcast", "de": "Bedeckt", "fr": "Couvert", "es": "Cubierto", "it": "Coperto"}),
-    45: ("fog", {"en": "Fog", "de": "Nebel", "fr": "Brouillard", "es": "Niebla", "it": "Nebbia"}),
+                   "es": "Parcialmente nublado", "it": "Parzialmente nuvoloso",
+                   "pl": "Czesciowe zachmurzenie", "cs": "Polojasno"}),
+    3: ("cloud", {"en": "Overcast", "de": "Bedeckt", "fr": "Couvert", "es": "Cubierto", "it": "Coperto",
+                  "pl": "Pochmurno", "cs": "Zatazeno"}),
+    45: ("fog", {"en": "Fog", "de": "Nebel", "fr": "Brouillard", "es": "Niebla", "it": "Nebbia",
+                 "pl": "Mgla", "cs": "Mlha"}),
     48: ("fog", {"en": "Freezing fog", "de": "Reifnebel", "fr": "Brouillard givrant", "es": "Niebla helada",
-                 "it": "Nebbia gelata"}),
+                 "it": "Nebbia gelata", "pl": "Mgla z szadzia", "cs": "Namrzajici mlha"}),
     51: ("drizzle", {"en": "Light drizzle", "de": "Leichter Niesel", "fr": "Bruine legere", "es": "Llovizna",
-                     "it": "Pioggerella"}),
-    53: ("drizzle", {"en": "Drizzle", "de": "Nieselregen", "fr": "Bruine", "es": "Llovizna", "it": "Pioggerella"}),
+                     "it": "Pioggerella", "pl": "Slaba mzawka", "cs": "Slabe mrholeni"}),
+    53: ("drizzle", {"en": "Drizzle", "de": "Nieselregen", "fr": "Bruine", "es": "Llovizna", "it": "Pioggerella",
+                     "pl": "Mzawka", "cs": "Mrholeni"}),
     55: ("drizzle", {"en": "Heavy drizzle", "de": "Starker Niesel", "fr": "Forte bruine", "es": "Llovizna densa",
-                     "it": "Pioggerella fitta"}),
+                     "it": "Pioggerella fitta", "pl": "Gesta mzawka", "cs": "Silne mrholeni"}),
     56: ("drizzle", {"en": "Freezing drizzle", "de": "Gefrierender Niesel", "fr": "Bruine verglacante",
-                     "es": "Llovizna helada", "it": "Pioggerella gelata"}),
+                     "es": "Llovizna helada", "it": "Pioggerella gelata",
+                     "pl": "Marznaca mzawka", "cs": "Mrznouci mrholeni"}),
     57: ("drizzle", {"en": "Freezing drizzle", "de": "Gefrierender Niesel", "fr": "Bruine verglacante",
-                     "es": "Llovizna helada", "it": "Pioggerella gelata"}),
+                     "es": "Llovizna helada", "it": "Pioggerella gelata",
+                     "pl": "Marznaca mzawka", "cs": "Mrznouci mrholeni"}),
     61: ("rain", {"en": "Light rain", "de": "Leichter Regen", "fr": "Pluie faible", "es": "Lluvia ligera",
-                  "it": "Pioggia debole"}),
-    63: ("rain", {"en": "Rain", "de": "Regen", "fr": "Pluie", "es": "Lluvia", "it": "Pioggia"}),
+                  "it": "Pioggia debole", "pl": "Slaby deszcz", "cs": "Slaby dest"}),
+    63: ("rain", {"en": "Rain", "de": "Regen", "fr": "Pluie", "es": "Lluvia", "it": "Pioggia",
+                  "pl": "Deszcz", "cs": "Dest"}),
     65: ("rain", {"en": "Heavy rain", "de": "Starker Regen", "fr": "Forte pluie", "es": "Lluvia fuerte",
-                  "it": "Pioggia forte"}),
+                  "it": "Pioggia forte", "pl": "Ulewny deszcz", "cs": "Silny dest"}),
     66: ("rain", {"en": "Freezing rain", "de": "Gefrierender Regen", "fr": "Pluie verglacante",
-                  "es": "Lluvia helada", "it": "Pioggia gelata"}),
+                  "es": "Lluvia helada", "it": "Pioggia gelata", "pl": "Marznacy deszcz", "cs": "Mrznouci dest"}),
     67: ("rain", {"en": "Freezing rain", "de": "Gefrierender Regen", "fr": "Pluie verglacante",
-                  "es": "Lluvia helada", "it": "Pioggia gelata"}),
+                  "es": "Lluvia helada", "it": "Pioggia gelata", "pl": "Marznacy deszcz", "cs": "Mrznouci dest"}),
     71: ("snow", {"en": "Light snow", "de": "Leichter Schnee", "fr": "Neige faible", "es": "Nieve ligera",
-                  "it": "Neve debole"}),
-    73: ("snow", {"en": "Snow", "de": "Schnee", "fr": "Neige", "es": "Nieve", "it": "Neve"}),
+                  "it": "Neve debole", "pl": "Slaby snieg", "cs": "Slabe snezeni"}),
+    73: ("snow", {"en": "Snow", "de": "Schnee", "fr": "Neige", "es": "Nieve", "it": "Neve",
+                  "pl": "Snieg", "cs": "Snezeni"}),
     75: ("snow", {"en": "Heavy snow", "de": "Starker Schnee", "fr": "Forte neige", "es": "Nevada fuerte",
-                  "it": "Neve forte"}),
+                  "it": "Neve forte", "pl": "Intensywny snieg", "cs": "Silne snezeni"}),
     77: ("snow", {"en": "Snow grains", "de": "Griesel", "fr": "Neige en grains", "es": "Granizo fino",
-                  "it": "Neve granulosa"}),
-    80: ("rain", {"en": "Showers", "de": "Schauer", "fr": "Averses", "es": "Chubascos", "it": "Rovesci"}),
-    81: ("rain", {"en": "Showers", "de": "Schauer", "fr": "Averses", "es": "Chubascos", "it": "Rovesci"}),
+                  "it": "Neve granulosa", "pl": "Snieg ziarnisty", "cs": "Snehova zrna"}),
+    80: ("rain", {"en": "Showers", "de": "Schauer", "fr": "Averses", "es": "Chubascos", "it": "Rovesci",
+                  "pl": "Przelotne opady", "cs": "Prehanky"}),
+    81: ("rain", {"en": "Showers", "de": "Schauer", "fr": "Averses", "es": "Chubascos", "it": "Rovesci",
+                  "pl": "Przelotne opady", "cs": "Prehanky"}),
     82: ("rain", {"en": "Heavy showers", "de": "Starke Schauer", "fr": "Fortes averses", "es": "Chubascos fuertes",
-                  "it": "Rovesci forti"}),
+                  "it": "Rovesci forti", "pl": "Silne przelotne opady", "cs": "Silne prehanky"}),
     85: ("snow", {"en": "Snow showers", "de": "Schneeschauer", "fr": "Averses de neige", "es": "Chubascos de nieve",
-                  "it": "Rovesci di neve"}),
+                  "it": "Rovesci di neve", "pl": "Przelotny snieg", "cs": "Snehove prehanky"}),
     86: ("snow", {"en": "Snow showers", "de": "Schneeschauer", "fr": "Averses de neige", "es": "Chubascos de nieve",
-                  "it": "Rovesci di neve"}),
-    95: ("storm", {"en": "Thunderstorm", "de": "Gewitter", "fr": "Orage", "es": "Tormenta", "it": "Temporale"}),
+                  "it": "Rovesci di neve", "pl": "Przelotny snieg", "cs": "Snehove prehanky"}),
+    95: ("storm", {"en": "Thunderstorm", "de": "Gewitter", "fr": "Orage", "es": "Tormenta", "it": "Temporale",
+                   "pl": "Burza", "cs": "Bourka"}),
     96: ("storm", {"en": "Thunderstorm, hail", "de": "Gewitter, Hagel", "fr": "Orage, grele",
-                   "es": "Tormenta, granizo", "it": "Temporale, grandine"}),
+                   "es": "Tormenta, granizo", "it": "Temporale, grandine",
+                   "pl": "Burza z gradem", "cs": "Bourka s kroupami"}),
     99: ("storm", {"en": "Thunderstorm, hail", "de": "Gewitter, Hagel", "fr": "Orage, grele",
-                   "es": "Tormenta, granizo", "it": "Temporale, grandine"}),
+                   "es": "Tormenta, granizo", "it": "Temporale, grandine",
+                   "pl": "Burza z gradem", "cs": "Bourka s kroupami"}),
 }
 _LABELS = {
     "en": ("feels like", "wind", "humidity", "updated"),
@@ -82,6 +96,8 @@ _LABELS = {
     "fr": ("ressenti", "vent", "humidite", "mis a jour"),
     "es": ("sensacion", "viento", "humedad", "actualizado"),
     "it": ("percepita", "vento", "umidita", "aggiornato"),
+    "pl": ("odczuwalna", "wiatr", "wilgotnosc", "aktualizacja"),
+    "cs": ("pocitove", "vitr", "vlhkost", "aktualizace"),
 }
 
 
@@ -98,7 +114,7 @@ def search(fetch, q, lang="en", count=8):
     if len(q) < 2:
         return []
     url = GEOCODE_URL + "?" + urllib.parse.urlencode(
-        {"name": q, "count": count, "language": lang if lang in ("en", "de", "fr", "es", "it") else "en",
+        {"name": q, "count": count, "language": lang if lang in regional.LANGS else "en",
          "format": "json"})
     data = json.loads(fetch(url))
     places = []
@@ -119,7 +135,8 @@ def geo_response(fetch, q, s):
         lines.append(record("PLACE", lat, lon, name))
     if not places:
         lines.append(record("ERR", {"de": "Kein Ort gefunden", "fr": "Aucun lieu trouve",
-                                    "es": "Ningun lugar encontrado", "it": "Nessun luogo trovato"}
+                                    "es": "Ningun lugar encontrado", "it": "Nessun luogo trovato",
+                                    "pl": "Nie znaleziono miejsca", "cs": "Misto nenalezeno"}
                             .get(s["lang"], "No place found")))
     return "\n".join(lines) + "\n"
 

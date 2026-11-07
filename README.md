@@ -8,7 +8,7 @@ the Apple II.
 |---|---|
 | FConfig | FujiNet's network settings, as FujiNet's FCONFIG shows them (SSID, hostname, addresses, MAC, BSSID, firmware); copies them to the Text Scrap for geoWrite |
 | WiFi Setup | scans for networks (strongest first), asks for the password, connects; FujiNet keeps the network |
-| News | headlines and their short summaries from news sources in the US, Canada, the UK and Europe, in English, German, French, Spanish or Italian |
+| News | headlines and their short summaries from news sources in the US, Canada, the UK and Europe, in English, German, French, Spanish, Italian, Polish or Czech, and tech news (Ars Technica, Hackaday, heise) |
 | Weather | now and the next three days for a place (a name or a postal code), in the region's units, dates and times |
 | GEOS Store | installs, updates and deletes GEOS programs from the server |
 | FujiNet Epson | a printer driver: geoWrite, geoPaint and the rest print on FujiNet's printer (set to "Epson 80" on its web page, which makes a PDF) or an Epson FX-80 |

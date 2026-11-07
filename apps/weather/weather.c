@@ -68,14 +68,16 @@ static struct menu regionMenu = {
     }
 };
 
-static const char *langs[5] = { "en", "de", "fr", "es", "it" };
-static char langLabel[5][14];
+#define NLANG 7
+static const char *langs[NLANG] = { "en", "de", "fr", "es", "it", "pl", "cs" };
+static char langLabel[NLANG][14];
 static struct menu langMenu = {
-    { 0, 0, 0, 0 }, 5 | VERTICAL,
+    { 0, 0, 0, 0 }, NLANG | VERTICAL,
     {
         { langLabel[0], MENU_ACTION, (void *)menuLang }, { langLabel[1], MENU_ACTION, (void *)menuLang },
         { langLabel[2], MENU_ACTION, (void *)menuLang }, { langLabel[3], MENU_ACTION, (void *)menuLang },
-        { langLabel[4], MENU_ACTION, (void *)menuLang },
+        { langLabel[4], MENU_ACTION, (void *)menuLang }, { langLabel[5], MENU_ACTION, (void *)menuLang },
+        { langLabel[6], MENU_ACTION, (void *)menuLang },
     }
 };
 
@@ -133,7 +135,8 @@ static void mark(char *label, const char *cur, const char *val, const char *name
 static void labels(void)
 {
     static const char *rn[4] = { "United States", "Canada", "United Kingdom", "Europe" };
-    static const char *ln[5] = { "English", "Deutsch", "Francais", "Espanol", "Italiano" };
+    static const char *ln[NLANG] = { "English", "Deutsch", "Francais", "Espanol", "Italiano", "Polski",
+                                         "Cestina" };
     static const char *tn[2] = { "Celsius", "Fahrenheit" };
     static const char *wn[3] = { "km/h", "mph", "m/s" };
     static const char *cn[2] = { "12 hour", "24 hour" };
@@ -141,7 +144,7 @@ static void labels(void)
 
     for (i = 0; i < 4; ++i)
         mark(regionLabel[i], prefs.region, regions[i], rn[i]);
-    for (i = 0; i < 5; ++i)
+    for (i = 0; i < NLANG; ++i)
         mark(langLabel[i], prefs.lang, langs[i], ln[i]);
     for (i = 0; i < 2; ++i)
         mark(tempLabel[i], prefs.temp, temps[i], tn[i]);
@@ -149,6 +152,7 @@ static void labels(void)
         mark(windLabel[i], prefs.wind, winds[i], wn[i]);
     for (i = 0; i < 2; ++i)
         mark(clockLabel[i], prefs.clock, clocks[i], cn[i]);
+    ui_menu_layout(&mainMenu);      /* the menus' sizes for their new items */
 }
 
 static unsigned char split(char *s, unsigned char max)

@@ -1,4 +1,4 @@
-"""Headlines from RSS/Atom feeds (and Hacker News's API) for the GEOS News app.
+"""Headlines from RSS/Atom feeds for the GEOS News app.
 
 Only what feeds publish for this: headline, short summary, source and time; no article text.
 
@@ -12,14 +12,10 @@ Only what feeds publish for this: headline, short summary, source and time; no a
 
 import datetime
 import email.utils
-import json
 import xml.etree.ElementTree as ET
 
 from . import regional
 from .text import ascii_text, field, plain, record
-
-HN_TOP = "https://hacker-news.firebaseio.com/v0/topstories.json"
-HN_ITEM = "https://hacker-news.firebaseio.com/v0/item/{}.json"
 
 TITLE_MAX = 110
 SUMMARY_MAX = 260
@@ -80,22 +76,6 @@ def parse_feed(data):
     return items
 
 
-def hacker_news(fetch, n):
-    ids = json.loads(fetch(HN_TOP))[:n]
-    items = []
-    for i in ids:
-        it = json.loads(fetch(HN_ITEM.format(i)))
-        if not it or it.get("type") != "story":
-            continue
-        when = datetime.datetime.fromtimestamp(it.get("time", 0), datetime.timezone.utc)
-        summary = f"{it.get('score', 0)} points, {it.get('descendants', 0)} comments"
-        if it.get("url"):
-            host = it["url"].split("/")[2] if "//" in it["url"] else it["url"]
-            summary += f" - {host}"
-        items.append((it.get("title", ""), when, summary))
-    return items
-
-
 def news_response(fetch, feeds, source_id, s, n=15, now=None):
     lang = s["lang"]
     sources = sources_for(feeds, s["region"], lang)
@@ -106,10 +86,7 @@ def news_response(fetch, feeds, source_id, s, n=15, now=None):
     if src is None:
         lines.append(record("ERR", "No news sources for this region"))
         return "\n".join(lines) + "\n"
-    if src.get("type") == "hn":
-        items = hacker_news(fetch, n)
-    else:
-        items = parse_feed(fetch(src["url"]))[:n]
+    items = parse_feed(fetch(src["url"]))[:n]
     now = now or datetime.datetime.now(datetime.timezone.utc)
     tz = datetime.timezone(datetime.timedelta(hours=src.get("utc_offset", 0)))
     lines.append(record("FEED", src["id"], src["name"], regional.stamp(now.astimezone(tz), s)))

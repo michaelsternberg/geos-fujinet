@@ -50,7 +50,8 @@ FORECAST = {
 FEEDS = [
     {"id": "bbc", "name": "BBC News", "url": "https://x/bbc", "regions": ["uk", "eu"], "lang": "en", "order": 20},
     {"id": "ts", "name": "tagesschau", "url": "https://x/ts", "regions": ["eu"], "lang": "de", "utc_offset": 1},
-    {"id": "hn", "name": "Hacker News", "type": "hn", "regions": ["all"], "lang": "en", "order": 90},
+    {"id": "ars", "name": "Ars Technica", "url": "https://x/ars", "regions": ["all"], "lang": "en", "order": 80},
+    {"id": "ct24", "name": "CT24", "url": "https://x/ct24", "regions": ["eu"], "lang": "cs", "utc_offset": 1},
 ]
 
 
@@ -72,6 +73,11 @@ class TestText(unittest.TestCase):
         self.assertEqual(text.ascii_text("España, mañana", "es"), "Espana, manana")
         self.assertEqual(text.ascii_text("København", "en"), "Kobenhavn")
         self.assertEqual(text.ascii_text("København", "da"), "Koebenhavn")
+
+    def test_polish_and_czech(self):
+        self.assertEqual(text.ascii_text("Zażółć gęślą jaźń „Łódź”", "pl"), "Zazolc gesla jazn \"Lodz\"")
+        self.assertEqual(text.ascii_text("„Příliš žluťoučký kůň“ – úpěl ďábelské ódy", "cs"),
+                         "\"Prilis zlutoucky kun\" - upel dabelske ody")
 
     def test_punctuation_and_symbols(self):
         self.assertEqual(text.ascii_text("“Hi” – it’s 5€ … 20°"),
@@ -120,6 +126,8 @@ class TestRegional(unittest.TestCase):
         self.assertEqual(regional.date(d, regional.settings(q(region="us"))), "Fri 11/6")
         self.assertEqual(regional.date(d, regional.settings(q(region="uk"))), "Fri 6/11")
         self.assertEqual(regional.date(d, regional.settings(q(region="eu", lang="de"))), "Fr 6.11.")
+        self.assertEqual(regional.date(d, regional.settings(q(region="eu", lang="pl"))), "pt 6.11.")
+        self.assertEqual(regional.date(d, regional.settings(q(region="eu", lang="cs"))), "pa 6.11.")
         self.assertEqual(regional.time(t, regional.settings(q(region="us"))), "2:05 PM")
         self.assertEqual(regional.time(datetime.time(0, 30), regional.settings(q(region="us"))), "12:30 AM")
         self.assertEqual(regional.time(t, regional.settings(q(region="eu"))), "14:05")
@@ -134,10 +142,11 @@ class TestNews(unittest.TestCase):
 
     def test_sources_by_region_and_language(self):
         ids = [f["id"] for f in news.sources_for(FEEDS, "uk", "en")]
-        self.assertEqual(ids, ["bbc", "hn"])
+        self.assertEqual(ids, ["bbc", "ars"])
         self.assertEqual([f["id"] for f in news.sources_for(FEEDS, "eu", "de")], ["ts"])
+        self.assertEqual([f["id"] for f in news.sources_for(FEEDS, "eu", "cs")], ["ct24"])
         # no Italian sources: English ones
-        self.assertEqual([f["id"] for f in news.sources_for(FEEDS, "us", "it")], ["hn"])
+        self.assertEqual([f["id"] for f in news.sources_for(FEEDS, "us", "it")], ["ars"])
 
     def test_response(self):
         s = regional.settings(q(region="eu", lang="de"))
@@ -154,19 +163,6 @@ class TestNews(unittest.TestCase):
         self.assertEqual(item[3], "Die Linie 17 faehrt / wieder.")
         self.assertEqual(lines[4].split("|")[2], "9:15")    # today: its time (UTC+1)
         self.assertTrue(all(32 <= ord(c) < 127 for c in body.replace("\n", "")))
-
-    def test_hacker_news(self):
-        def fetch(url):
-            if url == news.HN_TOP:
-                return json.dumps([1, 2])
-            n = int(url.split("/")[-1].split(".")[0])
-            return json.dumps({"type": "story", "title": f"Story {n}", "time": 1794000000, "score": 10 * n,
-                               "descendants": n, "url": f"https://example.com/{n}"})
-        s = regional.settings(q(region="us"))
-        lines = news.news_response(fetch, FEEDS, "hn", s).splitlines()
-        items = [ln for ln in lines if ln.startswith("ITEM|")]
-        self.assertEqual(len(items), 2)
-        self.assertIn("20 points, 2 comments - example.com", items[1])
 
 
 class TestWeather(unittest.TestCase):
@@ -206,6 +202,21 @@ class TestWeather(unittest.TestCase):
         self.assertIn("mis a jour 14:15", lines[2])
         day = lines[4].split("|")
         self.assertEqual(day[:5], ["DAY", "sun", "dim 8.11.", "9C", "-1C"])
+
+    def test_forecast_polish_and_czech(self):
+        for lang, desc, label, day in (("pl", "Slaby deszcz", "wiatr 16 km/h", "ndz 8.11."),
+                                       ("cs", "Slaby dest", "vitr 16 km/h", "ne 8.11.")):
+            s = regional.settings(q(region="eu", lang=lang))
+            lines = weather.weather_response(self.fetch, 52.23, 21.01, "Warszawa, PL", s).splitlines()
+            self.assertEqual(lines[2].split("|")[3], desc)
+            self.assertIn(label, lines[2])
+            self.assertEqual(lines[4].split("|")[2], day)
+        body = weather.geo_response(self.fetch, "Nikde", regional.settings(q(region="eu", lang="cs")))
+        self.assertIn("ERR|Misto nenalezeno", body)
+
+    def test_every_condition_in_every_language(self):
+        for code, (icon, names) in weather._WMO.items():
+            self.assertEqual(set(names), set(regional.LANGS), code)
 
     def test_night_icon(self):
         self.assertEqual(weather.describe(0, 0, "en")[0], "moon")

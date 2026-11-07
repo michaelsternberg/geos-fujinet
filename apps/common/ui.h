@@ -61,6 +61,8 @@ unsigned char ui_list_key(ui_list *l, char key);
 
 /* set a menu's size from its items' text (system font), as the GEOS Kernal lays them out */
 void ui_menu_fit(struct menu *m);
+/* the menu bar's menus fitted again, after their items changed (call it with the menus closed) */
+void ui_menu_layout(struct menu *main);
 /* the standard main menu bar from a menu whose items are "geos", "file"...: fitted, drawn, active */
 void ui_menu(struct menu *main);
 /* text width in the current font */

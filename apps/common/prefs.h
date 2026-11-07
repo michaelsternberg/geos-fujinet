@@ -16,7 +16,7 @@ typedef struct {
     char precip[3];     /* mm, in */
     char datefmt[5];    /* mdy, dmy, dmy., ymd */
     char clock[3];      /* 12, 24 */
-    char lang[3];       /* en, de, fr, es, it */
+    char lang[3];       /* en, de, fr, es, it, pl, cs */
     char server[48];    /* N:HTTPS://host[:port] of the apps' server */
     char place[41];     /* the Weather app's place */
     char lat[10], lon[10];

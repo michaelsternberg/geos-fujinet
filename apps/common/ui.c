@@ -213,42 +213,54 @@ unsigned ui_width(const char *s)
 void ui_menu_fit(struct menu *m)
 {
     unsigned char i, n = m->number & 0x1f;
-    unsigned w, max = 0, sum = 0;
+    unsigned w, max = 0, x;
+    struct menu *sub;
 
+    x = m->size.left;
     for (i = 0; i < n; ++i) {
         w = ui_width(m->items[i].name);
-        sum += w + 8;
+        x += w + 8;
         if (w > max)
             max = w;
-        if (m->items[i].type == SUB_MENU)
-            ui_menu_fit((struct menu *)m->items[i].rest);
     }
     if (m->number & VERTICAL) {
         m->size.right = m->size.left + max + 8;
         m->size.bot = m->size.top + n * 14 + 1;
     } else {
-        m->size.right = m->size.left + sum;
+        m->size.right = x;
     }
+    /* its submenus: below their item in a menu bar, to the right of it in a vertical menu; on the screen */
+    x = m->size.left;
+    for (i = 0; i < n; ++i) {
+        if (m->items[i].type == SUB_MENU) {
+            sub = (struct menu *)m->items[i].rest;
+            if (m->number & VERTICAL) {
+                sub->size.left = m->size.right;
+                sub->size.top = m->size.top + i * 14;
+            } else {
+                sub->size.left = x;
+                sub->size.top = m->size.bot;
+            }
+            ui_menu_fit(sub);
+            if (sub->size.right > SC_PIX_WIDTH - 1) {
+                w = sub->size.right - sub->size.left;
+                sub->size.right = SC_PIX_WIDTH - 1;
+                sub->size.left = SC_PIX_WIDTH - 1 - w;
+            }
+        }
+        x += ui_width(m->items[i].name) + 8;
+    }
+}
+
+void ui_menu_layout(struct menu *main)
+{
+    UseSystemFont();
+    ui_menu_fit(main);
 }
 
 void ui_menu(struct menu *main)
 {
-    unsigned char i, n = main->number & 0x1f;
-    unsigned x = main->size.left;
-    struct menu *sub;
-
-    UseSystemFont();
-    ui_menu_fit(main);
-    /* each submenu drops below its item */
-    for (i = 0; i < n; ++i) {
-        if (main->items[i].type == SUB_MENU) {
-            sub = (struct menu *)main->items[i].rest;
-            sub->size.left = x;
-            sub->size.top = main->size.bot;
-            ui_menu_fit(sub);
-        }
-        x += ui_width(main->items[i].name) + 8;
-    }
+    ui_menu_layout(main);
     DoMenu(main);
 }
 

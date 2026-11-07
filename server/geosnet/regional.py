@@ -14,7 +14,7 @@ TEMPS = ("c", "f")
 WINDS = ("kmh", "mph", "ms")
 PRECIPS = ("mm", "in")
 DATEFMTS = ("mdy", "dmy", "dmy.", "ymd")
-LANGS = ("en", "de", "fr", "es", "it")
+LANGS = ("en", "de", "fr", "es", "it", "pl", "cs")
 
 _DAYS = {
     "en": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
@@ -22,6 +22,8 @@ _DAYS = {
     "fr": ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"],
     "es": ["lun", "mar", "mie", "jue", "vie", "sab", "dom"],
     "it": ["lun", "mar", "mer", "gio", "ven", "sab", "dom"],
+    "pl": ["pon", "wt", "sr", "czw", "pt", "sob", "ndz"],
+    "cs": ["po", "ut", "st", "ct", "pa", "so", "ne"],
 }
 
 

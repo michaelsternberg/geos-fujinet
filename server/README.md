@@ -24,7 +24,7 @@ Plain 7-bit ASCII, one record per line, fields separated by `|` (`geosnet/app.py
 
 `<settings>` are the apps' FujiNet Prefs: `region` (us, ca, uk, eu) picks a preset of everything else, and each
 can be set on its own: `temp` (c, f), `wind` (kmh, mph, ms), `precip` (mm, in), `datefmt` (mdy 11/6, dmy 6/11,
-dmy. 6.11., ymd 11-06), `clock` (12, 24), `lang` (en, de, fr, es, it). The presets (`geosnet/regional.py`):
+dmy. 6.11., ymd 11-06), `clock` (12, 24), `lang` (en, de, fr, es, it, pl, cs). The presets (`geosnet/regional.py`):
 
 | region | temperature | wind | rain | date | clock |
 |---|---|---|---|---|---|
@@ -38,8 +38,9 @@ GEOS's system font is 7-bit ASCII: letters with accents and other characters are
 
 ## News sources
 
-`feeds.toml`: per region and language (the News app's "edition"), RSS 2.0, RSS 1.0 or Atom, or Hacker News's
-API. Only headlines, the feeds' own short summaries, the source and the time are shown, no article text.
+`feeds.toml`: per region and language (the News app's "edition"), RSS 2.0, RSS 1.0 or Atom; tech news
+(Ars Technica, Hackaday) in every region. Only headlines, the feeds' own short summaries, the source and the time
+are shown, no article text.
 
 ## Weather
 

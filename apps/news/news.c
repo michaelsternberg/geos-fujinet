@@ -74,14 +74,16 @@ static struct menu regionMenu = {
     }
 };
 
-static const char *langs[5] = { "en", "de", "fr", "es", "it" };
-static char langLabel[5][14];
+#define NLANG 7
+static const char *langs[NLANG] = { "en", "de", "fr", "es", "it", "pl", "cs" };
+static char langLabel[NLANG][14];
 static struct menu langMenu = {
-    { 0, 0, 0, 0 }, 5 | VERTICAL,
+    { 0, 0, 0, 0 }, NLANG | VERTICAL,
     {
         { langLabel[0], MENU_ACTION, (void *)menuLang }, { langLabel[1], MENU_ACTION, (void *)menuLang },
         { langLabel[2], MENU_ACTION, (void *)menuLang }, { langLabel[3], MENU_ACTION, (void *)menuLang },
-        { langLabel[4], MENU_ACTION, (void *)menuLang },
+        { langLabel[4], MENU_ACTION, (void *)menuLang }, { langLabel[5], MENU_ACTION, (void *)menuLang },
+        { langLabel[6], MENU_ACTION, (void *)menuLang },
     }
 };
 
@@ -108,18 +110,20 @@ static struct menu mainMenu = {
 static void labels(void)
 {
     static const char *rn[4] = { "United States", "Canada", "United Kingdom", "Europe" };
-    static const char *ln[5] = { "English", "Deutsch", "Francais", "Espanol", "Italiano" };
+    static const char *ln[NLANG] = { "English", "Deutsch", "Francais", "Espanol", "Italiano", "Polski",
+                                         "Cestina" };
     unsigned char i;
 
     for (i = 0; i < 4; ++i)
         sprintf(regionLabel[i], "%c%s", strcmp(prefs.region, regions[i]) ? ' ' : '*', rn[i]);
-    for (i = 0; i < 5; ++i)
+    for (i = 0; i < NLANG; ++i)
         sprintf(langLabel[i], "%c%s", strcmp(prefs.lang, langs[i]) ? ' ' : '*', ln[i]);
     for (i = 0; i < nsrc; ++i)
         sprintf(srcLabel[i], "%c%.19s", strcmp(feedName, srcName[i]) ? ' ' : '*', srcName[i]);
     if (!nsrc)
         strcpy(srcLabel[0], " (none yet)");
     sourceMenu.number = (nsrc ? nsrc : 1) | VERTICAL;
+    ui_menu_layout(&mainMenu);      /* the menus' sizes for their new items (a short one left text behind) */
 }
 
 /* split a line into fields at '|' (in place), returns the count */

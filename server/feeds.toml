@@ -1,7 +1,7 @@
 # News sources for the GEOS News app, per region (us, ca, uk, eu, or all) and language (the app's "edition").
-# type "rss" (RSS 2.0, RSS 1.0, Atom) or "hn" (Hacker News's API). Only headlines and the feeds' own short
-# summaries are shown, with the source's name. utc_offset: the hours the app's times are shown in for that
-# source (its home time zone, roughly). order: lower first.
+# RSS 2.0, RSS 1.0 or Atom. Only headlines and the feeds' own short summaries are shown, with the source's name.
+# utc_offset: the hours the app's times are shown in for that source (its home time zone, roughly). order: lower
+# first; "all" regions' sources (tech news) come after a region's own.
 
 [[feed]]
 id = "npr"
@@ -85,6 +85,15 @@ utc_offset = 1
 order = 20
 
 [[feed]]
+id = "heise"
+name = "heise online"
+url = "https://www.heise.de/rss/heise-atom.xml"
+regions = ["eu"]
+lang = "de"
+utc_offset = 1
+order = 30
+
+[[feed]]
 id = "france24"
 name = "France 24"
 url = "https://www.france24.com/fr/rss"
@@ -121,10 +130,91 @@ utc_offset = 1
 order = 10
 
 [[feed]]
-id = "hn"
-name = "Hacker News"
-type = "hn"
+id = "notesfrompoland"
+name = "Notes from Poland"
+url = "https://notesfrompoland.com/feed/"
+regions = ["eu"]
+lang = "en"
+utc_offset = 1
+order = 40
+
+[[feed]]
+id = "praguemorning"
+name = "Prague Morning"
+url = "https://praguemorning.cz/feed/"
+regions = ["eu"]
+lang = "en"
+utc_offset = 1
+order = 45
+
+[[feed]]
+id = "polsat"
+name = "Polsat News"
+url = "https://www.polsatnews.pl/rss/wszystkie.xml"
+regions = ["eu"]
+lang = "pl"
+utc_offset = 1
+order = 10
+
+[[feed]]
+id = "onet"
+name = "Onet Wiadomosci"
+url = "https://wiadomosci.onet.pl/.feed"
+regions = ["eu"]
+lang = "pl"
+utc_offset = 1
+order = 20
+
+[[feed]]
+id = "rmf24"
+name = "RMF24"
+url = "https://www.rmf24.pl/fakty/feed"
+regions = ["eu"]
+lang = "pl"
+utc_offset = 1
+order = 30
+
+[[feed]]
+id = "ct24"
+name = "CT24"
+url = "https://ct24.ceskatelevize.cz/rss"
+regions = ["eu"]
+lang = "cs"
+utc_offset = 1
+order = 10
+
+[[feed]]
+id = "irozhlas"
+name = "iROZHLAS"
+url = "https://www.irozhlas.cz/rss/irozhlas"
+regions = ["eu"]
+lang = "cs"
+utc_offset = 1
+order = 20
+
+[[feed]]
+id = "seznamzpravy"
+name = "Seznam Zpravy"
+url = "https://www.seznamzpravy.cz/rss"
+regions = ["eu"]
+lang = "cs"
+utc_offset = 1
+order = 30
+
+[[feed]]
+id = "arstechnica"
+name = "Ars Technica"
+url = "https://feeds.arstechnica.com/arstechnica/index"
 regions = ["all"]
 lang = "en"
-utc_offset = 0
-order = 90
+utc_offset = -5
+order = 80
+
+[[feed]]
+id = "hackaday"
+name = "Hackaday"
+url = "https://hackaday.com/blog/feed/"
+regions = ["all"]
+lang = "en"
+utc_offset = -5
+order = 85
