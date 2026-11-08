@@ -10,7 +10,7 @@
 #include "fujinet.h"
 #include "ui.h"
 
-#define VERSION "1.0"
+#define VERSION "1.1"
 #define MAXNETS 24
 
 static struct window win = { 20, 192, 8, 311 };
@@ -23,6 +23,139 @@ static fn_ssidconfig cfg;
 static fn_adapter adapter;
 static char pass[FN_PASS_LEN + 1];
 static char line[80];
+
+/* the password: a dialog box of its own, its characters shown as asterisks unless "Show password" is checked */
+#define DB_TOP DEF_DB_TOP               /* the standard dialog box's place */
+#define DB_LEFT DEF_DB_LEFT
+#define FIELD_TOP (DB_TOP + 25)         /* the field, under the prompt */
+#define FIELD_BOT (DB_TOP + 38)
+#define FIELD_LEFT (DB_LEFT + 16)
+#define FIELD_RIGHT (DB_LEFT + 175)
+#define BOX_TOP (DB_TOP + 47)           /* the checkbox, and "Show password" right of it */
+#define BOX_LEFT (DB_LEFT + 16)
+static unsigned char passLen, passMax, showPass;
+static struct window r;
+static struct pixel prompt;
+static void passDraw(void);
+static void passKey(void);
+static void passClick(void);
+
+static const dlgBoxStr passDialog = {
+    DB_DEFPOS(1),
+    DB_TXTSTR(TXT_LN_X, TXT_LN_1_Y, line),
+    DB_USRROUT(passDraw),
+    DB_OPVEC(passClick),
+    DB_ICON(OK, DBI_X_0, DBI_Y_2),
+    DB_ICON(CANCEL, DBI_X_2, DBI_Y_2),
+    DB_END
+};
+
+static void frame(unsigned char top, unsigned char bot, unsigned left, unsigned right, unsigned char clear)
+{
+    r.top = top;
+    r.bot = bot;
+    r.left = left;
+    r.right = right;
+    InitDrawWindow(&r);
+    if (clear) {
+        SetPattern(0);
+        Rectangle();
+    }
+    FrameRectangle(0xff);
+}
+
+/* the field: the password (or as many asterisks), its end if it doesn't fit, and the text cursor after it */
+static void passField(void)
+{
+    static char shown[FN_PASS_LEN + 1];
+    unsigned char i, from = 0;
+    unsigned w;
+
+    PromptOff();
+    frame(FIELD_TOP, FIELD_BOT, FIELD_LEFT, FIELD_RIGHT, 1);
+    for (i = 0; i < passLen; ++i)
+        shown[i] = showPass ? pass[i] : '*';
+    shown[passLen] = 0;
+    while ((w = ui_width(shown + from)) > FIELD_RIGHT - FIELD_LEFT - 8)
+        ++from;
+    UseSystemFont();
+    PutString(shown + from, FIELD_TOP + 9, FIELD_LEFT + 3);
+    prompt.x = FIELD_LEFT + 3 + w;
+    prompt.y = FIELD_TOP + 2;
+    InitTextPrompt(9);
+    PromptOn(&prompt);
+}
+
+static void passBox(void)
+{
+    frame(BOX_TOP, BOX_TOP + 6, BOX_LEFT, BOX_LEFT + 6, 1);
+    if (showPass) {
+        r.top = BOX_TOP + 2;
+        r.bot = BOX_TOP + 4;
+        r.left = BOX_LEFT + 2;
+        r.right = BOX_LEFT + 4;
+        InitDrawWindow(&r);
+        SetPattern(1);
+        Rectangle();
+    }
+}
+
+/* the dialog is drawn: the field and the checkbox, and the keyboard is ours */
+static void passDraw(void)
+{
+    UseSystemFont();
+    PutString("Show password", BOX_TOP + 6, BOX_LEFT + 12);
+    passBox();
+    passField();
+    keyVector = passKey;
+}
+
+static void passKey(void)
+{
+    char k = keyData;
+    if (k == CR) {
+        PromptOff();
+        sysDBData = OK;
+        RstrFrmDialogue();
+        return;
+    }
+    if ((k == KEY_DELETE || k == BACKSPACE) && passLen) {
+        pass[--passLen] = 0;
+    } else if (k >= ' ' && k < 0x7f && passLen < passMax) {
+        pass[passLen++] = k;
+        pass[passLen] = 0;
+    } else {
+        return;
+    }
+    passField();
+}
+
+/* a click that isn't on OK or Cancel: on the checkbox or its words, the password shown or hidden */
+static void passClick(void)
+{
+    if (mouseData & 0x80)
+        return;
+    if (mouseYPos >= BOX_TOP - 1 && mouseYPos <= BOX_TOP + 7 && mouseXPos >= BOX_LEFT - 1
+        && mouseXPos <= BOX_LEFT + 12 + ui_width("Show password")) {
+        showPass ^= 1;
+        passBox();
+        passField();
+    }
+}
+
+/* the password into buf (len characters at most); 0 if cancelled */
+static unsigned char askPass(char *buf, unsigned char len)
+{
+    unsigned char rc;
+    void_func keys = keyVector;         /* the program's own, back afterwards */
+    passLen = strlen(buf);
+    passMax = len;
+    showPass = 0;
+    rc = DoDlgBox(&passDialog);
+    PromptOff();
+    keyVector = keys;
+    return rc == OK;
+}
 
 static void menuInfo(void);
 static void menuScan(void);
@@ -157,7 +290,7 @@ static void connect(const char *ssid)
 
     sprintf(line, "Password for %s:", ssid);
     pass[0] = 0;
-    if (!ui_ask(line, pass, FN_PASS_LEN))
+    if (!askPass(pass, FN_PASS_LEN))
         return;
     memset(&cfg, 0, sizeof(cfg));
     strncpy(cfg.ssid, ssid, FN_SSID_LEN);
