@@ -48,6 +48,7 @@ expanded RAM). A 130XE (128K) or more.
 
     make                                            # platforms/atari/build/GEOS_FUJINET.ATR
     make FN_SERVER=N:HTTPS://my.server              # the server the apps ask (default N:HTTP://localhost:8089)
+    make -C platforms/atari data                    # build/DATA.ATR: an empty disk for D2:, GEOS's drive B
 
 needs cc65, Python 3.11+, `dir2atr`, and geos-atari.
 
@@ -74,9 +75,9 @@ Europe behind one hostname).
 
 ## Testing on the Atari
 
-To use it: `platforms/atari/run-emu.sh` (atari800 in a window, FujiNet-PC with the disk in D1: read/write, at HSIO
-index 8; the mouse is the joystick). atari800's own drive can't boot it (it reads only the first 32768 sectors),
-and in atari800 HSIO index 3 stalls MyPicoDOS on this disk.
+To use it: `platforms/atari/run-emu.sh [DISK.ATR [DISK2.ATR]]` (atari800 in a window, FujiNet-PC with the disk in
+D1: read/write, and DISK2 in D2: as drive B, at HSIO index 8; the mouse is the joystick). In atari800 HSIO index 3
+stalls MyPicoDOS on this disk.
 
 Headless, for tests (geos-atari's tools/emushot.py runs atari800 and FujiNet-PC and saves GEOS's screen):
 

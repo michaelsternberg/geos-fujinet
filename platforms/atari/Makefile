@@ -3,6 +3,7 @@
 #   make packages                                       the GEOS Store's programs: ../../server/packages/atari
 #   make test-app APP=news AT="70 80" [PRESS=..] [CLICK=..]   an app as DESK TOP in atari800 + FujiNet-PC
 #   make test-printer                                   a test page through FujiNet Epson: build/test-printer/*.png
+#   make data                                           build/DATA.ATR, an empty disk for D2: (GEOS's drive B)
 
 GEOS_ATARI ?= $(abspath ../../../geos-atari)
 FN_SERVER  ?= N:HTTP://localhost:8089
@@ -43,6 +44,12 @@ $(ATR): apps geos $(CALENDAR) | $(BUILD)
 	done; $(PYTHON) $(GEOS_ATARI)/tools/mkbigatr.py --name FUJINET --xex $(XEX) -o $@ $(APP_CVT) $(CALENDAR) "$$@"
 	$(PYTHON) $(GEOS_ATARI)/tools/geosimg.py check $@
 
+data: $(BUILD)/DATA.ATR
+
+$(BUILD)/DATA.ATR: | geos $(BUILD)
+	$(PYTHON) $(GEOS_ATARI)/tools/mkbigatr.py --name DATA --xex $(XEX) -o $@
+	$(PYTHON) $(GEOS_ATARI)/tools/geosimg.py check $@
+
 $(CALENDAR): $(GEOS_ATARI)/ramdisk/cvt-320k/CALENDAR.CVT ../../tools/calendar2000.py | $(BUILD)
 	$(PYTHON) ../../tools/calendar2000.py "$<" $@
 
@@ -67,4 +74,4 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all apps geos packages test-app test-printer clean
+.PHONY: all apps geos packages data test-app test-printer clean

@@ -31,6 +31,10 @@ CFLAGS    = -t $(TARGET) -O -I common -I transport/$(PLATFORM) -I $(ICONS) -DFN_
 
 all: $(foreach a,$(APPS),$(BUILD)/$(a).cvt) $(BUILD)/epson.cvt $(BUILD)/fonts.cvt
 
+# the server the apps were built for: a change rebuilds them all (FN_SERVER is compiled in)
+$(BUILD)/fn_server: FORCE | $(BUILD)
+	@echo '$(FN_SERVER)' | cmp -s - $@ || echo '$(FN_SERVER)' > $@
+
 $(ICONS)/%.raw: icons/%.txt ../tools/mkicon.py | $(ICONS)
 	$(PYTHON) ../tools/mkicon.py raw $< $@
 
@@ -45,7 +49,7 @@ $(BUILD)/fonts.cvt: $(GEOS_ATARI)/kernal/bswfont/bswfont.s ../tools/mkfont.py ..
 
 define app
 $(BUILD)/$(1).cvt: $(1)/$(1).c $(1)/$(1).grc $(ICONS)/$(1).raw $(COMMON) common/font.c $(TRANSPORT) $(HEADERS) \
-                   | $(BUILD)
+                   $(BUILD)/fn_server | $(BUILD)
 	$(CL65) $(CFLAGS) -m $(BUILD)/$(1).map -o $$@ $(1)/$(1).grc $(1)/$(1).c $(COMMON) $(TRANSPORT) \
 	    $(if $(filter $(1),$(FONT_APPS)),common/font.c)
 	rm -f $(1)/*.o common/*.o transport/*/*.o
@@ -64,5 +68,5 @@ $(BUILD) $(ICONS):
 clean:
 	rm -rf build */*.o transport/*/*.o
 
-.PHONY: all clean
+.PHONY: all clean FORCE
 .SECONDARY:

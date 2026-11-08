@@ -120,13 +120,14 @@ int http_stream(const char *url, char *buf, unsigned piece,
             return -1;
         }
         if (waiting == 0) {
-            if (!connected || err == N_EOF)
-                break;
+            /* an error first: a connection that failed (207, the server not there) isn't connected either */
             if (err > 1 && err != N_EOF) {
                 fn_error = err;
                 n_close();
                 return -1;
             }
+            if (!connected || err == N_EOF)
+                break;
             if (++idle > 2000) {        /* nothing for a long time */
                 fn_error = FN_TIMEOUT;
                 n_close();

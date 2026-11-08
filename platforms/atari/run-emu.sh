@@ -1,15 +1,16 @@
 #!/bin/sh
 # GEOS_FUJINET.ATR in atari800 (a PAL 130XE), served by FujiNet-PC over NetSIO in D1: (read/write), with a window to
-# use it in. atari800's own disk drive can't: it reads only the first 32768 sectors of an image, and this one has
-# 65392 (MyPicoDOS starts, but GEOS never comes).
+# use it in.
 #
 #   platforms/atari/run-emu.sh                    build/GEOS_FUJINET.ATR
 #   platforms/atari/run-emu.sh DISK.ATR           another disk
+#   platforms/atari/run-emu.sh DISK.ATR DISK2.ATR and a second in D2:, GEOS's drive B (a big GEOS disk of the same
+#                                                 size: make data gives an empty one, build/DATA.ATR)
 #   FUJINET_DIR=dir     an Atari FujiNet-PC; INSTANCE=n its ports: NetSIO 9997+n, web 8000+n (default 6)
 #   HSIO=n              FujiNet's high-speed SIO index (default 8, ~25 s to DeskTop; -1: 19200, ~50 s). In
 #                       atari800, index 3 stalls MyPicoDOS at GEOS.XEX's second sector on this disk (index 0 too,
 #                       says syn-ack-wire): not known yet whether real hardware does
-#   KEEP=1              write back to DISK.ATR itself (default: a copy, named when atari800 quits)
+#   KEEP=1              write back to DISK.ATR (and DISK2.ATR) itself (default: copies, named when atari800 quits)
 #   TIMEZONE=tz         FujiNet's time zone, which GEOS's clock gets at start-up (a POSIX TZ string; default this
 #                       PC's, from /etc/localtime, e.g. CST6CDT,M3.2.0,M11.1.0)
 #
@@ -18,8 +19,16 @@
 # need the server: python3 server/serve.py --port 8089 (the disk's default, N:HTTP://localhost:8089).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
-DISK=${1:-$HERE/build/GEOS_FUJINET.ATR}
-[ -f "$DISK" ] || { echo "no $DISK: make" >&2; exit 1; }
+# a disk as given, or else relative to platforms/atari (build/DATA.ATR from the top of the checkout too)
+find_disk() {
+    if [ -f "$1" ]; then echo "$1"
+    elif [ -f "$HERE/$1" ]; then echo "$HERE/$1"
+    else echo "no $1 (here or in $HERE): make, make data" >&2; exit 1
+    fi
+}
+DISK=$(find_disk "${1:-build/GEOS_FUJINET.ATR}")
+DISK2=
+[ -z "${2:-}" ] || DISK2=$(find_disk "$2")
 ATARI800=${ATARI800:-atari800}
 FUJINET_DIR=${FUJINET_DIR:-$HOME/Nextcloud/Projects/computers/atari8/emulators/fujisan-portable/bin/fujinet-pc}
 INSTANCE=${INSTANCE:-6}
@@ -33,11 +42,15 @@ for p in $NETSIO $WEB; do
 done
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/geos-fujinet.XXXXXX")
 mkdir "$WORK/sd"
-if [ "${KEEP:-0}" = 1 ]; then
-    ln -s "$(cd "$(dirname "$DISK")" && pwd)/$(basename "$DISK")" "$WORK/sd/geos.atr"
-else
-    cp "$DISK" "$WORK/sd/geos.atr"
-fi
+put() {      # put DISK.ATR NAME: the disk in FujiNet-PC's SD as NAME, itself (KEEP=1) or a copy
+    if [ "${KEEP:-0}" = 1 ]; then
+        ln -s "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")" "$WORK/sd/$2"
+    else
+        cp "$1" "$WORK/sd/$2"
+    fi
+}
+put "$DISK" geos.atr
+[ -z "$DISK2" ] || put "$DISK2" data.atr
 
 TIMEZONE=${TIMEZONE:-$(tail -n1 /etc/localtime 2>/dev/null | tr -cd ' -~')}
 awk -v netsio=$NETSIO -v hsio="${HSIO:-8}" -v tz="$TIMEZONE" '/^\[/ { skip = /^\[(Mount|Printer)[0-9]+\]/; boip = /^\[BOIP\]/ }
@@ -50,6 +63,7 @@ awk -v netsio=$NETSIO -v hsio="${HSIO:-8}" -v tz="$TIMEZONE" '/^\[/ { skip = /^\
      !skip' "$FUJINET_DIR/fnconfig.ini" > "$WORK/fnconfig.ini"
 # and its printer an Epson 80, for FujiNet Epson (the PDF: FujiNet's web page, http://localhost:$WEB/print)
 printf '\n[Mount1]\nhostslot=1\npath=/geos.atr\nmode=w\n\n[Printer1]\ntype=12\nport=1\n' >> "$WORK/fnconfig.ini"
+[ -z "$DISK2" ] || printf '\n[Mount2]\nhostslot=1\npath=/data.atr\nmode=w\n' >> "$WORK/fnconfig.ini"
 
 (cd "$FUJINET_DIR" && while :; do
     rc=0
@@ -57,7 +71,7 @@ printf '\n[Mount1]\nhostslot=1\npath=/geos.atr\nmode=w\n\n[Printer1]\ntype=12\np
     [ $rc -eq 75 ] || break      # 75: restart me (the Atari reset FujiNet)
 done) > "$WORK/fujinet.log" 2>&1 &
 FN=$!
-trap 'pkill -P $FN 2>/dev/null; kill $FN 2>/dev/null; echo "disk: $WORK/sd/geos.atr  logs: $WORK"' EXIT INT TERM
+trap 'pkill -P $FN 2>/dev/null; kill $FN 2>/dev/null; echo "disks: $WORK/sd  logs: $WORK"' EXIT INT TERM
 sleep 2
 
 # a copy of ~/.atari800.cfg (atari800 rewrites its config on exit), without the OS's SIO patch: the disk is FujiNet's
