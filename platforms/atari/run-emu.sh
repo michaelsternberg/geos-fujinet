@@ -10,7 +10,7 @@
 #   HSIO=n              FujiNet's high-speed SIO index (default 8, ~25 s to DeskTop; -1: 19200, ~50 s). In
 #                       atari800, index 3 stalls MyPicoDOS at GEOS.XEX's second sector on this disk (index 0 too,
 #                       says syn-ack-wire): not known yet whether real hardware does
-#   TNFS=host           D2: from a TNFS server instead, read-only: geos-tnfsd's folder as drive B (TNFS=localhost
+#   TNFS=host           D2: from a TNFS server instead (read/write): geos-tnfsd's folder as drive B (TNFS=localhost
 #                       with ../../tools/geos-tnfsd.py running here; TNFS_DISK=name, default BUILD.ATR)
 #   KEEP=1              write back to DISK.ATR (and DISK2.ATR) itself (default: copies, named when atari800 quits)
 #   PREFS=0             a copy starts without the last session's FujiNet Prefs (the apps' settings: Weather's place,
@@ -78,7 +78,7 @@ printf '\n[Mount1]\nhostslot=1\npath=/geos.atr\nmode=w\n\n[Printer1]\ntype=12\np
 [ -z "$DISK2" ] || printf '\n[Mount2]\nhostslot=1\npath=/data.atr\nmode=w\n' >> "$WORK/fnconfig.ini"
 # or D2: from a TNFS server (host slot 8): geos-tnfsd
 if [ -n "${TNFS:-}" ] && [ -z "$DISK2" ]; then
-    printf '\n[Host8]\ntype=TNFS\nname=%s\n\n[Mount2]\nhostslot=8\npath=/%s\nmode=r\n' "$TNFS" "${TNFS_DISK:-BUILD.ATR}" \
+    printf '\n[Host8]\ntype=TNFS\nname=%s\n\n[Mount2]\nhostslot=8\npath=/%s\nmode=w\n' "$TNFS" "${TNFS_DISK:-BUILD.ATR}" \
         >> "$WORK/fnconfig.ini"
 fi
 

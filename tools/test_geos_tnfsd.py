@@ -23,6 +23,16 @@ def quiet(*_):
     pass
 
 
+def read(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def write(path, data):
+    with open(path, "wb") as f:
+        f.write(data)
+
+
 class Client:
     """Just enough of FujiNet's side, on Server.request directly."""
 
@@ -115,7 +125,7 @@ class TnfsdTest(unittest.TestCase):
             data += r[3:3 + struct.unpack_from("<H", r, 1)[0]]
         self.assertEqual(bytes(data), self.disk.image)
         path = os.path.join(self.dir, "out.atr.bin")
-        open(path, "wb").write(data)
+        write(path, data)
         _, vol = geosimg.load_image(path)
         self.assertEqual(vol.check(), [])
         names = sorted(geosimg.entry_name(e) for _, _, e in vol.entries())
@@ -130,10 +140,72 @@ class TnfsdTest(unittest.TestCase):
         nxt = self.c.call(tnfsd.READ, struct.pack("<BH", h, 512))
         self.assertEqual(nxt[3:], self.disk.image[512:1024])
 
-    def test_writes_are_refused(self):
-        self.c.mount()
-        _, h = self.c.open("/BUILD.ATR")
-        self.assertEqual(self.c.call(tnfsd.WRITE, struct.pack("<BH", h, 1) + b"x")[0], tnfsd.EROFS)
+    def test_read_only_refuses_writes(self):
+        disk = tnfsd.Disk(self.dir, "BUILD", log=quiet, writable=False)
+        c = Client(tnfsd.Server(disk, log=quiet))
+        c.mount()
+        _, h = c.open("/BUILD.ATR")
+        c.call(tnfsd.LSEEK, struct.pack("<BBi", h, 0, geosimg.atr_offset(geosimg.DEFAULT_FIRST)))
+        self.assertEqual(c.call(tnfsd.WRITE, struct.pack("<BH", h, 1) + b"x")[0], tnfsd.EROFS)
+
+    # GEOS writing: a copy of the volume changed with geosimg, its changed blocks written as FujiNet would
+
+    def geos_writes(self, change, only=None):
+        """change(vol) on a copy of the disk; its changed blocks through TNFS WRITE (only: just these block numbers)"""
+        old = self.disk.volume()
+        new = geosimg.Volume(old.tracks, bytes(old.data))
+        new.cursor = 0                              # where geosimg allocates from (format() sets it)
+        change(new)
+        base = geosimg.atr_offset(geosimg.DEFAULT_FIRST)
+        if not self.c.conn:
+            self.c.mount()
+            self.h = self.c.open("/BUILD.ATR")[1]
+        changed = [i for i in range(len(new.data) // 256) if new.data[i * 256:i * 256 + 256] != old.data[i * 256:i * 256 + 256]]
+        for i in changed if only is None else [i for i in changed if i in only]:
+            self.c.call(tnfsd.LSEEK, struct.pack("<BBi", self.h, 0, base + i * 256))
+            r = self.c.call(tnfsd.WRITE, struct.pack("<BH", self.h, 256) + bytes(new.data[i * 256:i * 256 + 256]))
+            self.assertEqual(r[0], 0)
+        return changed
+
+    def test_geos_saves_a_file(self):
+        roma = read(os.path.join(CVT, "ROMA.CVT"))
+        self.geos_writes(lambda v: v.add_cvt(roma))
+        self.assertTrue(self.disk.write_back())
+        self.assertIn("Roma.cvt", os.listdir(self.dir))
+        cvt = read(os.path.join(self.dir, "Roma.cvt"))
+        vol = geosimg.Volume.format(geosimg.DEFAULT_TRACKS, "T")
+        self.assertEqual(vol.add_cvt(cvt)[0], "Roma")       # a GEOS file again
+        self.assertEqual(vol.check(), [])
+        self.assertEqual(sorted(os.listdir(self.dir)), ["CALIFORN.CVT", "GEOTILE.CVT", "Roma.cvt"])  # nothing else
+
+    def test_geos_deletes_a_file(self):
+        self.geos_writes(lambda v: v.delete("GeoTile"))
+        self.assertTrue(self.disk.write_back())
+        self.assertNotIn("GEOTILE.CVT", os.listdir(self.dir))
+        self.assertEqual(os.listdir(os.path.join(self.dir, tnfsd.TRASH)), ["GEOTILE.CVT"])
+
+    def test_half_written_waits(self):
+        roma = read(os.path.join(CVT, "ROMA.CVT"))
+        header = 0                                  # (1,0): the disk header, written last by GEOS (PutDirHead)
+        changed = self.geos_writes(lambda v: v.add_cvt(roma), only=set())
+        self.geos_writes(lambda v: v.add_cvt(roma), only=set(changed) - {header})
+        self.assertFalse(self.disk.write_back())    # the BAM and the directory don't agree yet
+        self.assertNotIn("Roma.cvt", os.listdir(self.dir))
+
+    def test_write_back_is_not_a_change(self):
+        roma = read(os.path.join(CVT, "ROMA.CVT"))
+        serial = self.disk.serial
+        threading.Thread(target=self.disk.watch, kwargs={"every": 0.05, "settle": 0.2, "hold": 0.3},
+                         daemon=True).start()
+        self.geos_writes(lambda v: v.add_cvt(roma))
+        for _ in range(60):
+            time.sleep(0.05)
+            if "Roma.cvt" in os.listdir(self.dir):
+                break
+        time.sleep(1.0)                             # long enough for a rebuild, if it took it for a change
+        self.assertIn("Roma.cvt", os.listdir(self.dir))
+        self.assertEqual(self.disk.serial, serial)
+        self.assertFalse(self.disk.dirty)
 
     def test_rebuild_on_change(self):
         hdr = self.header(self.disk.image)
@@ -149,7 +221,7 @@ class TnfsdTest(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<H", hdr, geosimg.OFF_BIG_SERIAL)[0], serial + 1)
         self.assertEqual(struct.unpack_from("<H", hdr, geosimg.OFF_BIG_VOLID)[0], volid)
         path = os.path.join(self.dir, "out.bin")
-        open(path, "wb").write(self.disk.image)
+        write(path, self.disk.image)
         _, vol = geosimg.load_image(path)
         self.assertIn("Roma", [geosimg.entry_name(e) for _, _, e in vol.entries()])
 

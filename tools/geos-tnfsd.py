@@ -1,20 +1,27 @@
 #!/usr/bin/python3
 """geos-tnfsd: a folder of GEOS files (.cvt) as a GEOS disk, for FujiNet over TNFS.
 
-    tools/geos-tnfsd.py FOLDER [--port 16384] [--name BUILD] [--tracks 126]
+    tools/geos-tnfsd.py FOLDER [--port 16384] [--name BUILD] [--tracks 126] [--read-only]
 
 A TNFS server (UDP, the protocol FujiNet's TNFS hosts speak) that serves one disk image, NAME.ATR (BUILD.ATR by
 default): a big GEOS volume (geos-atari's drv/siodrv-big-atari.s, tools/geosimg.py) holding the folder's .cvt
-files. Mounted in FujiNet's D2: it is GEOS's drive B, and its files are the folder's. Whenever the folder's .cvt
-files change (added, rebuilt, deleted), and once they have stopped changing for a moment, the image is built again
-with a new serial number in the disk header, so GEOS reads it afresh: open drive B again on DESK TOP to see it.
+files. Mounted in FujiNet's D2: it is GEOS's drive B, and its files are the folder's.
+
+Both ways:
+- The folder to GEOS: whenever its .cvt files change (added, rebuilt, deleted), once they have stopped changing
+  for a moment and GEOS isn't writing, the image is built again with a new serial number in the disk header, so
+  GEOS reads it afresh: open drive B again on DESK TOP to see it.
+- GEOS to the folder (unless --read-only; FujiNet mounts the image read/write): GEOS's writes change the image,
+  and once GEOS has stopped writing for a moment and the disk is consistent, every file new or changed on it is
+  written to the folder as a .cvt, and a file deleted on it moves from the folder to .geos-trash/ in it. These
+  don't count as the folder changing (no rebuild).
 
 Uses: a program in development (cc65 builds into the folder: make, then open drive B on the Atari and run the new
-build, nothing copied or remounted), and getting GEOS files from a PC (a C64 .cvt from the web, say) onto the
-Atari: drop them into the folder, copy them from drive B to drive A on DESK TOP.
+build, nothing copied or remounted; what it saves on drive B lands in the folder), and moving GEOS files between
+a PC and the Atari (a C64 .cvt from the web onto the Atari, a geoWrite document off it).
 
-The disk is read-only: GEOS's writes to it fail (FujiNet mounts it read-only or read/write, either way). Only .cvt
-files count, at most 144 of them (DESK TOP's limit), and they have to fit the volume (126 tracks: 8000K).
+Only .cvt files count, at most 144 of them (DESK TOP's limit), and they have to fit the volume (126 tracks: 8000K).
+Don't change a file on both sides at once: the folder's version is only read in when GEOS isn't writing.
 TNFS: https://github.com/FujiNetWIFI/fujinet-firmware/blob/master/lib/TNFSlib/tnfs-protocol.md (version 1.2).
 """
 
@@ -45,18 +52,42 @@ MAX_READ = 512              # FujiNet's TNFS_MAX_READWRITE_PAYLOAD less a little
 S_IFDIR, S_IFREG = 0o040000, 0o100000
 
 
-class Disk:
-    """The folder's .cvt files as a big GEOS volume in an ATR, built again when they change."""
+TRASH = ".geos-trash"
+UNSAFE = set('/\\:*?"<>|')
 
-    def __init__(self, folder, name="BUILD", tracks=geosimg.DEFAULT_TRACKS, first=geosimg.DEFAULT_FIRST, log=print):
+
+def entry_norm(cvt):
+    """A .cvt without its block addresses (they change with the volume's layout): what to compare."""
+    b = bytearray(cvt)
+    b[1:3] = b"\0\0"
+    b[19:21] = b"\0\0"
+    return bytes(b)
+
+
+def safe_name(name):
+    """A GEOS file name as a file name on the PC."""
+    out = "".join("_" if c in UNSAFE or ord(c) < 32 else c for c in name).strip(" .")
+    return out or "file"
+
+
+class Disk:
+    """The folder's .cvt files as a big GEOS volume in an ATR, built again when they change; with writable, GEOS's
+    changes written back to the folder."""
+
+    def __init__(self, folder, name="BUILD", tracks=geosimg.DEFAULT_TRACKS, first=geosimg.DEFAULT_FIRST, log=print,
+                 writable=True):
         self.folder, self.name, self.tracks, self.first, self.log = folder, name, tracks, first, log
+        self.writable = writable
         self.filename = name.upper() + ".ATR"
         self.volid = random.randrange(1, 0x10000)     # this disk's, so another one never looks the same to GEOS
         self.serial = 0
-        self.image = b""
+        self.image = bytearray()
         self.mtime = int(time.time())
-        self.lock = threading.Lock()
-        self.files = None
+        self.lock = threading.RLock()
+        self.files = None           # the folder as last read in or written (scan())
+        self.known = {}             # GEOS name: (entry_norm(cvt), file name in the folder), as last read or written
+        self.dirty = False          # GEOS wrote since the last write-back
+        self.lastwrite = 0.0        # time.monotonic() of GEOS's last write
         self.build()
 
     def scan(self):
@@ -69,11 +100,19 @@ class Disk:
                 out.append((fn, st.st_size, st.st_mtime_ns))
         return sorted(out, key=lambda f: f[0].lower())
 
+    def volume(self):
+        """The image's GEOS volume (a copy)."""
+        with self.lock:
+            return geosimg.Volume(self.tracks, bytes(self.image[geosimg.atr_offset(self.first):]))
+
     def build(self, files=None):
         files = self.scan() if files is None else files
-        self.serial = (self.serial + 1) & 0xffff
+        with self.lock:
+            if self.image:          # GEOS counts the serial up too: on from the image's
+                self.serial = max(self.serial, self.volume().get_header_field(geosimg.OFF_BIG_SERIAL))
+            self.serial = (self.serial + 1) & 0xffff
         vol = geosimg.Volume.format(self.tracks, self.name[:16], self.volid)
-        added, skipped = [], []
+        added, skipped, known = [], [], {}
         for fn, _, _ in files:
             if len(added) >= 144:
                 skipped.append(f"{fn} (DESK TOP shows 144 files)")
@@ -82,6 +121,7 @@ class Disk:
                 with open(os.path.join(self.folder, fn), "rb") as f:
                     cvt = f.read()
                 name, blocks = vol.add_cvt(cvt)
+                known[name] = (entry_norm(vol.to_cvt(name)), fn)
                 added.append(f"{name} ({blocks})")
             except (OSError, geosimg.GeosError) as e:
                 skipped.append(f"{fn}: {e}")
@@ -91,19 +131,100 @@ class Disk:
         image[0:16] = geosimg.atr_header(last)
         image += vol.data
         with self.lock:
-            self.image = bytes(image)
+            self.image = image
             self.files = files
+            self.known = known
+            self.dirty = False
             self.mtime = int(time.time())
         self.log(f"{self.filename}: {len(added)} files, {vol.free_count()} of {vol.usable()} blocks free "
                  f"(serial {self.serial}){': ' + ', '.join(added) if added else ''}")
         for s in skipped:
             self.log(f"  left out: {s}")
 
-    def watch(self, every=0.5, settle=1.0):
-        """Build again once the .cvt files changed and stayed the same for `settle` seconds (make has finished)."""
+    def write(self, pos, data):
+        """GEOS writes (through FujiNet): returns the bytes written, or None if it can't."""
+        with self.lock:
+            if not self.writable or pos < geosimg.atr_offset(self.first) or pos + len(data) > len(self.image):
+                return None
+            self.image[pos:pos + len(data)] = data
+            self.dirty = True
+            self.lastwrite = time.monotonic()
+            self.mtime = int(time.time())
+        return len(data)
+
+    def write_back(self):
+        """GEOS's changes to the folder, if the disk is consistent; returns True when done (or nothing to do)."""
+        with self.lock:
+            if not self.dirty:
+                return True
+            vol = self.volume()
+            try:
+                problems = vol.check()
+            except geosimg.GeosError as e:
+                problems = [str(e)]
+            if problems:
+                return False        # in the middle of something: later
+            names = {}
+            try:
+                for _, _, e in vol.entries():
+                    name = geosimg.entry_name(e)
+                    names[name] = vol.to_cvt(name)
+            except geosimg.GeosError as e:
+                self.log(f"can't read the disk back: {e}")
+                return False
+            saved, trashed = [], []
+            for name, cvt in names.items():
+                norm = entry_norm(cvt)
+                old = self.known.get(name)
+                if old and old[0] == norm:
+                    continue
+                fn = old[1] if old else self.new_file_name(name)
+                with open(os.path.join(self.folder, fn), "wb") as f:
+                    f.write(cvt)
+                self.known[name] = (norm, fn)
+                saved.append(f"{name} -> {fn}")
+            for name in [n for n in self.known if n not in names]:
+                fn = self.known.pop(name)[1]
+                if self.trash(fn):
+                    trashed.append(f"{name} ({fn})")
+            self.files = self.scan()    # written by us: not a change to read in
+            self.dirty = False
+        for x in saved:
+            self.log(f"saved {x}")
+        for x in trashed:
+            self.log(f"deleted on the Atari, moved to {TRASH}/: {x}")
+        return True
+
+    def new_file_name(self, name):
+        base = safe_name(name)
+        taken = {fn.lower() for fn in os.listdir(self.folder)} | {fn.lower() for _, fn in self.known.values()}
+        fn, n = base + ".cvt", 2
+        while fn.lower() in taken:
+            fn, n = f"{base} ({n}).cvt", n + 1
+        return fn
+
+    def trash(self, fn):
+        src = os.path.join(self.folder, fn)
+        if not os.path.isfile(src):
+            return False
+        os.makedirs(os.path.join(self.folder, TRASH), exist_ok=True)
+        dst = os.path.join(self.folder, TRASH, fn)
+        if os.path.exists(dst):
+            stem, ext = os.path.splitext(fn)
+            dst = os.path.join(self.folder, TRASH, f"{stem} {time.strftime('%Y%m%d-%H%M%S')}{ext}")
+        os.replace(src, dst)
+        return True
+
+    def watch(self, every=0.5, settle=1.0, hold=3.0):
+        """GEOS's writes to the folder once it has stopped writing for `settle` seconds; the folder's changes read in
+        once they stayed the same for `settle` seconds (make has finished) and GEOS hasn't written for `hold`."""
         seen, since = self.files, None
         while True:
             time.sleep(every)
+            if self.dirty and time.monotonic() - self.lastwrite >= settle:
+                if self.write_back():
+                    seen, since = self.files, None
+                continue
             try:
                 now = self.scan()
             except OSError as e:
@@ -111,7 +232,8 @@ class Disk:
                 continue
             if now != seen:
                 seen, since = now, time.monotonic()
-            elif since is not None and now != self.files and time.monotonic() - since >= settle:
+            elif (since is not None and now != self.files and time.monotonic() - since >= settle
+                  and not self.dirty and time.monotonic() - self.lastwrite >= hold):
                 self.build(now)
                 since = None
 
@@ -135,8 +257,8 @@ class Session:
 class Server:
     """TNFS over UDP: one root folder with the disk image in it."""
 
-    def __init__(self, disk, log=print):
-        self.disk, self.log = disk, log
+    def __init__(self, disk, log=print, verbose=False):
+        self.disk, self.log, self.verbose = disk, log, verbose
         self.sessions = {}
         self.next_id = random.randrange(1, 0x10000)
 
@@ -179,6 +301,8 @@ class Server:
             payload = bytes([EINVAL])
         reply = struct.pack("<HBB", conn, seq, cmd) + payload
         s.last = (seq, cmd, reply)
+        if self.verbose:
+            self.log(f"{conn:04x} #{seq} cmd {cmd:02x} {body[:12].hex()} -> {payload[:8].hex()}")
         return reply
 
     def mount(self, seq, body):
@@ -280,7 +404,15 @@ class Server:
             s.files[h] = pos + len(chunk)
             return struct.pack("<BH", OK, len(chunk)) + chunk
         if cmd == WRITE:
-            return bytes([EROFS])
+            h, n = b[0], struct.unpack_from("<H", b, 1)[0]
+            if h not in s.files:
+                return bytes([EBADF])
+            data = b[3:3 + n]
+            done = disk.write(s.files[h], data)
+            if done is None:
+                return bytes([EROFS])
+            s.files[h] += done
+            return struct.pack("<BH", OK, done)
         if cmd == LSEEK:
             h, how, off = b[0], b[1], struct.unpack_from("<i", b, 2)[0]
             if h not in s.files:
@@ -321,6 +453,8 @@ def main(argv=None):
     p.add_argument("--name", help="disk name and image name (default: the folder's name, BUILD for 'build')")
     p.add_argument("--tracks", type=int, default=geosimg.DEFAULT_TRACKS,
                    help="the GEOS driver's BIG_TRACKS (default %(default)s)")
+    p.add_argument("--read-only", action="store_true", help="GEOS can't write to the disk (nothing written back)")
+    p.add_argument("--verbose", action="store_true", help="log every TNFS request")
     args = p.parse_args(argv)
     folder = os.path.abspath(args.folder)
     if not os.path.isdir(folder):
@@ -331,10 +465,10 @@ def main(argv=None):
     def log(msg):
         print(time.strftime("%H:%M:%S"), msg, flush=True)
 
-    disk = Disk(folder, name, args.tracks, log=log)
+    disk = Disk(folder, name, args.tracks, log=log, writable=not args.read_only)
     threading.Thread(target=disk.watch, daemon=True).start()
     try:
-        Server(disk, log).serve(args.host, args.port)
+        Server(disk, log, args.verbose).serve(args.host, args.port)
     except KeyboardInterrupt:
         pass
 

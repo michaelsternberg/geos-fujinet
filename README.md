@@ -82,32 +82,43 @@ Europe behind one hostname).
 
 `tools/geos-tnfsd.py` is a small TNFS server (the protocol FujiNet's TNFS hosts speak) for your own computer. It
 serves one disk image built from a folder's GEOS files (`.cvt`, as cc65's GEOS target and C64 GEOS archives have
-them): mounted in FujiNet's D2:, GEOS shows the folder as drive B. When the folder's `.cvt` files change, it builds
-the image again (once they have stopped changing for a second, so a `make` in progress isn't caught halfway) with
-a new serial number, and GEOS reads it afresh the next time drive B is opened. Python 3 only, no packages; it uses
+them): mounted in FujiNet's D2:, GEOS shows the folder as drive B. It works both ways:
+
+- **The folder to GEOS**: when the folder's `.cvt` files change, it builds the image again (once they have stopped
+  changing for a second, so a `make` in progress isn't caught halfway, and not while GEOS is writing) with a new
+  serial number, and GEOS reads it afresh the next time drive B is opened.
+- **GEOS to the folder**: what GEOS saves, copies or changes on drive B is written to the folder as `.cvt` files
+  once GEOS has stopped writing for a second and the disk is consistent (named after the GEOS file: "Letter" is
+  `Letter.cvt`); a file deleted on drive B moves to `.geos-trash/` in the folder, nothing is erased. These don't
+  count as the folder changing. `--read-only` turns this off (GEOS's writes fail). Python 3 only, no packages; it uses
 geos-atari's `tools/geosimg.py` (`GEOS_ATARI=dir`, default next to this checkout). It is not the apps' server:
 that one runs on the internet for everybody, geos-tnfsd on your computer for your folder.
 
     python3 tools/geos-tnfsd.py ~/myapp/build              # serves BUILD.ATR on UDP port 16384
     python3 tools/geos-tnfsd.py ~/geos-files --name FILES  # FILES.ATR
+    python3 tools/geos-tnfsd.py ~/geos-files --read-only   # GEOS can't change the folder
+    python3 tools/geos-tnfsd.py ... --verbose              # every TNFS request in its output
 
 What for:
 
 - **Developing a GEOS program**: point it at the build folder. Each cycle is `make`, then on the Atari open drive B
   again (close its window, click its icon) and double click the new build: nothing to copy, install or remount.
-- **Getting GEOS files onto the Atari**: put `.cvt` files (from a C64 GEOS archive, say) into the folder, and copy
-  them from drive B to drive A on DESK TOP.
+  What the program saves on drive B lands in the folder.
+- **Moving GEOS files between a PC and the Atari**: put `.cvt` files (from a C64 GEOS archive, say) into the folder
+  and copy them from drive B to drive A on DESK TOP; copy files from drive A to drive B (a geoWrite document) and
+  they appear in the folder as `.cvt`.
 
 Setting it up once, on FujiNet's web page (or FujiNet's CONFIG on the Atari): add a host slot of type TNFS with
 your computer's address (`localhost` for FujiNet-PC on the same computer), and mount `BUILD.ATR` from it in D2:,
-read-only. Boot GEOS: drive B is the folder (GEOS looks for a drive B at start-up, so D2: has to be mounted before
+read/write (read-only if you only want the folder on the Atari). Boot GEOS: drive B is the folder (GEOS looks for a drive B at start-up, so D2: has to be mounted before
 it boots). In the emulator:
 
     TNFS=localhost platforms/atari/run-emu.sh       # D2: from geos-tnfsd on this computer (TNFS_DISK=FILES.ATR...)
 
 Limits:
 
-- Read-only: GEOS can't write to drive B, so a program being tested keeps its files on drive A.
+- Don't change the same file on both sides at once: the folder's changes are read in only when GEOS isn't writing,
+  and GEOS's are written out only when the disk is consistent; if both changed, the last one written wins.
 - Only `.cvt` files count, at most 144 (DESK TOP's limit) and 8000K; files that don't fit or aren't GEOS files are
   left out and named in geos-tnfsd's output.
 - The image has the size of the FUJINET disk (126 tracks; `--tracks` for a GEOS built with another `BIG_TRACKS`).
