@@ -13,7 +13,7 @@
 #include "font.h"
 #include "prefs.h"
 
-#define VERSION "1.0"
+#define VERSION "1.1"
 #define MAXITEMS 15
 #define MAXSRC 8
 
@@ -149,6 +149,29 @@ static const char *headItem(unsigned char n)
     return row;
 }
 
+/* two columns: when (as wide as the widest of them) and the headline */
+static unsigned char whenW;
+
+static void headRow(unsigned char n, unsigned char y, unsigned left, unsigned right)
+{
+    ui_text_fit(when[n], y, left, whenW);
+    ui_text_fit(title[n], y, left + whenW, right - left - whenW);
+}
+
+static void columns(void)
+{
+    unsigned char i;
+    unsigned w;
+    whenW = 0;
+    for (i = 0; i < nitems; ++i) {
+        w = ui_width(when[i]);
+        if (w > whenW)
+            whenW = (unsigned char)w;
+    }
+    if (whenW)
+        whenW += 8;
+}
+
 static void layout(void)
 {
     listArea.top = win.top + 16;
@@ -235,6 +258,7 @@ static void load(void)
         }
     }
     heads.count = nitems;
+    columns();
     labels();
     showHeadlines();
 }
@@ -349,6 +373,7 @@ void main(void)
     layout();
     ui_list_init(&heads, &listArea);
     heads.item = headItem;
+    heads.draw = headRow;
     heads.picked = picked;
     heads.opened = opened;
     otherPressVec = otherPress;
