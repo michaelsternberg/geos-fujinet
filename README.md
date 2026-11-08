@@ -110,8 +110,11 @@ What for:
 
 Setting it up once, on FujiNet's web page (or FujiNet's CONFIG on the Atari): add a host slot of type TNFS with
 your computer's address (`localhost` for FujiNet-PC on the same computer), and mount `BUILD.ATR` from it in D2:,
-read/write (read-only if you only want the folder on the Atari). Boot GEOS: drive B is the folder (GEOS looks for a drive B at start-up, so D2: has to be mounted before
-it boots). In the emulator:
+read/write (read-only if you only want the folder on the Atari). Drive B is the folder: GEOS looks at D2: at
+start-up and whenever DESK TOP starts again, so mounted after boot, it's there once a program quits (open and
+quit any program, FConfig say; not a desk accessory such as Calendar or Note Pad, which goes back without DESK
+TOP starting again). FujiNet has to mount it then and there: some FujiNet-PC builds' web pages only save the
+choice for FujiNet's next start (the Atari's next reboot). In the emulator:
 
     TNFS=localhost platforms/atari/run-emu.sh       # D2: from geos-tnfsd on this computer (TNFS_DISK=FILES.ATR...)
 
