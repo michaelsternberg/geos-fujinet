@@ -16,15 +16,21 @@ APP_CVT    = $(foreach a,$(APPS),$(APPS_DIR)/build/atari/$(a).cvt) $(APPS_DIR)/b
 XEX        = $(GEOS_ATARI)/build/atari_130_bigsio/GEOS_BIGSIO.XEX
 BUILD      = build
 ATR        = $(BUILD)/GEOS_FUJINET.ATR
-# the files of the disk, after the apps and the printer driver: DESK TOP, geoWrite, fonts, desk accessories; not
-# the C64's MPS-803 driver (it prints through the C64's serial bus): FujiNet Epson is the disk's printer; and
-# Calendar as it is: build/CALENDAR.CVT instead, its years 20xx (../../tools/calendar2000.py)
-BASE_CVT   = $(GEOS_ATARI)/ramdisk/cvt-320k/*
+# the files of the disk from geos-atari's ramdisk/cvt-320k, after the apps and the printer driver: DESK TOP,
+# geoWrite, GeoDex, the fonts, Note Pad and Text Manager (FConfig copies to the Text Scrap); and Calendar, as
+# build/CALENDAR.CVT, its years 20xx (../../tools/calendar2000.py). Games, calculators and the other desk
+# accessories are in the GEOS Store (SAMPLES); not the C64's MPS-803 driver (it prints through the C64's serial
+# bus): FujiNet Epson is the disk's printer
+BASE       = $(GEOS_ATARI)/ramdisk/cvt-320k
+DISK_CVT   = $(addprefix $(BASE)/,DESKTOP.cvt geoWrite-patched-for-Atari.cvt GEODEX.CVT TEXT_MAN.CVT \
+             CALIFORN.CVT ROMA.CVT DWINELLE.CVT UNIVERSI.CVT)
+NOTEPAD    = $(BASE)/NotePad 2.0.cvt
 CALENDAR   = $(BUILD)/CALENDAR.CVT
-# the GEOS Store's programs besides the apps
+# the GEOS Store's programs besides the apps (packages.toml in the packages folder: their categories and
+# descriptions); the fonts are on the disk and in the Store
 SAMPLES    = $(GEOS_ATARI)/ramdisk/cvt-128k/EGYPTIAN.CVT $(GEOS_ATARI)/ramdisk/cvt-128k/Yahtzee.cvt \
-	     $(GEOS_ATARI)/ramdisk/cvt-128k/GEOTILE.CVT $(GEOS_ATARI)/ramdisk/cvt-128k/GEOTACTO.CVT \
-	     $(GEOS_ATARI)/ramdisk/cvt-320k/ROMA.CVT $(GEOS_ATARI)/ramdisk/cvt-320k/CALIFORN.CVT
+	     $(addprefix $(BASE)/,GEOTILE.CVT GEOTACTO.CVT SOLO_POK.CVT STATESNC.CVT WRISTWAT.CVT INFO_VIE.CVT \
+	     SHOW-FON.CVT SELECT_A.CVT PROGRMMR.CVT HEX-DEC-.CVT ROMA.CVT CALIFORN.CVT DWINELLE.CVT UNIVERSI.CVT)
 # SYN-ACK WIRE and its instructions (it finds them by their class), from a syn-ack-wire checkout's
 # make geos build/geos/synack-help.cvt (left out when they aren't built)
 SYN_ACK_WIRE ?= $(abspath ../../../syn-ack-wire/client)
@@ -40,8 +46,8 @@ geos:
 	$(MAKE) -C $(GEOS_ATARI) bigsio
 
 $(ATR): apps geos $(CALENDAR) | $(BUILD)
-	set --; for f in $(BASE_CVT); do case "$$f" in */MPS-803.CVT|*/CALENDAR.CVT) ;; *) set -- "$$@" "$$f" ;; esac; \
-	done; $(PYTHON) $(GEOS_ATARI)/tools/mkbigatr.py --name FUJINET --xex $(XEX) -o $@ $(APP_CVT) $(CALENDAR) "$$@"
+	$(PYTHON) $(GEOS_ATARI)/tools/mkbigatr.py --name FUJINET --xex $(XEX) -o $@ $(APP_CVT) $(CALENDAR) $(DISK_CVT) \
+	    "$(NOTEPAD)"
 	$(PYTHON) $(GEOS_ATARI)/tools/geosimg.py check $@
 
 data: $(BUILD)/DATA.ATR

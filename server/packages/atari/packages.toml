@@ -60,3 +60,43 @@ description = "The Roma font, for geoWrite and the rest."
 [package.CALIFORN]
 category = "Fonts"
 description = "The California font, for geoWrite and the rest."
+
+[package.DWINELLE]
+category = "Fonts"
+description = "The Dwinelle font, for geoWrite and the rest."
+
+[package.UNIVERSI]
+category = "Fonts"
+description = "The University font, for geoWrite and the rest."
+
+[package.SOLO_POK]
+category = "Games"
+description = "Solo Poker: a solitaire poker game."
+
+[package.STATESNC]
+category = "Games"
+description = "States & Capitals: a quiz on the capitals of the US states."
+
+[package.WRISTWAT]
+category = "Desk Accessories"
+description = "Wristwatch: a clock, and sets GEOS's date and time."
+
+[package.INFO_VIE]
+category = "Desk Accessories"
+description = "Info View: shows a file's info box from within any program."
+
+[package.SHOW-FON]
+category = "Desk Accessories"
+description = "Show Font: shows the letters of a font in each of its sizes (in German)."
+
+[package.SELECT_A]
+category = "Desk Accessories"
+description = "Select Application: picks a document on a disk and opens it."
+
+[package.PROGRMMR]
+category = "Calculators"
+description = "Programmer's calculator."
+
+[package.HEX-DEC-]
+category = "Calculators"
+description = "Hexadecimal, decimal and binary calculator."

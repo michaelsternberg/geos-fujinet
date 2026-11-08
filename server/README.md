@@ -56,7 +56,8 @@ Open-Meteo is free for non-commercial use; keep its credit in the Weather app's 
 
 `packages/<platform>/` (atari, later c64, apple2...): `.cvt` files and `packages.toml` (category and description
 per file); a platform without a folder gets "no programs". `make -C platforms/atari packages` copies the apps and
-some programs from geos-atari's `ramdisk/` to `packages/atari`.
+geos-atari's programs that aren't on the disk (games, calculators, desk accessories) and its fonts from its
+`ramdisk/` to `packages/atari` (the list: `SAMPLES` in platforms/atari/Makefile).
 The Store offers an update when a program's GEOS class (its name and version, "News        V1.0") changes.
 
 ## Privacy

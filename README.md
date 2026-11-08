@@ -46,6 +46,10 @@ run-emu.sh gives FujiNet-PC this PC's). The apps reach FujiNet through that disk
 the disk's high speed, and keep downloads in $6000-$7FFF (GEOS on the Atari keeps the screen's back buffer in
 expanded RAM). A 130XE (128K) or more.
 
+On the disk: DESK TOP, the FujiNet programs and FujiNet Epson, geoWrite, GeoDex, Calendar (its years 20xx), Note
+Pad, Text Manager and the fonts (California, Roma, Dwinelle, University). Games, calculators and the other desk
+accessories from geos-atari are in the GEOS Store (`make -C platforms/atari packages`).
+
     make                                            # platforms/atari/build/GEOS_FUJINET.ATR
     make FN_SERVER=N:HTTPS://my.server              # the server the apps ask (default N:HTTP://localhost:8089)
     make -C platforms/atari data                    # build/DATA.ATR: an empty disk for D2:, GEOS's drive B
