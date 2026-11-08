@@ -21,6 +21,7 @@ typedef struct {
     char place[41];     /* the Weather app's place */
     char lat[10], lon[10];
     char news[16];      /* the News app's source */
+    char store[2];      /* the GEOS Store's drive to install on: a, b (empty: the one it runs from) */
 } prefs_t;
 
 extern prefs_t prefs;

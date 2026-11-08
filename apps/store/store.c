@@ -18,7 +18,7 @@
 #include "ui.h"
 #include "prefs.h"
 
-#define VERSION "1.0"
+#define VERSION "1.1"
 #define MAXPKG 48
 
 /* lib/disk.s */
@@ -77,6 +77,12 @@ static void menuDelete(void);
 static void menuRefresh(void);
 static void menuQuit(void);
 static void menuServer(void);
+static void __fastcall__ menuDrive(unsigned char n);   /* GEOS passes the item in A */
+
+/* the drives: home is the one the Store runs from (FujiNet Prefs there, and DESK TOP to go back to), target the
+   one it installs on and looks at (drive A or B, options -> install on; prefs.store) */
+static unsigned char home, target;
+static char driveLabel[2][24], targetName[17];
 
 static struct menu geosMenu = {
     { 0, 0, 0, 0 }, 1 | VERTICAL,
@@ -93,9 +99,20 @@ static struct menu fileMenu = {
     }
 };
 
-static struct menu optionsMenu = {
-    { 0, 0, 0, 0 }, 1 | VERTICAL,
-    { { "server...", MENU_ACTION, menuServer } }
+static struct menu driveMenu = {
+    { 0, 0, 0, 0 }, 2 | VERTICAL,
+    {
+        { driveLabel[0], MENU_ACTION, (void *)menuDrive },
+        { driveLabel[1], MENU_ACTION, (void *)menuDrive },
+    }
+};
+
+static struct menu optionsMenu = {            /* "install on" only with a drive B */
+    { 0, 0, 0, 0 }, 2 | VERTICAL,
+    {
+        { "server...", MENU_ACTION, menuServer },
+        { "install on", SUB_MENU, &driveMenu },
+    }
 };
 
 static struct menu mainMenu = {
@@ -188,11 +205,59 @@ static unsigned char installed(unsigned char n)
     return strncmp(fileHeader.class_name, pclass[n], 18) ? 2 : 1;
 }
 
+/* drive 8 or 9 current and its disk open; 0 if it's there */
+static unsigned char useDrive(unsigned char d)
+{
+    if (curDrive != d)
+        SetDevice(d);
+    return OpenDisk();
+}
+
+static unsigned char hasDriveB(void)
+{
+    return *(unsigned char *)0x848f != 0;     /* driveType for drive 9 (cc65's driveType can't be indexed) */
+}
+
+/* the drive menu's items: the drives' disk names, the target marked; on the target drive afterwards */
+static void labels(void)
+{
+    static char nm[20];
+    unsigned char i, j;
+    for (i = 0; i < 2; ++i) {
+        if (i && !hasDriveB()) {
+            strcpy(driveLabel[1], " drive B: none");
+            continue;
+        }
+        /* OpenDisk keeps the name in DrACurDkNm / DrBCurDkNm ($841e, $8430, padded with $a0); not cc65's
+           GetPtrCurDkNm: it takes the X the Kernal leaves for an error and returns nothing */
+        nm[0] = 0;
+        if (!useDrive(8 + i))
+            memcpy(nm, (char *)(i ? 0x8430 : 0x841e), 16);
+        for (j = 0; j < 16 && (unsigned char)nm[j] != 0xa0 && nm[j]; ++j)
+            ;
+        nm[j] = 0;                      /* the name's padding off */
+        sprintf(driveLabel[i], "%cdrive %c: %s", 8 + i == target ? '*' : ' ', 'A' + i, nm);
+        if (8 + i == target)
+            strcpy(targetName, nm);
+    }
+    optionsMenu.number = (hasDriveB() ? 2 : 1) | VERTICAL;
+    ui_menu_layout(&mainMenu);
+    useDrive(target);
+}
+
+/* FujiNet Prefs are on the home drive */
+static void savePrefs(void)
+{
+    useDrive(home);
+    prefs_save();
+    useDrive(target);
+}
+
 static void title(void)
 {
-    static char t[40];
+    static char t[48];
     GetDirHead();
-    sprintf(t, "GEOS Store - %uK free", CalcBlksFree() / 4);
+    sprintf(t, "GEOS Store - %s, %uK free", targetName, CalcBlksFree() / 4);
     ui_window(&win, t);
 }
 
@@ -519,6 +584,7 @@ static void install(unsigned char n)
         showList();
         ui_message(err == FULL_DIRECTORY ? "The directory is full." :
                    err == 0xfe ? "The download was incomplete." : "The disk had an error.",
+                   err != 0xfe && target == 9 ? "Is drive B read-only? Nothing was installed." :
                    "Nothing was installed.");
         return;
     }
@@ -590,7 +656,30 @@ static void menuRefresh(void)
 
 static void menuQuit(void)
 {
+    useDrive(home);                     /* DESK TOP is there */
     EnterDeskTop();
+}
+
+static void __fastcall__ menuDrive(unsigned char n)
+{
+    unsigned char i;
+    GotoFirstMenu();
+    if (n && !hasDriveB()) {
+        ui_message("There's no drive B.", "Mount a GEOS disk in D2: and restart the Store.");
+        return;
+    }
+    target = 8 + n;
+    if (useDrive(target)) {
+        ui_message("Can't open the disk in that drive.", "");
+        target = home;
+    }
+    strcpy(prefs.store, target == 9 ? "b" : "a");
+    savePrefs();
+    labels();
+    for (i = 0; i < npkg; ++i)
+        pstate[i] = installed(i);
+    pkgs.sel = 0xff;
+    showList();
 }
 
 static void menuServer(void)
@@ -600,7 +689,7 @@ static void menuServer(void)
     strcpy(s, prefs.server);
     if (ui_ask("Server (N:HTTPS://host):", s, sizeof(s) - 1) && s[0]) {
         strcpy(prefs.server, s);
-        prefs_save();
+        savePrefs();
         load();
     }
 }
@@ -608,7 +697,13 @@ static void menuServer(void)
 void main(void)
 {
     ui_background();
+    home = target = curDrive;
     prefs_load();
+    if (prefs.store[0] == 'b' && hasDriveB())
+        target = 9;
+    else if (prefs.store[0] == 'a')
+        target = 8;
+    labels();
     ui_menu(&mainMenu);
     if (!fn_present()) {
         fn_error = FN_NODRIVER;

@@ -10,7 +10,7 @@ the Apple II.
 | WiFi Setup | scans for networks (strongest first), asks for the password, connects; FujiNet keeps the network |
 | News | headlines and their short summaries from news sources in the US, Canada, the UK and Europe, in English, German, French, Spanish, Italian, Polish or Czech, and tech news (Ars Technica, Hackaday, heise) |
 | Weather | now and 15 days from today, three a page, for a place (a name or a postal code), in the region's units, dates and times; it keeps the place and opens with it |
-| GEOS Store | installs, updates and deletes GEOS programs from the server |
+| GEOS Store | installs, updates and deletes GEOS programs from the server, on drive A or (when GEOS has one) drive B |
 | FujiNet Epson | a printer driver: geoWrite, geoPaint and the rest print on FujiNet's printer (set to "Epson 80" on its web page, which makes a PDF) or an Epson FX-80 |
 
 They look like any GEOS program: the system font, GEOS's patterns, menus and dialog boxes. News, Weather and the

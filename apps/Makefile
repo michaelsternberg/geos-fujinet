@@ -24,6 +24,8 @@ ICONS     = build/icons
 # GEOS's system font in geos-atari's kernal (the same on every GEOS) by ../tools/mkfont.py: no copy kept here
 GEOS_ATARI ?= ../../geos-atari
 FONT_APPS = news weather
+# the Text Scrap (common/scrap.c, a 1K buffer): only where it's used
+SCRAP_APPS = fconfig
 APPS      = fconfig wifi news weather store
 COMMON    = common/fujinet.c common/ui.c common/prefs.c common/disk.s
 HEADERS   = $(wildcard common/*.h transport/$(PLATFORM)/*.h)
@@ -48,10 +50,10 @@ $(BUILD)/fonts.cvt: $(GEOS_ATARI)/kernal/bswfont/bswfont.s ../tools/mkfont.py ..
 	$(PYTHON) ../tools/mkfont.py $< $@
 
 define app
-$(BUILD)/$(1).cvt: $(1)/$(1).c $(1)/$(1).grc $(ICONS)/$(1).raw $(COMMON) common/font.c $(TRANSPORT) $(HEADERS) \
+$(BUILD)/$(1).cvt: $(1)/$(1).c $(1)/$(1).grc $(ICONS)/$(1).raw $(COMMON) common/font.c common/scrap.c $(TRANSPORT) $(HEADERS) \
                    $(BUILD)/fn_server | $(BUILD)
 	$(CL65) $(CFLAGS) -m $(BUILD)/$(1).map -o $$@ $(1)/$(1).grc $(1)/$(1).c $(COMMON) $(TRANSPORT) \
-	    $(if $(filter $(1),$(FONT_APPS)),common/font.c)
+	    $(if $(filter $(1),$(FONT_APPS)),common/font.c) $(if $(filter $(1),$(SCRAP_APPS)),common/scrap.c)
 	rm -f $(1)/*.o common/*.o transport/*/*.o
 endef
 $(foreach a,$(APPS),$(eval $(call app,$(a))))
