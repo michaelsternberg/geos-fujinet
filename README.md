@@ -39,12 +39,12 @@ spells the rest in ASCII. Without the file the apps use the system font and plai
 
 ## The Atari
 
-GEOS from [geos-atari](../geos-atari) (`GEOS_ATARI=dir`, default next to this) on its big SIO disk: one ~16MB
-image for D1: of a FujiNet that boots GEOS and is a 15.8MB GEOS disk (geos-atari's README-BigSIO.md). The apps
-GEOS's clock comes from FujiNet's at start-up (set FujiNet's time zone on its web page; run-emu.sh gives
-FujiNet-PC this PC's). The apps
-reach FujiNet through that disk driver's SIO entry ($904E), at the disk's high speed, and keep downloads in
-$6000-$7FFF (GEOS on the Atari keeps the screen's back buffer in expanded RAM). A 130XE (128K) or more.
+GEOS from [geos-atari](../geos-atari) (`GEOS_ATARI=dir`, default next to this) on its big SIO disk: one ~8MB
+image for D1: of a FujiNet that boots GEOS and is an 8000K GEOS disk (geos-atari's README-BigSIO.md; DESK TOP's
+144 files fill far less). GEOS's clock comes from FujiNet's at start-up (set FujiNet's time zone on its web page;
+run-emu.sh gives FujiNet-PC this PC's). The apps reach FujiNet through that disk driver's SIO entry ($904E), at
+the disk's high speed, and keep downloads in $6000-$7FFF (GEOS on the Atari keeps the screen's back buffer in
+expanded RAM). A 130XE (128K) or more.
 
     make                                            # platforms/atari/build/GEOS_FUJINET.ATR
     make FN_SERVER=N:HTTPS://my.server              # the server the apps ask (default N:HTTP://localhost:8089)
