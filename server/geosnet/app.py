@@ -110,8 +110,10 @@ class Service:
                 if not (-90 <= lat <= 90 and -180 <= lon <= 180):
                     raise ValueError("lat/lon")
                 # forecasts change slowly: rounded places share the cache
+                days = one("days")
                 body = weather.weather_response(self.fetch, round(lat, 2), round(lon, 2),
-                                                place_name(one("name", "?"), s["lang"]), s)
+                                                place_name(one("name", "?"), s["lang"]), s,
+                                                int(days) if days.isdigit() else None)
             elif path == "/v1/index" or path.startswith("/v1/pkg/"):
                 pk = self.packages(one("platform", "atari"))
                 if pk is None:

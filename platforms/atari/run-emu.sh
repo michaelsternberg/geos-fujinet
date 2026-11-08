@@ -11,6 +11,9 @@
 #                       atari800, index 3 stalls MyPicoDOS at GEOS.XEX's second sector on this disk (index 0 too,
 #                       says syn-ack-wire): not known yet whether real hardware does
 #   KEEP=1              write back to DISK.ATR (and DISK2.ATR) itself (default: copies, named when atari800 quits)
+#   PREFS=0             a copy starts without the last session's FujiNet Prefs (the apps' settings: Weather's place,
+#                       units, News's source...; kept in build/prefs.cvt when atari800 quits, put on the next copy)
+#   GEOS_ATARI=dir      geos-atari (tools/geosimg.py), default next to this checkout
 #   TIMEZONE=tz         FujiNet's time zone, which GEOS's clock gets at start-up (a POSIX TZ string; default this
 #                       PC's, from /etc/localtime, e.g. CST6CDT,M3.2.0,M11.1.0)
 #
@@ -52,6 +55,13 @@ put() {      # put DISK.ATR NAME: the disk in FujiNet-PC's SD as NAME, itself (K
 put "$DISK" geos.atr
 [ -z "$DISK2" ] || put "$DISK2" data.atr
 
+# the apps' settings from the last session (a fresh copy of the disk has none)
+GEOSIMG="python3 ${GEOS_ATARI:-$HERE/../../../geos-atari}/tools/geosimg.py"
+PREFS_CVT=$HERE/build/prefs.cvt
+if [ "${KEEP:-0}" != 1 ] && [ "${PREFS:-1}" = 1 ] && [ -f "$PREFS_CVT" ]; then
+    $GEOSIMG add --replace "$WORK/sd/geos.atr" "$PREFS_CVT" >/dev/null 2>&1 && echo "FujiNet Prefs from the last session"
+fi
+
 TIMEZONE=${TIMEZONE:-$(tail -n1 /etc/localtime 2>/dev/null | tr -cd ' -~')}
 awk -v netsio=$NETSIO -v hsio="${HSIO:-8}" -v tz="$TIMEZONE" '/^\[/ { skip = /^\[(Mount|Printer)[0-9]+\]/; boip = /^\[BOIP\]/ }
      /^timezone=/ { next }
@@ -71,7 +81,16 @@ printf '\n[Mount1]\nhostslot=1\npath=/geos.atr\nmode=w\n\n[Printer1]\ntype=12\np
     [ $rc -eq 75 ] || break      # 75: restart me (the Atari reset FujiNet)
 done) > "$WORK/fujinet.log" 2>&1 &
 FN=$!
-trap 'pkill -P $FN 2>/dev/null; kill $FN 2>/dev/null; echo "disks: $WORK/sd  logs: $WORK"' EXIT INT TERM
+done_emu() {
+    pkill -P $FN 2>/dev/null
+    kill $FN 2>/dev/null
+    # keep the session's FujiNet Prefs for the next one
+    if $GEOSIMG extract "$WORK/sd/geos.atr" "FujiNet Prefs" "$PREFS_CVT.new" >/dev/null 2>&1; then
+        mv "$PREFS_CVT.new" "$PREFS_CVT"
+    fi
+    echo "disks: $WORK/sd  logs: $WORK"
+}
+trap done_emu EXIT INT TERM
 sleep 2
 
 # a copy of ~/.atari800.cfg (atari800 rewrites its config on exit), without the OS's SIO patch: the disk is FujiNet's

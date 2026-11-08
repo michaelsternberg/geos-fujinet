@@ -15,7 +15,7 @@ description = "Headlines from news sources in North America and Europe."
 
 [package.weather]
 category = "FujiNet"
-description = "Weather now and for the next three days, anywhere. Data: Open-Meteo.com."
+description = "Weather now and for 15 days from today, anywhere. Data: Open-Meteo.com."
 
 [package.store]
 category = "FujiNet"

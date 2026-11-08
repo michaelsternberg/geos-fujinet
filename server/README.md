@@ -19,7 +19,7 @@ fields separated by `|` (`geosnet/app.py`):
 | `GET /v1/ping` | `OK\|1` |
 | `GET /v1/news?src=bbc&n=15&<settings>` | `NEWS\|1`, `SRC\|id\|name` (the region's sources), `FEED\|id\|name\|updated`, `ITEM\|headline\|when\|summary` |
 | `GET /v1/geo?q=Paris&lang=en` | `GEO\|1`, `PLACE\|lat\|lon\|name, region, country` |
-| `GET /v1/weather?lat=..&lon=..&name=..&<settings>` | `WX\|1`, `LOC`, `NOW\|icon\|temp\|desc\|feels\|wind\|humidity\|updated`, 3 x `DAY\|icon\|day\|high\|low\|desc\|precip\|chance` |
+| `GET /v1/weather?lat=..&lon=..&name=..[&days=N]&<settings>` | `WX\|1`, `LOC`, `NOW\|icon\|temp\|desc\|feels\|wind (from where, e.g. NW)\|humidity\|updated`, `GUST\|gusts`, `DAY\|icon\|day\|high\|low\|desc\|precip\|chance` for N days from today (at most 16; without `days` the 3 after today, as Weather 1.0 asks) |
 | `GET /v1/index?platform=atari` | `INDEX\|1`, `PKG\|file\|name\|class\|blocks\|category\|description` |
 | `GET /v1/pkg/<file>.cvt?platform=atari` | a GEOS convert file |
 

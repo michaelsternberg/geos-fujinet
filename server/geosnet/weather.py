@@ -8,9 +8,10 @@ Responses (one record per line, fields separated by |):
 
     WX|1                                    forecast
     LOC|<name>
-    NOW|<icon>|<temperature>|<description>|<feels like>|<wind>|<humidity>|<updated>
+    NOW|<icon>|<temperature>|<description>|<feels like>|<wind (and where from)>|<humidity>|<updated>
+    GUST|<gusts>                            (Weather 1.1; older apps skip it)
     DAY|<icon>|<day>|<high>|<low>|<description>|<precipitation>|<chance>
-    ... (3 days)
+    ... (days=N: N days from today, at most MAX_DAYS; without it the next 3 days, as Weather 1.0 shows them)
 
     ERR|<message>
 """
@@ -91,14 +92,36 @@ _WMO = {
                    "pl": "Burza z gradem", "cs": "Bouřka s kroupami"}),
 }
 _LABELS = {
-    "en": ("feels like", "wind", "humidity", "updated"),
-    "de": ("gefühlt", "Wind", "Feuchte", "Stand"),
-    "fr": ("ressenti", "vent", "humidité", "mis à jour"),
-    "es": ("sensación", "viento", "humedad", "actualizado"),
-    "it": ("percepita", "vento", "umidità", "aggiornato"),
-    "pl": ("odczuwalna", "wiatr", "wilgotność", "aktualizacja"),
-    "cs": ("pocitově", "vítr", "vlhkost", "aktualizace"),
+    "en": ("feels like", "wind", "humidity", "updated", "gusts"),
+    "de": ("gefühlt", "Wind", "Feuchte", "Stand", "Böen"),
+    "fr": ("ressenti", "vent", "humidité", "mis à jour", "rafales"),
+    "es": ("sensación", "viento", "humedad", "actualizado", "rachas"),
+    "it": ("percepita", "vento", "umidità", "aggiornato", "raffiche"),
+    "pl": ("odczuwalna", "wiatr", "wilgotność", "aktualizacja", "porywy"),
+    "cs": ("pocitově", "vítr", "vlhkost", "aktualizace", "nárazy"),
 }
+
+# where the wind comes from, 8 points from north clockwise, and no wind (under 1 km/h)
+_COMPASS = {
+    "en": ("N NE E SE S SW W NW", "calm"),
+    "de": ("N NO O SO S SW W NW", "Windstille"),
+    "fr": ("N NE E SE S SO O NO", "calme"),
+    "es": ("N NE E SE S SO O NO", "calma"),
+    "it": ("N NE E SE S SO O NO", "calmo"),
+    "pl": ("N NE E SE S SW W NW", "cisza"),
+    "cs": ("S SV V JV J JZ Z SZ", "bezvětří"),
+}
+
+
+def wind_text(kmh, degrees, s):
+    """The wind with where it comes from: "NW 16 km/h", or calm."""
+    points, calm = _COMPASS.get(s["lang"], _COMPASS["en"])
+    if kmh is not None and kmh < 1:
+        return calm
+    speed = regional.wind(kmh, s)
+    if degrees is None:
+        return speed
+    return f"{points.split()[round(degrees / 45) % 8]} {speed}"
 
 
 def text(t, s):
@@ -146,18 +169,27 @@ def geo_response(fetch, q, s):
     return "\n".join(lines) + "\n"
 
 
-def forecast(fetch, lat, lon):
+MAX_DAYS = 16      # Open-Meteo's longest forecast
+
+
+def forecast(fetch, lat, lon, days=4):
     url = FORECAST_URL + "?" + urllib.parse.urlencode({
-        "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 4,
-        "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
+        "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": days,
+        "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,"
+                   "wind_direction_10m,wind_gusts_10m,is_day",
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,"
                  "precipitation_probability_max",
     })
     return json.loads(fetch(url))
 
 
-def weather_response(fetch, lat, lon, name, s):
-    data = forecast(fetch, lat, lon)
+def weather_response(fetch, lat, lon, name, s, days=None):
+    """days: that many days from today (1-MAX_DAYS); None: the 3 after today (older apps)"""
+    if days is None:
+        first, last = 1, 4
+    else:
+        first, last = 0, max(1, min(MAX_DAYS, days))
+    data = forecast(fetch, lat, lon, max(last, 4))
     lang = s["lang"]
     labels = [text(t, s) for t in _LABELS.get(lang, _LABELS["en"])]
     cur = data["current"]
@@ -168,14 +200,17 @@ def weather_response(fetch, lat, lon, name, s):
     lines.append(record(
         "NOW", icon, regional.temp(cur.get("temperature_2m"), s), desc,
         f"{labels[0]} {regional.temp(cur.get('apparent_temperature'), s)}",
-        f"{labels[1]} {regional.wind(cur.get('wind_speed_10m'), s)}",
+        f"{labels[1]} {text(wind_text(cur.get('wind_speed_10m'), cur.get('wind_direction_10m'), s), s)}",
         f"{labels[2]} {cur.get('relative_humidity_2m', '?')}%",
         f"{labels[3]} {regional.time(updated, s)}"))
+    if cur.get("wind_gusts_10m") is not None:
+        lines.append(record("GUST", f"{labels[4]} {regional.wind(cur['wind_gusts_10m'], s)}"))
     d = data["daily"]
-    for i in range(1, min(4, len(d["time"]))):     # the next three days
+    chances = d.get("precipitation_probability_max") or [None] * len(d["time"])
+    for i in range(first, min(last, len(d["time"]))):
         day = datetime.date.fromisoformat(d["time"][i])
         dicon, ddesc = describe(d["weather_code"][i], 1, lang)
-        chance = d.get("precipitation_probability_max", [None] * 4)[i]
+        chance = chances[i]
         lines.append(record("DAY", dicon, regional.date(day, s), regional.temp(d["temperature_2m_max"][i], s),
                             regional.temp(d["temperature_2m_min"][i], s), text(ddesc, s),
                             regional.precip(d["precipitation_sum"][i], s),

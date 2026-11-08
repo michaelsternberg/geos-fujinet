@@ -1,8 +1,8 @@
-; Weather for GEOS: now and the next three days, through FujiNet
+; Weather for GEOS: now and 15 days from today, through FujiNet
 
-HEADER APPLICATION "Weather" "Weather" "V1.0" {
+HEADER APPLICATION "Weather" "Weather" "V1.1" {
 dostype USR
 author "geos-atari FujiNet edition"
-info "Weather now and for the next three days, anywhere, through FujiNet. Data: Open-Meteo.com."
+info "Weather now and for 15 days from today, anywhere, through FujiNet. Data: Open-Meteo.com."
 icon "build/icons/weather.raw"
 }

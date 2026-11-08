@@ -40,7 +40,8 @@ GEO = {"results": [
 
 FORECAST = {
     "current": {"time": "2026-11-06T14:15", "temperature_2m": 11.4, "apparent_temperature": 9.0,
-                "relative_humidity_2m": 81, "weather_code": 61, "wind_speed_10m": 16.1, "is_day": 1},
+                "relative_humidity_2m": 81, "weather_code": 61, "wind_speed_10m": 16.1, "is_day": 1,
+                "wind_direction_10m": 300, "wind_gusts_10m": 33.8},
     "daily": {"time": ["2026-11-06", "2026-11-07", "2026-11-08", "2026-11-09"],
               "weather_code": [61, 3, 0, 95],
               "temperature_2m_max": [12.0, 10.6, 9.4, 14.0], "temperature_2m_min": [6.0, 4.4, -1.2, 8.0],
@@ -206,35 +207,52 @@ class TestWeather(unittest.TestCase):
         self.assertEqual(lines[1], "LOC|Paris, Texas, US")
         now = lines[2].split("|")
         self.assertEqual(now[:4], ["NOW", "rain", "53F", "Light rain"])
-        self.assertEqual(now[4:], ["feels like 48F", "wind 10 mph", "humidity 81%", "updated 2:15 PM"])
+        self.assertEqual(now[4:], ["feels like 48F", "wind NW 10 mph", "humidity 81%", "updated 2:15 PM"])
+        self.assertEqual(lines[3], "GUST|gusts 21 mph")
         days = [ln.split("|") for ln in lines if ln.startswith("DAY|")]
         self.assertEqual(len(days), 3)
         self.assertEqual(days[0], ["DAY", "cloud", "Sat 11/7", "51F", "40F", "Overcast", "0.00 in", "10%"])
         self.assertEqual(days[2][1], "storm")
 
+    def test_forecast_days_from_today(self):
+        s = regional.settings(q(region="us"))
+        lines = weather.weather_response(self.fetch, 33.66, -95.56, "Paris, Texas, US", s, days=15).splitlines()
+        days = [ln.split("|") for ln in lines if ln.startswith("DAY|")]
+        self.assertEqual(len(days), 4)                  # all the forecast has (the fake one: 4 days)
+        self.assertEqual(days[0][2], "Fri 11/6")        # today first
+        self.assertEqual(days[1][2], "Sat 11/7")
+
     def test_forecast_europe(self):
         s = regional.settings(q(region="eu", lang="fr"))
         lines = weather.weather_response(self.fetch, 48.85, 2.35, "Paris, Ile-de-France, FR", s).splitlines()
         self.assertEqual(lines[2].split("|")[:4], ["NOW", "rain", "11C", "Pluie faible"])
-        self.assertIn("vent 16 km/h", lines[2])
+        self.assertIn("vent NO 16 km/h", lines[2])
         self.assertIn("mis a jour 14:15", lines[2])
-        day = lines[4].split("|")
+        day = lines[5].split("|")
         self.assertEqual(day[:5], ["DAY", "sun", "dim 8.11.", "9C", "-1C"])
 
     def test_forecast_polish_and_czech(self):
-        for lang, desc, label, day in (("pl", "Slaby deszcz", "wiatr 16 km/h", "ndz 8.11."),
-                                       ("cs", "Slaby dest", "vitr 16 km/h", "ne 8.11.")):
+        for lang, desc, label, day in (("pl", "Slaby deszcz", "wiatr NW 16 km/h", "ndz 8.11."),
+                                       ("cs", "Slaby dest", "vitr SZ 16 km/h", "ne 8.11.")):
             s = regional.settings(q(region="eu", lang=lang))
             lines = weather.weather_response(self.fetch, 52.23, 21.01, "Warszawa, PL", s).splitlines()
             self.assertEqual(lines[2].split("|")[3], desc)
             self.assertIn(label, lines[2])
-            self.assertEqual(lines[4].split("|")[2], day)
+            self.assertEqual(lines[5].split("|")[2], day)
         body = weather.geo_response(self.fetch, "Nikde", regional.settings(q(region="eu", lang="cs")))
         self.assertIn("ERR|Misto nenalezeno", body)
 
     def test_every_condition_in_every_language(self):
         for code, (icon, names) in weather._WMO.items():
             self.assertEqual(set(names), set(regional.LANGS), code)
+
+    def test_wind_direction_and_calm(self):
+        s = regional.settings(q(region="eu", lang="de"))
+        self.assertEqual(weather.wind_text(12, 90, s), "O 12 km/h")
+        self.assertEqual(weather.wind_text(12, 350, s), "N 12 km/h")
+        self.assertEqual(weather.wind_text(0.4, 200, s), "Windstille")
+        for lang, (points, calm) in weather._COMPASS.items():
+            self.assertEqual(len(points.split()), 8, lang)
 
     def test_night_icon(self):
         self.assertEqual(weather.describe(0, 0, "en")[0], "moon")

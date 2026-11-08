@@ -1,10 +1,13 @@
 /*
- * Weather for GEOS: now and the next three days for a place, from the apps' server (server/geosnet/weather.py),
- * which asks Open-Meteo; units, date and time as the region writes them (FujiNet Prefs)
+ * Weather for GEOS: now and the forecast from today on for a place, from the apps' server
+ * (server/geosnet/weather.py), which asks Open-Meteo; units, date and time as the region writes them, and the
+ * place, in FujiNet Prefs. The forecast shows three days a page: |< < > >| (or the cursor keys) turn the pages.
  *
  *   GET <server>/v1/geo?q=<name or postal code>      GEO|1, PLACE|lat|lon|name...
- *   GET <server>/v1/weather?lat=..&lon=..&name=..    WX|1, LOC|name, NOW|icon|temp|desc|feels|wind|humidity|updated,
- *                                                    DAY|icon|day|high|low|desc|precipitation|chance x3
+ *   GET <server>/v1/weather?lat=..&lon=..&name=..&days=15
+ *                                                    WX|1, LOC|name, NOW|icon|temp|desc|feels|wind|humidity|updated,
+ *                                                    GUST|gusts, DAY|icon|day|high|low|desc|precipitation|chance
+ *                                                    (from today)
  */
 
 #include <geos.h>
@@ -17,18 +20,37 @@
 #include "prefs.h"
 #include "wx.h"
 
-#define VERSION "1.0"
+#define VERSION "1.1"
 #define MAXPLACES 10
+#define MAXDAYS 15          /* the forecast asked for */
+#define PERPAGE 3
 
 static struct window win = { 18, 194, 4, 315 };
 static struct window listArea;
 static ui_list places;
+/* $6000-$7BFF (FONT_RAM after it): the server's answer (data, $6000-$77FF), then the text buffers ($7800-) */
 #define data FREE_RAM
-static char url[256];      /* FujiNet's devicespec at most: server, request, query */
-static char line[90];
+#define DATA_SIZE 0x1800
+struct bufs {
+    char url[256];          /* FujiNet's devicespec at most: server, request, query */
+    char line[90];
+    char title[60];         /* the window's */
+    char name[60];          /* the place, URL encoded */
+    char q[32], qe[64];     /* a place asked for, and URL encoded */
+    char *plat[MAXPLACES], *plon[MAXPLACES], *pname[MAXPLACES];     /* places found, in data */
+    char *dayLine[MAXDAYS]; /* the forecast's DAY lines in data, split (fields 0-terminated) */
+};
+#define buf (*(struct bufs *)(FREE_RAM + DATA_SIZE))
+typedef char bufs_fit[(DATA_SIZE + sizeof(struct bufs) <= FREE_RAM_SIZE) ? 1 : -1];
+#define url buf.url
+#define line buf.line
+#define plat buf.plat
+#define plon buf.plon
+#define pname buf.pname
+#define dayLine buf.dayLine
 static char *f[9];
-static char *plat[MAXPLACES], *plon[MAXPLACES], *pname[MAXPLACES];
 static unsigned char picking;           /* the place list is shown */
+static unsigned char ndays, page;
 
 static void menuInfo(void);
 static void menuRefresh(void);
@@ -195,7 +217,7 @@ static void drawPicture(const char *name, unsigned x, unsigned char y)
 /* the server's answer into data, lines split; returns the number of lines or -1 */
 static int get(const char *what)
 {
-    int got = http_get(url, data, FREE_RAM_SIZE);
+    int got = http_get(url, data, DATA_SIZE);
     if (got < 0) {
         ui_status(&win, "");
         ui_error(what);
@@ -220,13 +242,108 @@ static char *nextLine(char **p)
     return s;
 }
 
+/* field k of a split line */
+static char *field(char *s, unsigned char k)
+{
+    while (k--)
+        s += strlen(s) + 1;
+    return s;
+}
+
+/* the forecast area, and the row of page buttons under it */
+#define DAYS_TOP (win.top + 63)
+#define NAV_Y (win.top + 158)            /* the buttons' baseline */
+#define NAV_W 18
+static const char *navText[4] = { "|<", "<", ">", ">|" };
+
+static unsigned navX(unsigned char b)
+{
+    return b < 2 ? win.left + 8 + b * (NAV_W + 4) : win.right - 8 - (4 - b) * (NAV_W + 4) + 4;
+}
+
+static struct window r;
+
+static void drawDays(void)
+{
+    unsigned char i, n, x, b, last;
+    char *d;
+
+    SetPattern(0);
+    r.top = DAYS_TOP;
+    r.bot = NAV_Y + 3;
+    r.left = win.left + 1;
+    r.right = win.right - 1;
+    InitDrawWindow(&r);
+    Rectangle();
+    for (i = 0; i < PERPAGE; ++i) {
+        n = page * PERPAGE + i;
+        if (n >= ndays)
+            break;
+        d = dayLine[n];
+        /* a day: name, picture, high/low, description, precipitation and its chance */
+        x = (unsigned char)(win.left + 8 + i * 102);
+        sprintf(line, CBOLDON "%s" CPLAINTEXT, field(d, 2));
+        ui_text(line, win.top + 76, x + 4);
+        drawPicture(field(d, 1), x + 8, win.top + 82);
+        sprintf(line, CBOLDON "%s" CPLAINTEXT " / %s", field(d, 3), field(d, 4));
+        ui_text(line, win.top + 120, x + 4);
+        ui_text_fit(field(d, 5), win.top + 132, x + 4, 94);
+        sprintf(line, "%s %s", field(d, 6), field(d, 7));
+        ui_text_fit(line, win.top + 144, x + 4, 94);
+    }
+    if (ndays <= PERPAGE)
+        return;
+    for (b = 0; b < 4; ++b) {
+        r.top = NAV_Y - 8;
+        r.bot = NAV_Y + 2;
+        r.left = navX(b);
+        r.right = r.left + NAV_W - 1;
+        InitDrawWindow(&r);
+        FrameRectangle(0xff);
+        ui_text(navText[b], NAV_Y, r.left + (NAV_W - ui_width(navText[b])) / 2);
+    }
+    last = page * PERPAGE + PERPAGE;
+    if (last > ndays)
+        last = ndays;
+    sprintf(line, "%u-%u / %u", page * PERPAGE + 1, last, ndays);
+    ui_text(line, NAV_Y, (win.left + win.right - ui_width(line)) / 2);
+}
+
+static unsigned char pages(void)
+{
+    return (ndays + PERPAGE - 1) / PERPAGE;
+}
+
+/* b: 0 first, 1 previous, 2 next, 3 last */
+static void turn(unsigned char b)
+{
+    unsigned char p = page;
+    switch (b) {
+    case 0: p = 0; break;
+    case 1: if (p) --p; break;
+    case 2: if (p + 1 < pages()) ++p; break;
+    case 3: p = pages() - 1; break;
+    }
+    if (p != page) {
+        page = p;
+        drawDays();
+    }
+}
+
+/* the lines right of the temperature: n 0-3 */
+static void detail(const char *s, unsigned char n)
+{
+    ui_text_fit(s, win.top + 27 + n * 10, win.left + 184, win.right - win.left - 190);
+}
+
 static void showWeather(void)
 {
-    static char title[60];
     char *p = data, *s;
-    unsigned char day = 0, x;
+    unsigned char k;
 
     picking = 0;
+    ndays = 0;
+    page = 0;
     if (!prefs.lat[0]) {
         ui_window(&win, "Weather");
         ui_text("Pick a place: \"place\", \"change place...\"", win.top + 40, win.left + 20);
@@ -234,18 +351,15 @@ static void showWeather(void)
     }
     ui_window(&win, "Weather");
     ui_status(&win, "Getting the weather...");
-    {
-        static char name[60];
-        url_encode(name, prefs.place, sizeof(name));
-        sprintf(url, "%s/v1/weather?lat=%s&lon=%s&name=%s&%s", prefs.server, prefs.lat, prefs.lon, name,
-                prefs_query());
-    }
+    url_encode(buf.name, prefs.place, sizeof(buf.name));
+    sprintf(url, "%s/v1/weather?lat=%s&lon=%s&name=%s&days=%u&%s", prefs.server, prefs.lat, prefs.lon,
+            buf.name, MAXDAYS, prefs_query());
     if (get("Can't get the weather. Is WiFi set up?") < 0)
         return;
     while ((s = nextLine(&p)) != 0) {
         if (!strncmp(s, "LOC|", 4)) {
-            sprintf(title, "Weather - %.40s", s + 4);
-            ui_window(&win, title);
+            sprintf(buf.title, "Weather - %.40s", s + 4);
+            ui_window(&win, buf.title);
         } else if (!strncmp(s, "NOW|", 4) && split(s, 8) == 8) {
             /* now: picture, temperature, description, feels like, wind, humidity */
             drawPicture(f[1], win.left + 20, win.top + 22);
@@ -253,28 +367,22 @@ static void showWeather(void)
             ui_text(line, win.top + 36, win.left + 64);
             sprintf(line, CBOLDON "%s" CPLAINTEXT, f[3]);
             ui_text_fit(line, win.top + 50, win.left + 64, 110);
-            ui_text(f[4], win.top + 30, win.left + 184);
-            ui_text(f[5], win.top + 41, win.left + 184);
-            ui_text(f[6], win.top + 52, win.left + 184);
+            /* feels like, wind (where from, speed), humidity, and the gusts (GUST) under them */
+            for (k = 0; k < 3; ++k)
+                detail(f[4 + k], k);
             ui_status(&win, f[7]);
             HorizontalLine(0xff, win.top + 62, win.left + 8, win.right - 8);
-        } else if (!strncmp(s, "DAY|", 4) && day < 3 && split(s, 8) == 8) {
-            /* a day: name, picture, high/low, description, precipitation and its chance */
-            x = (unsigned char)(win.left + 8 + day * 102);
-            sprintf(line, CBOLDON "%s" CPLAINTEXT, f[2]);
-            ui_text(line, win.top + 76, x + 4);
-            drawPicture(f[1], x + 8, win.top + 82);
-            sprintf(line, CBOLDON "%s" CPLAINTEXT " / %s", f[3], f[4]);
-            ui_text(line, win.top + 120, x + 4);
-            ui_text_fit(f[5], win.top + 132, x + 4, 94);
-            sprintf(line, "%s %s", f[6], f[7]);
-            ui_text_fit(line, win.top + 144, x + 4, 94);
-            ++day;
+        } else if (!strncmp(s, "GUST|", 5)) {
+            detail(s + 5, 3);
+        } else if (!strncmp(s, "DAY|", 4) && ndays < MAXDAYS && split(s, 8) == 8) {
+            dayLine[ndays++] = s;
         } else if (!strncmp(s, "ERR|", 4)) {
             ui_status(&win, "");
             ui_message("The server says:", s + 4);
         }
     }
+    if (ndays)
+        drawDays();
 }
 
 static const char *placeItem(unsigned char n)
@@ -293,7 +401,7 @@ static void choose(unsigned char n)
 
 static void askPlace(void)
 {
-    static char q[32], qe[64];
+    char *q = buf.q, *qe = buf.qe;
     char *p = data, *s;
     unsigned char n = 0;
 
@@ -304,7 +412,7 @@ static void askPlace(void)
     }
     ui_window(&win, "Weather - places");
     ui_status(&win, "Looking for the place...");
-    url_encode(qe, q, sizeof(qe));
+    url_encode(qe, q, sizeof(buf.qe));
     sprintf(url, "%s/v1/geo?q=%s&lang=%s%s", prefs.server, qe, prefs.lang, prefs_charset ? "&charset=geos1" : "");
     if (get("Can't look up places. Is WiFi set up?") < 0)
         return;
@@ -344,16 +452,28 @@ static void opened(unsigned char n)
 
 static void otherPress(void)
 {
+    unsigned char b;
     if (mouseData & 0x80)
         return;
-    if (picking)
+    if (picking) {
         ui_list_click(&places);
+        return;
+    }
+    if (ndays <= PERPAGE || mouseYPos < NAV_Y - 8 || mouseYPos > NAV_Y + 2)
+        return;
+    for (b = 0; b < 4; ++b)
+        if (mouseXPos >= navX(b) && mouseXPos < navX(b) + NAV_W)
+            turn(b);
 }
 
 static void keyPress(void)
 {
     if (picking)
         ui_list_key(&places, keyData);
+    else if (keyData == KEY_LEFT)
+        turn(1);
+    else if (keyData == KEY_RIGHT)
+        turn(2);
 }
 
 static void changed(void)
