@@ -295,6 +295,7 @@ void ui_list_init(ui_list *l, struct window *area)
     l->count = 0;
     l->top = 0;
     l->sel = 0xff;
+    l->draw = 0;
 }
 
 static unsigned textRight(ui_list *l);
@@ -355,7 +356,10 @@ void ui_list_draw(ui_list *l)
         n = l->top + i;
         if (n >= l->count)
             break;
-        ui_text_fit(l->item(n), l->area.top + i * UI_LINE + 7, l->area.left + 2, right - l->area.left - 4);
+        if (l->draw)
+            l->draw(n, l->area.top + i * UI_LINE + 7, l->area.left + 2, right - 2);
+        else
+            ui_text_fit(l->item(n), l->area.top + i * UI_LINE + 7, l->area.left + 2, right - l->area.left - 4);
         if (n == l->sel) {
             rect(l->area.top + i * UI_LINE, l->area.top + i * UI_LINE + UI_LINE - 1, l->area.left, right);
             InvertRectangle();

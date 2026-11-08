@@ -31,7 +31,39 @@ static struct window listArea;
 static ui_list pkgs;
 #define data FREE_RAM                           /* the list of programs: up to $7800 */
 #define DATA_SIZE 0x1800
-static char *pfile[MAXPKG], *pname[MAXPKG], *pclass[MAXPKG], *pcat[MAXPKG], *pdesc[MAXPKG];
+/* the programs' fields, in free memory after the install state (in): see PKG_RAM */
+struct pkgtab {
+    char *file[MAXPKG], *name[MAXPKG], *cls[MAXPKG], *cat[MAXPKG], *desc[MAXPKG];
+};
+#define ptab (*(struct pkgtab *)PKG_RAM)
+
+struct instate {
+    unsigned char phase;        /* 0 directory entry, 1 header, 2 VLIR record block, 3 data, 4 done */
+    unsigned pos;               /* bytes into this part */
+    unsigned char entry[254], header[254], recs[254], idx[254];
+    unsigned char vlir;
+    unsigned char rec;          /* VLIR: the record arriving */
+    unsigned recLen, recValid;  /* its bytes in the file and the ones that count */
+    unsigned nblocks;
+    unsigned char err;
+    /* the chain being written */
+    unsigned char blk[256];
+    unsigned char used;         /* bytes in blk after the link */
+    unsigned char have, full;
+    struct tr_se cur, first, next;
+};
+/* $6000-$7FFF: data (the list of programs, $6000-$77FF), in (the install state, $7800-$7D0C), the programs'
+   fields (ptab, $7D0D-$7EEC), piece (the download, a piece at a time, $7F00-$7FFF) */
+#define in (*(struct instate *)(FREE_RAM + DATA_SIZE))
+#define PKG_RAM (FREE_RAM + DATA_SIZE + sizeof(struct instate))
+#define PIECE_OFS 0x1f00
+#define piece (FREE_RAM + PIECE_OFS)
+typedef char ptab_fits[(DATA_SIZE + sizeof(struct instate) + sizeof(struct pkgtab) <= PIECE_OFS) ? 1 : -1];
+#define pfile ptab.file
+#define pname ptab.name
+#define pclass ptab.cls
+#define pcat ptab.cat
+#define pdesc ptab.desc
 static unsigned pblocks[MAXPKG];
 static unsigned char pstate[MAXPKG];       /* 0 not installed, 1 installed, 2 an update is there */
 static unsigned char npkg;
@@ -89,9 +121,61 @@ static unsigned char split(char *s, unsigned char max)
 
 static const char *pkgItem(unsigned char n)
 {
-    static const char *st[3] = { "", "  - installed", "  - update!" };
-    sprintf(row, "%s  (%s, %uK)%s", pname[n], pcat[n], (pblocks[n] + 3) / 4, st[pstate[n]]);
-    return row;
+    return pname[n];
+}
+
+/* the columns, from the list's left: "Installed", a box under it (filled: on the disk), name, category, size
+   (right aligned at COL_SIZE) and "update" when the server has another version */
+#define COL_NAME 50
+#define COL_CAT 146
+#define COL_SIZE 250
+#define COL_STATE 258
+static const char installedHead[] = "Installed";
+static unsigned char boxX;              /* the box, under the middle of "Installed" */
+
+static struct window box;
+
+static void boxAt(unsigned char top, unsigned left, unsigned char filled)
+{
+    box.top = top;
+    box.bot = top + 6;
+    box.left = left;
+    box.right = left + 6;
+    InitDrawWindow(&box);
+    FrameRectangle(0xff);
+    if (filled) {
+        box.top += 2;
+        box.bot -= 2;
+        box.left += 2;
+        box.right -= 2;
+        InitDrawWindow(&box);
+        SetPattern(1);
+        Rectangle();
+    }
+}
+
+static void pkgRow(unsigned char n, unsigned char y, unsigned left, unsigned right)
+{
+    boxAt(y - 6, left + boxX, pstate[n] != 0);
+    ui_text_fit(pname[n], y, left + COL_NAME, COL_CAT - COL_NAME - 4);
+    ui_text_fit(pcat[n], y, left + COL_CAT, COL_SIZE - COL_CAT - 28);
+    sprintf(row, "%uK", (pblocks[n] + 3) / 4);
+    ui_text_fit(row, y, left + COL_SIZE - ui_width(row), 28);
+    if (pstate[n] == 2)
+        ui_text_fit("update", y, left + COL_STATE, right - left - COL_STATE);
+}
+
+/* the columns' names over the list, and a line under them */
+static void header(void)
+{
+    unsigned left = listArea.left + 2;
+    unsigned char y = listArea.top - 4;
+    boxX = (ui_width(installedHead) - 7) / 2;
+    ui_text_fit(installedHead, y, left, COL_NAME - 4);
+    ui_text_fit("Name", y, left + COL_NAME, 60);
+    ui_text_fit("Category", y, left + COL_CAT, 60);
+    ui_text_fit("Size", y, left + COL_SIZE - ui_width("Size"), 30);
+    HorizontalLine(0xff, listArea.top - 2, listArea.left, listArea.right);
 }
 
 /* is it on the disk, and the same version? */
@@ -115,6 +199,7 @@ static void title(void)
 static void showList(void)
 {
     title();
+    header();
     ui_list_draw(&pkgs);
     ui_status(&win, npkg ? "Double click a program to install it" : "");
 }
@@ -158,23 +243,6 @@ static void load(void)
 
 /* --- writing a convert file to the disk as it arrives --- */
 
-struct instate {
-    unsigned char phase;        /* 0 directory entry, 1 header, 2 VLIR record block, 3 data, 4 done */
-    unsigned pos;               /* bytes into this part */
-    unsigned char entry[254], header[254], recs[254], idx[254];
-    unsigned char vlir;
-    unsigned char rec;          /* VLIR: the record arriving */
-    unsigned recLen, recValid;  /* its bytes in the file and the ones that count */
-    unsigned nblocks;
-    unsigned char err;
-    /* the chain being written */
-    unsigned char blk[256];
-    unsigned char used;         /* bytes in blk after the link */
-    unsigned char have, full;
-    struct tr_se cur, first, next;
-};
-#define in (*(struct instate *)(FREE_RAM + DATA_SIZE))      /* $7800-$7DFF */
-#define piece (FREE_RAM + 0x1f00)                           /* $7F00-$7FFF: the download, a piece at a time */
 
 static void writeBlk(void)
 {
@@ -547,12 +615,13 @@ void main(void)
         ui_error("GEOS Store talks to FujiNet through");
         EnterDeskTop();
     }
-    listArea.top = win.top + 16;
+    listArea.top = win.top + 27;      /* under the columns' names (header) */
     listArea.bot = win.bot - 14;
     listArea.left = win.left + 4;
     listArea.right = win.right - 4;
     ui_list_init(&pkgs, &listArea);
     pkgs.item = pkgItem;
+    pkgs.draw = pkgRow;
     pkgs.picked = picked;
     pkgs.opened = opened;
     otherPressVec = otherPress;

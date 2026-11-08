@@ -52,6 +52,8 @@ typedef struct {
     const char *(*item)(unsigned char n);   /* text of an item */
     void (*picked)(unsigned char n);        /* a click on an item, n is 0xff for no item */
     void (*opened)(unsigned char n);        /* a double click */
+    /* or the program draws a row itself (columns, a box...): item n at baseline y, between left and right */
+    void (*draw)(unsigned char n, unsigned char y, unsigned left, unsigned right);
 } ui_list;
 
 void ui_list_init(ui_list *l, struct window *area);
