@@ -15,6 +15,7 @@ packages:
 
 test:
 	python3 -m unittest discover -s server/tests
+	python3 -m unittest tools/test_geos_tnfsd.py
 
 clean:
 	$(MAKE) -C apps clean

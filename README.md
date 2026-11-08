@@ -35,7 +35,8 @@ spells the rest in ASCII. Without the file the apps use the system font and plai
       icons/               their file icons and Weather's pictures as text (tools/mkicon.py)
     platforms/<platform>/  the disk with GEOS and the programs, and tests in an emulator
     server/                the server (Python's standard library), its tests and deployment
-    tools/                 mkicon.py, mkfont.py (FujiNet Fonts), calendar2000.py
+    tools/                 mkicon.py, mkfont.py (FujiNet Fonts), calendar2000.py, geos-tnfsd.py (a folder as
+                           drive B)
 
 ## The Atari
 
@@ -76,6 +77,45 @@ Europe behind one hostname).
 
     python3 server/serve.py --port 8089     # for FujiNet-PC on the same PC
     make test                               # its tests
+
+## A folder on your computer as drive B: geos-tnfsd
+
+`tools/geos-tnfsd.py` is a small TNFS server (the protocol FujiNet's TNFS hosts speak) for your own computer. It
+serves one disk image built from a folder's GEOS files (`.cvt`, as cc65's GEOS target and C64 GEOS archives have
+them): mounted in FujiNet's D2:, GEOS shows the folder as drive B. When the folder's `.cvt` files change, it builds
+the image again (once they have stopped changing for a second, so a `make` in progress isn't caught halfway) with
+a new serial number, and GEOS reads it afresh the next time drive B is opened. Python 3 only, no packages; it uses
+geos-atari's `tools/geosimg.py` (`GEOS_ATARI=dir`, default next to this checkout). It is not the apps' server:
+that one runs on the internet for everybody, geos-tnfsd on your computer for your folder.
+
+    python3 tools/geos-tnfsd.py ~/myapp/build              # serves BUILD.ATR on UDP port 16384
+    python3 tools/geos-tnfsd.py ~/geos-files --name FILES  # FILES.ATR
+
+What for:
+
+- **Developing a GEOS program**: point it at the build folder. Each cycle is `make`, then on the Atari open drive B
+  again (close its window, click its icon) and double click the new build: nothing to copy, install or remount.
+- **Getting GEOS files onto the Atari**: put `.cvt` files (from a C64 GEOS archive, say) into the folder, and copy
+  them from drive B to drive A on DESK TOP.
+
+Setting it up once, on FujiNet's web page (or FujiNet's CONFIG on the Atari): add a host slot of type TNFS with
+your computer's address (`localhost` for FujiNet-PC on the same computer), and mount `BUILD.ATR` from it in D2:,
+read-only. Boot GEOS: drive B is the folder (GEOS looks for a drive B at start-up, so D2: has to be mounted before
+it boots). In the emulator:
+
+    TNFS=localhost platforms/atari/run-emu.sh       # D2: from geos-tnfsd on this computer (TNFS_DISK=FILES.ATR...)
+
+Limits:
+
+- Read-only: GEOS can't write to drive B, so a program being tested keeps its files on drive A.
+- Only `.cvt` files count, at most 144 (DESK TOP's limit) and 8000K; files that don't fit or aren't GEOS files are
+  left out and named in geos-tnfsd's output.
+- The image has the size of the FUJINET disk (126 tracks; `--tracks` for a GEOS built with another `BIG_TRACKS`).
+- FujiNet keeps the last 512 bytes it read of an image: if drive B still shows the old files right after a build,
+  open drive A and then drive B again.
+- Drive B's disk needs a name other than drive A's (`--name`): DESK TOP takes two disks of the same name for one
+  and quietly doesn't copy between them (geos-atari's own disk is called GEOS, as a folder named geos would be).
+- TNFS has no passwords or encryption: run it on your own network.
 
 ## Testing on the Atari
 

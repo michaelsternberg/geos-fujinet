@@ -10,6 +10,8 @@
 #   HSIO=n              FujiNet's high-speed SIO index (default 8, ~25 s to DeskTop; -1: 19200, ~50 s). In
 #                       atari800, index 3 stalls MyPicoDOS at GEOS.XEX's second sector on this disk (index 0 too,
 #                       says syn-ack-wire): not known yet whether real hardware does
+#   TNFS=host           D2: from a TNFS server instead, read-only: geos-tnfsd's folder as drive B (TNFS=localhost
+#                       with ../../tools/geos-tnfsd.py running here; TNFS_DISK=name, default BUILD.ATR)
 #   KEEP=1              write back to DISK.ATR (and DISK2.ATR) itself (default: copies, named when atari800 quits)
 #   PREFS=0             a copy starts without the last session's FujiNet Prefs (the apps' settings: Weather's place,
 #                       units, News's source...; kept in build/prefs.cvt when atari800 quits, put on the next copy)
@@ -63,7 +65,7 @@ if [ "${KEEP:-0}" != 1 ] && [ "${PREFS:-1}" = 1 ] && [ -f "$PREFS_CVT" ]; then
 fi
 
 TIMEZONE=${TIMEZONE:-$(tail -n1 /etc/localtime 2>/dev/null | tr -cd ' -~')}
-awk -v netsio=$NETSIO -v hsio="${HSIO:-8}" -v tz="$TIMEZONE" '/^\[/ { skip = /^\[(Mount|Printer)[0-9]+\]/; boip = /^\[BOIP\]/ }
+awk -v netsio=$NETSIO -v hsio="${HSIO:-8}" -v tz="$TIMEZONE" -v tnfs="${TNFS:-}" '/^\[/ { skip = /^\[(Mount|Printer)[0-9]+\]/ || (tnfs != "" && /^\[Host8\]/); boip = /^\[BOIP\]/ }
      /^timezone=/ { next }
      /^\[General\]/ && tz != "" { print; print "timezone=" tz; next }
      /^configenabled=/ { $0 = "configenabled=0" }
@@ -74,6 +76,11 @@ awk -v netsio=$NETSIO -v hsio="${HSIO:-8}" -v tz="$TIMEZONE" '/^\[/ { skip = /^\
 # and its printer an Epson 80, for FujiNet Epson (the PDF: FujiNet's web page, http://localhost:$WEB/print)
 printf '\n[Mount1]\nhostslot=1\npath=/geos.atr\nmode=w\n\n[Printer1]\ntype=12\nport=1\n' >> "$WORK/fnconfig.ini"
 [ -z "$DISK2" ] || printf '\n[Mount2]\nhostslot=1\npath=/data.atr\nmode=w\n' >> "$WORK/fnconfig.ini"
+# or D2: from a TNFS server (host slot 8): geos-tnfsd
+if [ -n "${TNFS:-}" ] && [ -z "$DISK2" ]; then
+    printf '\n[Host8]\ntype=TNFS\nname=%s\n\n[Mount2]\nhostslot=8\npath=/%s\nmode=r\n' "$TNFS" "${TNFS_DISK:-BUILD.ATR}" \
+        >> "$WORK/fnconfig.ini"
+fi
 
 (cd "$FUJINET_DIR" && while :; do
     rc=0
