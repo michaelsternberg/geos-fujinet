@@ -242,12 +242,36 @@ The test program is `apps/term/termtest.c` (`make -C apps termtest`). It ran as 
 
 ## Terminal module
 
-- [ ] The receive and send loop; the status line; disconnect.
-- [ ] ADM-3A.
-- [ ] VT100 (the list above), checked against `vttest` screens 1–3, vim, nano, less and htop over SSH.
-- [ ] The keyboard mapping, CTRL keys, arrows, PF keys.
-- [ ] The menu and the options, saved per entry.
-- [ ] Redraw after a menu, dialog or desk accessory.
+The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn't on the FUJINET disk yet.
+
+- [x] **Step 1: running in GEOS's main loop.** `appMain` reads N:, `keyVector` sends keys, `otherPressVec` handles clicks.
+  - The menu opens with HELP or OPTION+M, or a click on the status line. ESC, HELP again or a click outside the menu closes it. The menus are file: connect / disconnect / quit, and geos: info.
+  - The connect dialog takes `cpm`, `telnet host[:port]`, `ssh user@host[:port]` (then the masked password dialog; empty means the SD card's key), `tcp host:port`, or an `N:` devicespec as it is. A stand-in until the phone book.
+  - Disconnecting from CP/M at its prompt sends `EXIT` first, so it also works with FujiNet firmware that hangs on close.
+  - The status line shows the connection and "HELP: menu"; the cursor blinks (an inverted cell).
+  - Keys:
+    - DELETE sends BS, SHIFT+DELETE sends DEL;
+    - CTRL+letter is read through KBCODE;
+    - ESC; arrows as VT100 cursor keys;
+    - `{ } ~` and backquote as planned (CTRL+9/0/7, OPTION+[ ] ' ^).
+  - Tested in atari800 + FujiNet-PC: connect to CP/M, `dir`, DELETE, menu open and closed, file → disconnect, file → quit.
+- [x] **Step 2: the screen copy.** The 80×24 characters and attributes are kept in FREE_RAM ($6000, in row slots that scrolling turns round like the screen's). They redraw the screen after a menu or dialog. The display list moved to $7000.
+- [x] **Typing speed.** During an SIO transfer the keyboard interrupt is off, so polling FujiNet on every main-loop pass lost keys.
+  - Keys now go into a 32-byte buffer, sent in one write per poll.
+  - FujiNet is asked about received data every 3 frames while the line is quiet, and at once while data is coming; a key's echo comes with the next poll.
+  - geos-atari's kernal (big-sio) now catches a key pressed during a transfer from KBCODE, and repeats held keys.
+- [ ] Step 3: ADM-3A.
+- [ ] Step 4: VT100 (the list above), checked against `vttest` screens 1–3, vim, nano, less and htop over SSH.
+- [ ] Step 5: the rest of the keyboard mapping (PF keys, application cursor keys, the BS/DEL option).
+- [ ] Step 6: the options menu, saved per entry; desk accessories from the geos menu.
+
+**Memory:** the program ends at $5B3E, near its $5C00 limit. ADM-3A and VT100 go into VLIR records (see Program structure).
+
+**GEOS dialogs and the C stack:** a C function that ends a dialog box with `RstrFrmDialogue` never returns, so its locals stay on the C stack. The password dialog's key handler left its key there, and the caller then read its saved `keyVector` one byte off ($A00D: CR and $A0). Its key is static now (`common/password.c`).
+
+**FujiNet's URL parser loses the host of `user@host` without a port** ("Hostname required"), so `ssh user@host` gets `:22`.
+
+**cc65's GEOS `memset` is broken:** it is GEOS's `FillRam` under another name, and takes memset's arguments wrongly: it writes to the wrong place and leaves a byte on the C stack. `memset(row, ' ', 80)` filled zero page and the stack with spaces. All the apps now link `apps/common/memset.s` (from syn-ack-wire) in its place.
 
 ## Phone book module
 

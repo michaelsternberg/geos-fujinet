@@ -41,6 +41,10 @@ DLISTL  = $d402
 VCOUNT  = $d40b
 GEOSDL  = $c026                 ; geos-atari's display list (kernal/hw/displaylist.s, the kernal's header area)
 DLSIZE  = 3 + 200 * 3 + 3
+; the display list: in the programs' free RAM ($6000-$7BFF, platform.h's FREE_RAM), after what term.c keeps there
+; (ANTIC reads main RAM there also while GEOS has a bank of the 130XE's in: its PORTB values keep bit 5 set). At a
+; 1K boundary, which a display list can't cross.
+dlbuf   = $7000
 
         .bss
 _scr_row:    .res 1
@@ -59,7 +63,6 @@ rest:        .res 1
 _scr_dlmode: .res 1
 _scr_dlstart:
 dlstart:     .res 2             ; 1: the terminal's display list is on
-dlbuf:       .res DLSIZE * 2    ; somewhere in here, DLSIZE bytes not crossing a 1K boundary (ANTIC can't)
 dlrowlo:     .res ROWS          ; where a row's 8 LMS addresses are in the display list
 dlrowhi:     .res ROWS
 _scr_rowlo:  .res ROWS          ; a row's address: SCREEN + r * 320 until scrolled
@@ -545,3 +548,5 @@ tick:   inc _scr_frames
         beq :+
         jmp (oldbot)
 :       rts
+
+

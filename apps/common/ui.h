@@ -41,6 +41,10 @@ void ui_message(const char *l1, const char *l2);
 void ui_about(const char *name, const char *l2);
 /* text input, returns 0 if cancelled */
 unsigned char ui_ask(const char *prompt, char *buf, unsigned char len);
+/* a password into buf (len characters at most, buf's text to start with) under a prompt line, as asterisks unless
+   "Show password" is checked (common/password.c); returns 0 if cancelled */
+#define UI_PASS_MAX 64
+unsigned char ui_ask_password(const char *prompt, char *buf, unsigned char len);
 
 /* a list in a window: rows of the system font, a click selects (inverts) a row and calls back */
 typedef struct {

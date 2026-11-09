@@ -26,8 +26,12 @@ GEOS_ATARI ?= ../../geos-atari
 FONT_APPS = news weather
 # the Text Scrap (common/scrap.c, a 1K buffer): only where it's used
 SCRAP_APPS = fconfig
+# the password dialog (common/password.c)
+PASS_APPS = wifi term
 APPS      = fconfig wifi news weather store
-COMMON    = common/fujinet.c common/ui.c common/prefs.c common/disk.s
+# common/memset.s: cc65's GEOS memset is GEOS's FillRam, which takes memset's arguments wrongly (a wrong destination,
+# a byte left on the C stack)
+COMMON    = common/fujinet.c common/ui.c common/prefs.c common/disk.s common/memset.s
 HEADERS   = $(wildcard common/*.h transport/$(PLATFORM)/*.h)
 CFLAGS    = -t $(TARGET) -O -I common -I transport/$(PLATFORM) -I $(ICONS) -DFN_SERVER='"$(FN_SERVER)"'
 
@@ -50,10 +54,12 @@ $(BUILD)/fonts.cvt: $(GEOS_ATARI)/kernal/bswfont/bswfont.s ../tools/mkfont.py ..
 	$(PYTHON) ../tools/mkfont.py $< $@
 
 define app
-$(BUILD)/$(1).cvt: $(1)/$(1).c $(1)/$(1).grc $(ICONS)/$(1).raw $(COMMON) common/font.c common/scrap.c $(TRANSPORT) $(HEADERS) \
+$(BUILD)/$(1).cvt: $(1)/$(1).c $(1)/$(1).grc $(ICONS)/$(1).raw $(COMMON) common/font.c common/scrap.c common/password.c \
+                   $(TRANSPORT) $(HEADERS) \
                    $(BUILD)/fn_server | $(BUILD)
 	$(CL65) $(CFLAGS) -m $(BUILD)/$(1).map -o $$@ $(1)/$(1).grc $(1)/$(1).c $(COMMON) $(TRANSPORT) \
-	    $(if $(filter $(1),$(FONT_APPS)),common/font.c) $(if $(filter $(1),$(SCRAP_APPS)),common/scrap.c)
+	    $(if $(filter $(1),$(FONT_APPS)),common/font.c) $(if $(filter $(1),$(SCRAP_APPS)),common/scrap.c) \
+	    $(if $(filter $(1),$(PASS_APPS)),common/password.c)
 	rm -f $(1)/*.o common/*.o transport/*/*.o
 endef
 $(foreach a,$(APPS),$(eval $(call app,$(a))))
@@ -61,6 +67,15 @@ $(foreach a,$(APPS),$(eval $(call app,$(a))))
 # the FujiNet Terminal (docs/terminal.md): its font from Ice-T's (term/font), and the feasibility test
 $(BUILD)/vtfont.s: term/font/vt.fnt ../tools/mkvtfont.py | $(BUILD)
 	$(PYTHON) ../tools/mkvtfont.py $< $@
+
+TERM_SRC = term/screen.c term/screen.s $(BUILD)/vtfont.s
+
+term: $(BUILD)/term.cvt
+$(BUILD)/term.cvt: term/term.c term/term.grc term/screen.c term/screen.s term/screen.h $(BUILD)/vtfont.s \
+                   $(ICONS)/term.raw common/password.c $(COMMON) $(TRANSPORT) $(HEADERS) | $(BUILD)
+	$(CL65) $(CFLAGS) -I term -m $(BUILD)/term.map -Ln $(BUILD)/term.lbl -o $@ term/term.grc term/term.c \
+	    $(TERM_SRC) common/password.c $(COMMON) $(TRANSPORT)
+	rm -f term/*.o common/*.o transport/*/*.o $(BUILD)/*.o
 
 termtest: $(BUILD)/termtest.cvt
 $(BUILD)/termtest.cvt: term/termtest.c term/termtest.grc term/screen.c term/screen.s term/screen.h $(BUILD)/vtfont.s \
@@ -81,5 +96,5 @@ $(BUILD) $(ICONS):
 clean:
 	rm -rf build */*.o transport/*/*.o
 
-.PHONY: all clean termtest FORCE
+.PHONY: all clean term termtest FORCE
 .SECONDARY:

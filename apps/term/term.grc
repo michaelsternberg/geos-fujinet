@@ -1,0 +1,8 @@
+; FujiNet Terminal: CP/M, telnet, SSH and TCP through FujiNet
+
+HEADER APPLICATION "FujiNet Term" "FujiNet Term" "V0.1" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "A terminal: CP/M, telnet, SSH and TCP through FujiNet, 80 columns. Font: Ice-T's."
+icon "build/icons/term.raw"
+}
