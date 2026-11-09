@@ -1,0 +1,8 @@
+; FujiNet Terminal: the feasibility test
+
+HEADER APPLICATION "TermTest" "TermTest" "V0.1" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "FujiNet Terminal test: font, speed, colours, CP/M, telnet and SSH."
+icon "build/icons/term.raw"
+}

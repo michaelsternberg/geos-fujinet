@@ -58,6 +58,17 @@ $(BUILD)/$(1).cvt: $(1)/$(1).c $(1)/$(1).grc $(ICONS)/$(1).raw $(COMMON) common/
 endef
 $(foreach a,$(APPS),$(eval $(call app,$(a))))
 
+# the FujiNet Terminal (docs/terminal.md): its font from Ice-T's (term/font), and the feasibility test
+$(BUILD)/vtfont.s: term/font/vt.fnt ../tools/mkvtfont.py | $(BUILD)
+	$(PYTHON) ../tools/mkvtfont.py $< $@
+
+termtest: $(BUILD)/termtest.cvt
+$(BUILD)/termtest.cvt: term/termtest.c term/termtest.grc term/screen.c term/screen.s term/screen.h $(BUILD)/vtfont.s \
+                       $(ICONS)/term.raw $(COMMON) $(TRANSPORT) $(HEADERS) | $(BUILD)
+	$(CL65) $(CFLAGS) -I term -m $(BUILD)/termtest.map -Ln $(BUILD)/termtest.lbl -o $@ term/termtest.grc \
+	    term/termtest.c term/screen.c term/screen.s $(BUILD)/vtfont.s $(COMMON) $(TRANSPORT)
+	rm -f term/*.o common/*.o transport/*/*.o $(BUILD)/*.o
+
 # the printer driver: printer/epson.s, the platform's printer in transport/<platform>/prn.inc; at $7900
 $(BUILD)/epson.cvt: printer/epson.s printer/epson.grc transport/$(PLATFORM)/prn.inc $(ICONS)/epson.raw | $(BUILD)
 	$(CL65) -t $(TARGET) -C geos-c-prn.cfg --asm-include-dir transport/$(PLATFORM) -m $(BUILD)/epson.map \
@@ -70,5 +81,5 @@ $(BUILD) $(ICONS):
 clean:
 	rm -rf build */*.o transport/*/*.o
 
-.PHONY: all clean FORCE
+.PHONY: all clean termtest FORCE
 .SECONDARY:

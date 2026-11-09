@@ -1,0 +1,268 @@
+# FujiNet Terminal for GEOS: design and progress
+
+This is a terminal program for GEOS on the Atari 130XE. It connects through FujiNet's N: device to:
+
+- RunCPM, FujiNet's built-in CP/M;
+- telnet BBSes;
+- SSH hosts;
+- raw TCP services.
+
+This file is the design and the to-do list. It is kept up to date so the work can be picked up again by anyone, at any point. Ticked items are done and tested in atari800 + FujiNet-PC.
+
+## Goals
+
+- **80×24 text** on GEOS's 320×200 screen, using 4×8 characters (24 rows take 192 lines; the bottom 8 lines are a status line).
+- **ADM-3A and VT100 emulation,** switchable at any time and remembered per phone book entry.
+- **A phone book** of telnet BBSes, SSH hosts and TCP services, with CP/M as a built-in entry. Usernames are stored; passwords are optional (see [Passwords](#passwords)).
+- **SSH to a modern computer** is a main use case, so it must be comfortable: VT100, 80×24, arrow keys, CTRL keys, a fast enough screen.
+- Stock GEOS menus and dialogs for everything outside the terminal screen itself.
+
+Not goals: baud rates (there is no serial line; N: is a network stream), 132 columns, or a full ANSI colour BBS experience. IBM graphics characters for ANSI art are listed under "Later".
+
+## Connections (FujiNet N: device)
+
+All four types use N1: (SIO device $71) and the existing `apps/common/fujinet.c` calls: `n_open`, `n_status`, `n_read`, `n_write` and `n_close`. The devicespec is opened read/write (aux1 = 12) with no end-of-line translation (aux2 = 0).
+
+| Type | Devicespec | Notes |
+|------|------------|-------|
+| CP/M | `N:CPM://` | RunCPM runs as a task inside FujiNet, with 2K queues in each direction. The host and path are ignored. The CP/M disks are folders on the SD card (`/CPM/A/0/...`). Supported in FujiNet-PC v1.5.1-37 (`lib/network-protocol/CPM.cpp`). |
+| Telnet | `N:TELNET://host:port/` | The firmware handles the option negotiation (libtelnet). |
+| SSH | `N:SSH://user:pass@host:port/?term=vt100&cols=80&rows=24` | Password login. Without a password, the firmware logs in with the key `/.ssh/id_ed25519` from the SD card instead. `term` is `vt100` or `adm3a`, following the emulation. The firmware doesn't verify the host key yet (a TODO in `SSH.cpp`), and the README says so. |
+
+**FujiNet-PC notes:**
+- The SSH key is read from `SD/.ssh/id_ed25519` relative to FujiNet-PC's working folder (`SD_BASE_PATH` in `SSH.cpp`), not from the SD folder given with `-s`. Worth reporting to the FujiNet team.
+- libssh also reads the PC user's `~/.ssh/config`.
+- `localhost` may resolve to IPv6 (::1); use 127.0.0.1 for a server that only listens on IPv4.
+| TCP | `N:TCP://host:port/` | Raw socket, for MUDs and services that don't speak telnet. |
+
+The SSH key can be set up with FujiNet's own `N:SSH.KEYGEN://` and `N:SSH.COPYID://user:pass@host/` devicespecs. A later version of the program can offer this as a menu item ("make an SSH key for this host").
+
+**Receive loop:**
+1. Call `n_status`.
+2. If bytes are waiting, read up to 255 of them (`n_read`) and run them through the emulator.
+3. While nothing is waiting, poll the keyboard, and send typed keys with `n_write` (batched when several are queued).
+4. `connected == 0`, or an error other than 1 or 136, ends the session and shows the reason.
+
+The SSH protocol reports EOF as `connected = 0` with error 136.
+
+**Interrupt status:** FujiNet's PROCEED line could signal waiting data instead of polling. Check whether atari800 and NetSIO pass PROCEED through; until then, poll.
+
+## Screen
+
+- **Screen memory:** GEOS's Atari screen is linear at `$A038`, 40 bytes per line, 200 lines. A 4×8 cell is one nibble wide on 8 consecutive lines.
+- **Drawing:** a character is 8 masked nibble writes. The terminal draws straight into screen memory in assembly, not through GEOS `PutChar` (too slow for 80 columns).
+- **Font:** Ice-T's VT100 font `fonts/vt.fnt` (Ice-T by Itay Chamiel, GPL-3.0, <https://github.com/itaych/Ice-T>).
+  - Layout: 1024 bytes, 128 characters × 8 bytes in Atari internal order (ASCII 32–95, then 0–31, then 96–127). Each glyph is 4×8 and stored twice, once in each nibble.
+  - `tools/mkvtfont.py` converts it to a 128×8 table in ASCII order (left nibble only), plus the DEC special graphics characters (VT100 line drawing, `ESC ( 0`) for codes 95–126.
+  - The credit goes in the README and the program's info box. geos-fujinet is GPL-3.0, so the licences match.
+- **Attributes:** inverse comes from XOR-ing the glyph; underline replaces line 7 with $F; bold is drawn as inverse or ignored (an option). Blink is ignored.
+- **Scrolling:**
+  - Hi-res ANTIC DMA takes about 40% of the CPU, so copying memory for a full scroll takes ~90 ms.
+  - Instead, the terminal installs a display list of its own (`scr_open`) with an LMS on each of the 200 lines. A scroll (or a DECSTBM region scroll) rotates the rows' addresses in a table, rewrites the moved rows' LMS addresses, and clears one row: ~11 ms.
+  - The rows are then out of order in memory, so before GEOS draws anything (menu, dialog, desk accessory, quit), `scr_close` swaps them back into order and restores GEOS's display list (`$C026`, checked by its first bytes; if it isn't there, scrolling falls back to copying).
+  - The display list can sit above $4000: GEOS's 130XE bank values keep ANTIC on main memory (PORTB bit 5 set).
+- **Shadow buffer:** an 80×24 character buffer (1920 bytes) plus an attribute buffer (1920 bytes) let the screen be redrawn after a menu or dialog, and they are needed for VT100 insert/delete line and character.
+  - Memory: the program sits at $0400–$5BFF and FREE_RAM is $6000–$7FFF.
+  - The buffers and the font (1K) go in FREE_RAM, leaving 4K for the receive buffer and the phone book entry.
+- **Cursor:** an inverted cell, blinking driven by the GEOS main loop's process timer. Cursor shape (block or underline) is an option.
+- **Status line** (line 24): connection name, emulation, `ONLINE` / `OFFLINE`, and the HELP hint.
+
+## Colours
+
+The Atari's hi-res mode (ANTIC F) draws the text in the background's hue, so only the brightness of the text can differ. The kernal maps OPTION+key to key|$80, so the terminal sees these as distinct key codes:
+
+| Key | Action |
+|-----|--------|
+| OPTION+b / OPTION+B | next / previous background hue (16 hues) |
+| OPTION+l / OPTION+L | background brightness up / down |
+| OPTION+f / OPTION+F | text brightness up / down |
+| OPTION+r | back to the default colours |
+
+GEOS runs with the OS ROM off and no shadow registers, so the colours go straight to GTIA: COLPF2 ($D018) for the background and COLPF1 ($D017) for the text brightness. GEOS's own colours ($9A, $94; `kernal/hw/displaylistinit.s`) are written back when the terminal quits. The colours are saved per phone book entry.
+
+## Keyboard
+
+- **CTRL keys:** GEOS's keyboard table maps CTRL+letter to the plain letter (`kernal/keyboard/keyboard2.s`, `KbdDecodeTab_CTRL`), so CTRL+C arrives as "c". POKEY's `KBCODE` ($D209) still holds the last key with bit 7 = CTRL, so the terminal's key handler reads it. CTRL plus a letter or `@ [ \ ] ^ _` sends the control code.
+  - **Check in the feasibility step:** that `KBCODE` is still that key when `keyVector` runs (the kernal reads it in the keyboard IRQ, and the main loop runs soon after).
+- **Arrows:** CTRL+arrow (the kernal's KEY_UP/DOWN/LEFT/RIGHT) sends `ESC [ A`.. (VT100; `ESC O A`.. in application cursor mode) or CTRL+K/J/H/L (ADM-3A).
+- **Other keys:**
+
+| Atari key | Sends |
+|-----------|-------|
+| ESC | ESC ($1B) |
+| RETURN | CR, CR+LF, or LF (option) |
+| DELETE (BACK S) | BS ($08) or DEL ($7F) (option) |
+| TAB | TAB |
+| CTRL+1..4 | PF1..PF4 (`ESC O P`..`ESC O S`) |
+| HELP or OPTION+M | the terminal menu |
+| CAPS | caps lock toggle (the kernal's RUN/STOP code) |
+
+- **The four characters the Atari keyboard lacks** (the font has them all):
+
+| Character | Ice-T's keys | Mnemonic keys |
+|-----------|--------------|---------------|
+| `{` | CTRL+9 | OPTION+[ |
+| `}` | CTRL+0 | OPTION+] |
+| `` ` `` | CTRL+7 | OPTION+' |
+| `~` | (Ice-T: the Inverse key, which GEOS ignores) | OPTION+^ |
+
+  - CTRL+9 and CTRL+0 arrive as "9" and "0" with KBCODE's CTRL bit set (key codes $30, $32).
+  - GEOS gives CTRL+7 as KEY_F7.
+  - OPTION+key arrives as key|$80.
+  - To check with a real keyboard: OPTION+SHIFT+key (OPTION+[ and OPTION+^).
+
+- **Key click:** a short POKEY click on each key, as the Atari OS does (option, default on).
+
+## Emulation
+
+**ADM-3A** (simple, and what most CP/M programs expect):
+- Cursor moves CTRL+H/J/K/L.
+- CTRL+Z clears the screen; CTRL+^ (RS) homes the cursor.
+- `ESC = row+32 col+32` positions the cursor.
+- Plus the common Kaypro/ADM-31 extras (`ESC T`/`ESC Y` clear to end of line/screen, `ESC E`/`ESC R` insert/delete line, `ESC B0`/`ESC C0` inverse on/off) where cheap.
+
+**VT100:** the subset that `vttest`'s first screens, `vi`/`vim`, `nano`, `less`, `top` and `htop`, `tmux` and `mc` need:
+- **cursor:** CUP/HVP, CUU/CUD/CUF/CUB, IND/RI/NEL, DECSC/DECRC;
+- **erasing:** ED, EL;
+- **attributes:** SGR 0/1/4/5/7 (colours ignored);
+- **scrolling:** DECSTBM;
+- **insert and delete:** IL/DL, ICH/DCH, ECH (VT102, but every terminfo for "vt100" users expects them);
+- **modes:** DECCKM, DECAWM, DECOM; IRM; LNM;
+- **character sets:** G0/G1 with `ESC ( 0` line drawing, SO/SI;
+- **reports:** DA (`ESC [ c` → `ESC [ ? 1 ; 0 c`) and DSR (cursor position report);
+- **tabs:** HTS/TBC and tab stops;
+- **bell:** BEL → a POKEY beep, or a screen flash (option).
+
+The parser is a state machine driven one byte at a time (ground, ESC, CSI with up to 8 parameters, charset select). Unknown sequences are dropped whole.
+
+## Menu (HELP or OPTION+M)
+
+A GEOS menu bar is drawn over the status line and the top of the screen while it's open, and the screen is redrawn from the shadow buffer afterwards. It also opens with a mouse click on the status line.
+
+- **geos:** about (credits Ice-T), desk accessories.
+- **file:**
+  - phone book;
+  - disconnect;
+  - capture to a geoWrite / text file (later);
+  - quit.
+- **terminal:**
+  - ADM-3A / VT100;
+  - local echo;
+  - key click;
+  - RETURN sends CR / CR+LF / LF;
+  - received LF also does CR;
+  - DELETE sends BS / DEL;
+  - line wrap;
+  - bell beep / flash;
+  - cursor block / underline;
+  - strip the 8th bit;
+  - colours (opens a small dialog doing the same as the OPTION keys).
+- **send:** BREAK (telnet `IAC BRK`), the stored password, CTRL+C.
+
+## Phone book
+
+- **The screen:** the first one, a table like the Store's: name, type, host, user.
+  - Buttons: connect, new, edit, delete.
+  - Double-click an entry to connect.
+- **The data file:** `FujiNet Phonebook`, a GEOS data file on the program's drive, with the creator class "FujiTerm V1.0".
+  - One record per entry, of about 160 bytes:
+    - name (20), type, host (64), port, user (32);
+    - password mode and data (see below);
+    - emulation, option bits;
+    - background, text and background-brightness colours;
+    - telnet auto-login prompts (2 × 16).
+  - The file holds up to 64 entries. The first entry is the built-in "CP/M (RunCPM)", which can be edited but not deleted.
+- **The edit dialog:** a GEOS dialog box with text fields. The password field is masked, with the "show password" checkbox from WiFi Setup (`wifi.c` passDialog), moved to `common/`.
+- **Telnet auto-login** (optional per entry): wait for the user prompt text (default "login:"), send the username and CR, then wait for the password prompt (default "assword:") and send the password and CR. It gives up after 20 seconds, leaving the session as it is.
+
+## Passwords
+
+Each phone book entry has a password mode:
+
+1. **Ask when connecting** (default): nothing stored. The masked password dialog appears on connect (telnet auto-login and SSH both use it).
+2. **Saved, encrypted with a master password:** available only after a master password is set in the phone book's "options" menu.
+3. **No password:** for SSH key login, or BBSes that ask for it on screen.
+
+There's no "saved in plain text" mode.
+
+**Mode 2 encryption** (option A from the design discussion). All hashing is done by FujiNet's HASH commands ($C8 input, $C7 compute, $C6 length, $C5 output; SHA-256 = algorithm 2), so the 6502 does no cryptography itself.
+
+- **Master password:** asked once per program run and kept only in memory (cleared on quit). It is never stored.
+- **Salt:** 16 random bytes made once when the master password is set (`RANDOM_NUMBER` $D3 called several times). They're stored in the phone book's header record.
+- **Key:**
+  - K = SHA-256(salt ‖ master password), then K = SHA-256(K ‖ salt) repeated 1000 times.
+  - The 1000 rounds take roughly 1000 SIO round trips, a few seconds, done once per run. They slow down guessing on a PC only a little; their real purpose is to keep a simple dictionary list from being free.
+- **Check value:** SHA-256(K ‖ "check"), first 8 bytes, stored in the header. A wrong master password is caught before any entry is decrypted.
+- **Per entry:** a 4-byte random nonce N, and the ciphertext C = P XOR (SHA-256(K ‖ N ‖ 0) ‖ SHA-256(K ‖ N ‖ 1)), for a password P of up to 63 bytes.
+  - A new nonce is made every time the password is saved, so a key stream is never reused.
+- **Changing the master password** re-encrypts every saved entry. **Forgetting it** means resetting: the saved passwords are wiped, the entries kept.
+
+**What this protects:** someone who copies the disk, or the phone book file, sees no passwords without the master password. **What it doesn't:**
+- a weak master password against a determined attacker on a PC;
+- anyone who can watch the SIO bus or the FujiNet's memory while the program runs;
+- an SSH host key that isn't checked.
+
+The README states this plainly.
+
+**Later (option B):** FujiNet's app key storage ($DC–$DE), which keeps up to 64 bytes per key on the FujiNet's SD card, could hold the passwords off the disk entirely. It needs a creator ID from the FujiNet team.
+
+## Program structure
+
+- The program is a cc65 GEOS VLIR application (`apps/term/`), built like the other apps with the Makefile's `FONT_APPS`/`SCRAP_APPS` scheme where needed.
+  - **Record 0:** the main code, menus, and the shared connection code.
+  - **Record 1:** the phone book screen, the edit dialog, and the password encryption.
+  - **Record 2:** the terminal screen and emulators.
+  - Records 1 and 2 overlay each other, so each can be close to 10K.
+- **Assembly:** `term/screen.s` has the drawing, scrolling, cursor and the glyph table; `term/vt.s` has the parser if C turns out too slow (measured in the feasibility step).
+- **Ice-T font:** converted at build time by `tools/mkvtfont.py`, so only the converter and a pinned copy of `vt.fnt` (with its licence note) live in the repo.
+
+## Feasibility step
+
+The test program is `apps/term/termtest.c` (`make -C apps termtest`). It ran as DESK TOP in atari800 + FujiNet-PC v1.5.1-37 (PAL, HSIO index 3) on 2026-11-08.
+
+- [x] **Connections,** all through `fujinet.c`'s `n_open`/`n_status`/`n_read`/`n_write`:
+  - `N:CPM://` brings up "RunCPM Version 5.8 (CP/M 2.2 60K)" and the `A0>` prompt (needs `/CPM/A/0/` on the SD card);
+  - `N:TELNET://host:2323/`: text arrives and typed text reaches the server;
+  - `N:SSH://user@127.0.0.1:2222/?term=vt100&cols=80&rows=24` logs in with the SD card's key, and `echo $TERM; tput cols lines` answers `vt100 80 24`.
+- [x] **CTRL keys:**
+  - The test program sends CTRL+letter when POKEY's `KBCODE` has bit 7 set and its key is that letter's (a table of the 26 letters' key codes).
+  - Checked with a real keyboard in atari800 (2026-11-08): CTRL+C sends $03.
+  - Keys injected into GEOS's queue by the test tools leave `KBCODE` at $FF, so those are never taken for CTRL.
+- [x] **Font:** `tools/mkvtfont.py` converts Ice-T's font. All 128 glyphs, the 6 two-letter glyphs, the VT100 line-drawing set, inverse and underline display correctly.
+- [x] **Speed:**
+  - 1600 characters drawn from C take 34 frames (0.68 s, ~0.4 ms per character), so a full 1920-character redraw takes ~0.8 s. That is over the 0.5 s goal. To do: call the drawing from an assembly emulator loop, without C's call overhead.
+  - A scroll through the display list takes ~11 ms (24 scrolls in 13 frames), against ~87 ms by copying memory.
+- [x] **Colour keys:** OPTION+b/B/l/L/f/F/r, checked by hand in atari800 (2026-11-08); the test tools' screenshots are bitmap only.
+
+**To try it in atari800** (`make -C apps termtest`, then copy `apps/build/atari/termtest.cvt` to a disk and run TermTest):
+- `c` connects to CP/M, `t` to telnet on localhost:2323, `s` to SSH on 127.0.0.1:2222 (both hard-coded in the test).
+- CP/M needs RunCPM's disks on FujiNet's SD card as `CPM/A/0/...`. `platforms/atari/run-emu.sh` links FujiNet-PC's own `SD/` contents (e.g. a `CPM` symlink) into the session's SD folder.
+- FujiNet-PC (2026-11) hangs on exit after a CP/M session (`NetworkProtocolCPM`'s destructor), keeping its ports. `run-emu.sh` kills it after 3 seconds.
+- OPTION+q disconnects; `q` quits.
+
+## Terminal module
+
+- [ ] The receive and send loop; the status line; disconnect.
+- [ ] ADM-3A.
+- [ ] VT100 (the list above), checked against `vttest` screens 1–3, vim, nano, less and htop over SSH.
+- [ ] The keyboard mapping, CTRL keys, arrows, PF keys.
+- [ ] The menu and the options, saved per entry.
+- [ ] Redraw after a menu, dialog or desk accessory.
+
+## Phone book module
+
+- [ ] The file format, the built-in CP/M entry.
+- [ ] The list screen, new / edit / delete.
+- [ ] The edit dialog with the masked password and "show password".
+- [ ] Ask-when-connecting passwords.
+- [ ] Telnet auto-login.
+- [ ] The master password and encrypted passwords (mode 2).
+
+## Later
+
+- Session capture to a text file, and paste from the GEOS text scrap.
+- XMODEM / YMODEM download to a GEOS file (Convert-friendly: `.cvt` files land as GEOS files).
+- IBM PC graphics characters (Ice-T's `vtibm.fnt`) for ANSI BBSes; ANSI colour mapped to inverse or ignored.
+- SSH key setup from the menu (`SSH.KEYGEN` / `SSH.COPYID`).
+- PROCEED-line interrupts instead of polling.
+- Option B password storage in FujiNet app keys.
