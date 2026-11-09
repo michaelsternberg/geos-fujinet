@@ -6,7 +6,9 @@
 #   platforms/atari/run-emu.sh DISK.ATR           another disk
 #   platforms/atari/run-emu.sh DISK.ATR DISK2.ATR and a second in D2:, GEOS's drive B (a big GEOS disk of the same
 #                                                 size: make data gives an empty one, build/DATA.ATR)
-#   FUJINET_DIR=dir     an Atari FujiNet-PC; INSTANCE=n its ports: NetSIO 9997+n, web 8000+n (default 6)
+#   FUJINET_DIR=dir     an Atari FujiNet-PC; INSTANCE=n its ports: NetSIO 9997+n, web 8000+n (default 6). Its own
+#                       SD folder's files are linked into the session's SD: CPM/ (RunCPM's disks, CPM/A/0/...)
+#                       for N:CPM://; the SSH key is read from FUJINET_DIR/SD/.ssh/id_ed25519 anyway
 #   HSIO=n              FujiNet's high-speed SIO index (default 8, ~25 s to DeskTop; -1: 19200, ~50 s). In
 #                       atari800, index 3 stalls MyPicoDOS at GEOS.XEX's second sector on this disk (index 0 too,
 #                       says syn-ack-wire): not known yet whether real hardware does
@@ -56,6 +58,10 @@ put() {      # put DISK.ATR NAME: the disk in FujiNet-PC's SD as NAME, itself (K
 }
 put "$DISK" geos.atr
 [ -z "$DISK2" ] || put "$DISK2" data.atr
+# and what FujiNet-PC's own SD folder has (CPM/ for N:CPM://, RunCPM's disks CPM/A/0..; .ssh/...), linked
+for f in "$FUJINET_DIR"/SD/* "$FUJINET_DIR"/SD/.[!.]*; do
+    [ -e "$f" ] && [ ! -e "$WORK/sd/$(basename "$f")" ] && ln -s "$(cd "$(dirname "$f")" && pwd)/$(basename "$f")" "$WORK/sd/" || true
+done
 
 # the apps' settings from the last session (a fresh copy of the disk has none)
 GEOSIMG="python3 ${GEOS_ATARI:-$HERE/../../../geos-atari}/tools/geosimg.py"
@@ -89,8 +95,15 @@ fi
 done) > "$WORK/fujinet.log" 2>&1 &
 FN=$!
 done_emu() {
-    pkill -P $FN 2>/dev/null
-    kill $FN 2>/dev/null
+    # FujiNet-PC can hang on its way out (after a CP/M session: NetworkProtocolCPM's destructor waits for RunCPM),
+    # keeping its ports: KILL whatever is left after a few seconds
+    fnpids=$(pgrep -P $FN)
+    kill $FN $fnpids 2>/dev/null
+    for _ in 1 2 3 4 5 6; do
+        kill -0 $fnpids 2>/dev/null || break
+        sleep 0.5
+    done
+    kill -9 $fnpids 2>/dev/null
     # keep the session's FujiNet Prefs for the next one
     if $GEOSIMG extract "$WORK/sd/geos.atr" "FujiNet Prefs" "$PREFS_CVT.new" >/dev/null 2>&1; then
         mv "$PREFS_CVT.new" "$PREFS_CVT"
