@@ -1,5 +1,21 @@
 /*
- * FujiNet Terminal, record 2: the terminal, what arrived a byte at a time. (See term.h.)
+ * FujiNet Terminal, record 2: the terminal, what arrived (term_bytes), and the keys (key_send). (See term.h.)
+ * Runs of printable characters go through vt.s's emu_text; everything else a byte at a time through the
+ * emulation's parser here.
+ *
+ * VT100 (with the VT102 editing codes every "vt100" terminfo user expects), what vttest's first screens, vi, nano,
+ * less, top and htop use:
+ *   controls  BEL BS HT LF VT FF CR SO SI CAN SUB ESC (also inside an escape sequence, as a VT100 does)
+ *   ESC       7 8 (save, restore the cursor) D M E (index, reverse index, next line) H (tab stop) c (reset)
+ *             ( ) B/A/0 (G0/G1: ASCII or line drawing) # 8 (screen of E's) Z (identify) = > (keypad, taken)
+ *             ] ... BEL or ESC \ (xterm's title: dropped); others with intermediates (ESC % G...): dropped
+ *   CSI       A B C D H f (cursor) J K (erase) L M @ P X (insert, delete lines; insert, delete, erase characters)
+ *             m (0 normal, 4 underline, 7 inverse, 24 27 off; bold, blink and colours taken and not shown)
+ *             r (scrolling region) h l (? 1 cursor keys, ? 3 132 columns (only clears), ? 6 origin, ? 7 autowrap,
+ *             ? 25 cursor; 4 insert, 20 newline)
+ *             c (attributes: VT100 with no options) n (5 status, 6 cursor position) g (tab stops)
+ *             s u (save, restore the cursor) d G ` (row, column) E F (lines down, up) S T (scroll)
+ *   The cursor stays in the last column after writing there; the next character (autowrap on) goes on the next line.
  *
  * ADM-3A (Lear Siegler), what CP/M programs and the "adm3a" terminfo entry expect, with the Kaypro and ADM-31
  * extras CP/M programs often use:
@@ -9,37 +25,176 @@
  *   ESC E  insert a line                          ESC R  delete a line
  *   ESC B n / ESC C n  attribute n on / off: 0 inverse, 3 underline, 4 the cursor (B4 shows it, C4 hides it);
  *                      1 (half bright) and 2 (blinking) are taken and ignored
- * Writing in the last column leaves the cursor there; the next character written goes to the start of the next line
- * (scrolling at the bottom), and any control character or cursor move first cancels that. So both work: programs
- * installed for an ADM-3A with its AUTO NEW LINE switch off (WordStar: it writes a mark in the bottom right corner,
- * which mustn't scroll) and the "adm3a" terminfo entry's auto margin ("am"). Unknown ESC sequences are dropped, and so are VT100/ANSI ones (ESC [ ... final
- * letter): hosts send some whatever TERM says (bash's ESC [ ? 2004 h). VT100 comes next.
+ * Writing in the last column leaves the cursor there too: programs installed for an ADM-3A with its AUTO NEW LINE
+ * switch off (WordStar writes a mark in the bottom right corner, which mustn't scroll) and the "adm3a" terminfo
+ * entry's auto margin ("am") both work. VT100 sequences (ESC [ ... final letter) are dropped: hosts send some
+ * whatever TERM says (bash's ESC [ ? 2004 h).
  */
 
 #include <geos.h>
 #include <string.h>
+#include <stdio.h>
 #include "fujinet.h"
 #include "screen.h"
 #include "term.h"
 
-enum { S_GROUND, S_ESC, S_ROW, S_COL, S_ATTR_ON, S_ATTR_OFF, S_CSI };
-static unsigned char state, row;
+#ifndef KBCODE                          /* (a test harness on a PC has its own) */
+#define KBCODE (*(volatile unsigned char *)0xd209)
+#define AUDF1 (*(volatile unsigned char *)0xd200)
+#define AUDC1 (*(volatile unsigned char *)0xd201)
+#endif
 
-static void newline(void)
+/* vt.s */
+unsigned char __fastcall__ emu_text(const unsigned char *p, unsigned char n);
+extern unsigned char emu_gfx;
+
+enum { S_GROUND, S_ESC, S_CSI, S_CHARSET, S_HASH, S_OSC, S_OSC_ESC, S_ESC_INTER,
+       S_ROW, S_COL, S_ATTR_ON, S_ATTR_OFF, S_ADM_CSI };
+#define NPAR 8
+static unsigned char state, row, inter;
+static unsigned char par[NPAR], npar, priv;
+static unsigned char top, bot = ROWS - 1;       /* the scrolling region */
+static unsigned char origin, autowrap = 1, insert, newline_mode, ckm;
+static unsigned char g[2], gl;                  /* G0, G1: line drawing; which one's in use */
+static unsigned char sv_r, sv_c, sv_attr, sv_g0, sv_g1, sv_gl, sv_origin;
+static unsigned char tabs[COLS / 8];            /* a bit per column */
+
+/* the screen copy and the screen */
+
+static void draw(unsigned char r, unsigned char from, unsigned char to)
 {
-    if (cur_r == ROWS - 1)
-        scroll_up(0, ROWS - 1);
+    sh_row = r;
+    sh_from = from;
+    sh_to = to;
+    sh_draw();
+}
+
+/* columns from..to-1 of row r blank */
+static void blank(unsigned char r, unsigned char from, unsigned char to)
+{
+    if (from >= to)
+        return;
+    if (!from && to == COLS) {
+        memset(chr_at(r), ' ', COLS);
+        memset(atr_at(r), 0, COLS);
+        scr_clrrow(r);
+        return;
+    }
+    memset(chr_at(r) + from, ' ', to - from);
+    memset(atr_at(r) + from, 0, to - from);
+    draw(r, from, to);
+}
+
+/* rows t..b one down, t blank */
+static void scroll_down(unsigned char t, unsigned char b)
+{
+    unsigned char s = srow[b], r;
+    for (r = b; r > t; --r)
+        srow[r] = srow[r - 1];
+    srow[t] = s;
+    memset(chr_at(t), ' ', COLS);
+    memset(atr_at(t), 0, COLS);
+    scr_top = t;
+    scr_bot = b;
+    scr_rscroll();
+}
+
+/* rows t..b n rows up (or down): n rows at once, the display list rewritten once (screen.s's scr_count) */
+static void scroll_rows(unsigned char t, unsigned char b, unsigned char n, unsigned char down)
+{
+    static unsigned char tmp[ROWS];
+    unsigned char k = b - t + 1, i, j;
+
+    if (n > k)
+        n = k;
+    if (!n)
+        return;
+    if (!scr_dlmode) {                  /* (copy scrolling: a row at a time) */
+        while (n--) {
+            if (down)
+                scroll_down(t, b);
+            else
+                scroll_up(t, b);
+        }
+        return;
+    }
+    memcpy(tmp, srow + t, k);
+    for (i = 0; i < k; ++i) {
+        j = down ? i + k - n : i + n;
+        if (j >= k)
+            j -= k;
+        srow[t + i] = tmp[j];
+    }
+    for (i = 0; i < n; ++i) {
+        j = down ? t + i : b - i;
+        memset(chr_at(j), ' ', COLS);
+        memset(atr_at(j), 0, COLS);
+    }
+    scr_top = t;
+    scr_bot = b;
+    scr_count = n;
+    if (down)
+        scr_rscroll();
     else
+        scr_scroll();
+}
+
+/* down a line: at the bottom of the scrolling region it scrolls */
+static void ind(void)
+{
+    if (cur_r == bot)
+        scroll_up(top, bot);
+    else if (cur_r < ROWS - 1)
         ++cur_r;
 }
 
+static void ri(void)
+{
+    if (cur_r == top)
+        scroll_down(top, bot);
+    else if (cur_r)
+        --cur_r;
+}
+
+/* n characters at the cursor in (blanks) or out (the rest of the line moves) */
+static void ins_chars(unsigned char n)
+{
+    unsigned char *p = chr_at(cur_r) + cur_c, *a = atr_at(cur_r) + cur_c, k = COLS - cur_c;
+    if (n > k)
+        n = k;
+    memmove(p + n, p, k - n);
+    memmove(a + n, a, k - n);
+    memset(p, ' ', n);
+    memset(a, 0, n);
+    draw(cur_r, cur_c, COLS);
+}
+
+static void del_chars(unsigned char n)
+{
+    unsigned char *p = chr_at(cur_r) + cur_c, *a = atr_at(cur_r) + cur_c, k = COLS - cur_c;
+    if (n > k)
+        n = k;
+    memmove(p, p + n, k - n);
+    memmove(a, a + n, k - n);
+    memset(p + k - n, ' ', n);
+    memset(a + k - n, 0, n);
+    draw(cur_r, cur_c, COLS);
+}
+
+/* a character the slow way: after the last column, in insert mode */
 static void put(unsigned char c)
 {
     if (wrap_next) {
         wrap_next = 0;
-        cur_c = 0;
-        newline();
+        if (autowrap) {
+            cur_c = 0;
+            ind();
+        }
     }
+    if (insert)
+        ins_chars(1);
+    if (emu_gfx && c >= 95 && c < 127)
+        c = vt_gfx[c - 95];
     chr_at(cur_r)[cur_c] = c;
     atr_at(cur_r)[cur_c] = cur_attr;
     draw_cell(cur_r, cur_c, 0);
@@ -49,50 +204,37 @@ static void put(unsigned char c)
         ++cur_c;
 }
 
-/* rows top..bot one down, top blank */
-static void scroll_down(unsigned char top, unsigned char bot)
-{
-    unsigned char s = srow[bot], r;
-    for (r = bot; r > top; --r)
-        srow[r] = srow[r - 1];
-    srow[top] = s;
-    memset(chr_at(top), ' ', COLS);
-    memset(atr_at(top), 0, COLS);
-    scr_top = top;
-    scr_bot = bot;
-    scr_rscroll();
-}
-
-/* the cursor's row from its column on blank */
-static void clear_eol(void)
-{
-    unsigned char c;
-    for (c = cur_c; c < COLS; ++c) {
-        chr_at(cur_r)[c] = ' ';
-        atr_at(cur_r)[c] = 0;
-        draw_cell(cur_r, c, 0);
-    }
-}
-
-/* and the rows below it */
-static void clear_eos(void)
+static void erase_screen(unsigned char from_r, unsigned char to_r)
 {
     unsigned char r;
-    clear_eol();
-    for (r = cur_r + 1; r < ROWS; ++r) {
-        memset(chr_at(r), ' ', COLS);
-        memset(atr_at(r), 0, COLS);
-        scr_clrrow(r);
+    for (r = from_r; r < to_r; ++r)
+        blank(r, 0, COLS);
+}
+
+static void bell(void)
+{
+    AUDF1 = 0x40;                       /* ~490 Hz, for a few frames (term.c's poll stops it) */
+    AUDC1 = 0xa6;
+    bell_at = scr_frames | 1;
+}
+
+static void tab(void)
+{
+    while (cur_c < COLS - 1) {
+        ++cur_c;
+        if (tabs[cur_c >> 3] & (0x80 >> (cur_c & 7)))
+            break;
     }
 }
 
-static void clear_screen(void)
+static void set_gfx(void)
 {
-    cur_r = cur_c = 0;
-    clear_eos();
+    emu_gfx = g[gl];
 }
 
-static void attr(unsigned char n, unsigned char on)
+/* ---------------------------------------------------------------- ADM-3A */
+
+static void adm_attr(unsigned char n, unsigned char on)
 {
     unsigned char bit;
     switch (n) {
@@ -107,80 +249,54 @@ static void attr(unsigned char n, unsigned char on)
         cur_attr &= ~bit;
 }
 
-static void control(unsigned char c)
+static void adm_control(unsigned char c)
 {
     wrap_next = 0;
     switch (c) {
-    case 13:
-        cur_c = 0;
-        break;
-    case 10:
-        newline();
-        break;
-    case 8:
-        if (cur_c)
-            --cur_c;
-        break;
-    case 11:
-        if (cur_r)
-            --cur_r;
-        break;
-    case 12:
-        if (cur_c < COLS - 1)
-            ++cur_c;
-        break;
-    case 9:
-        cur_c = (cur_c | 7) + 1;
-        if (cur_c > COLS - 1)
-            cur_c = COLS - 1;
-        break;
-    case 26:
-        clear_screen();
-        break;
-    case 30:
-        cur_r = cur_c = 0;
-        break;
-    case 24:
-        clear_eol();
-        break;
-    case 23:
-        clear_eos();
-        break;
-    case 27:
-        state = S_ESC;
-        break;
+    case 7: bell(); break;
+    case 13: cur_c = 0; break;
+    case 10: ind(); break;
+    case 8: if (cur_c) --cur_c; break;
+    case 11: if (cur_r) --cur_r; break;
+    case 12: if (cur_c < COLS - 1) ++cur_c; break;
+    case 9: tab(); break;
+    case 26: cur_r = cur_c = 0; erase_screen(0, ROWS); break;
+    case 30: cur_r = cur_c = 0; break;
+    case 24: blank(cur_r, cur_c, COLS); break;
+    case 23: blank(cur_r, cur_c, COLS); erase_screen(cur_r + 1, ROWS); break;
+    case 27: state = S_ESC; break;
     }
 }
 
-static void escape(unsigned char c)
+static void adm_escape(unsigned char c)
 {
     state = S_GROUND;
     if (c != 'B' && c != 'C')           /* (not the attributes) */
         wrap_next = 0;
     switch (c) {
     case '=': state = S_ROW; break;
-    case 'T': clear_eol(); break;
-    case 'Y': clear_eos(); break;
-    case '*': clear_screen(); break;
+    case 'T': blank(cur_r, cur_c, COLS); break;
+    case 'Y': blank(cur_r, cur_c, COLS); erase_screen(cur_r + 1, ROWS); break;
+    case '*': cur_r = cur_c = 0; erase_screen(0, ROWS); break;
     case 'E': scroll_down(cur_r, ROWS - 1); break;
     case 'R': scroll_up(cur_r, ROWS - 1); break;
     case 'B': state = S_ATTR_ON; break;
     case 'C': state = S_ATTR_OFF; break;
-    case '[': state = S_CSI; break;
+    case '[': state = S_ADM_CSI; break;
     }
 }
 
-void term_byte(unsigned char c)
+static void adm_byte(unsigned char c)
 {
     switch (state) {
     case S_GROUND:
         if (c >= 32 && c < 127)
             put(c);
         else
-            control(c);
+            adm_control(c);
         return;
     case S_ESC:
-        escape(c);
+        adm_escape(c);
         return;
     case S_ROW:
         row = c;
@@ -195,9 +311,9 @@ void term_byte(unsigned char c)
         break;
     case S_ATTR_ON:
     case S_ATTR_OFF:
-        attr(c, state == S_ATTR_ON);
+        adm_attr(c, state == S_ATTR_ON);
         break;
-    case S_CSI:                         /* parameters and intermediates until the final byte */
+    case S_ADM_CSI:                     /* parameters and intermediates until the final byte */
         if (c < 0x40 || c > 0x7e)
             return;
         break;
@@ -205,11 +321,465 @@ void term_byte(unsigned char c)
     state = S_GROUND;
 }
 
-/* a new connection: a terminal as it is when switched on */
+/* ---------------------------------------------------------------- VT100 */
+
+static void reply(const char *s)
+{
+    tx((const unsigned char *)s, strlen(s));
+}
+
+static unsigned char p1(unsigned char i)        /* a parameter, 0 (none) taken as 1 */
+{
+    return i < npar && par[i] ? par[i] : 1;
+}
+
+static void home(void)
+{
+    cur_r = origin ? top : 0;
+    cur_c = 0;
+}
+
+static void cup(unsigned char r, unsigned char c)  /* 1-based */
+{
+    --r;
+    if (origin) {
+        r += top;
+        if (r > bot)
+            r = bot;
+    } else if (r > ROWS - 1) {
+        r = ROWS - 1;
+    }
+    cur_r = r;
+    cur_c = c > COLS ? COLS - 1 : c - 1;
+}
+
+static void save_cursor(void)
+{
+    sv_r = cur_r; sv_c = cur_c; sv_attr = cur_attr;
+    sv_g0 = g[0]; sv_g1 = g[1]; sv_gl = gl; sv_origin = origin;
+}
+
+static void restore_cursor(void)
+{
+    cur_r = sv_r; cur_c = sv_c; cur_attr = sv_attr;
+    g[0] = sv_g0; g[1] = sv_g1; gl = sv_gl; origin = sv_origin;
+    set_gfx();
+}
+
+static void vt_reset(void)
+{
+    top = 0;
+    bot = ROWS - 1;
+    origin = insert = newline_mode = ckm = 0;
+    autowrap = 1;
+    g[0] = g[1] = gl = 0;
+    set_gfx();
+    cur_attr = 0;
+    cursor_off = 0;
+    memset(tabs, 0x80, sizeof(tabs));   /* every 8 columns */
+    save_cursor();
+}
+
+static void sgr(void)
+{
+    unsigned char i, n = npar ? npar : 1;
+    for (i = 0; i < n; ++i) {
+        switch (i < npar ? par[i] : 0) {
+        case 0: cur_attr = 0; break;
+        case 4: cur_attr |= A_UNDERLINE; break;
+        case 7: cur_attr |= A_INVERSE; break;
+        case 24: cur_attr &= ~A_UNDERLINE; break;
+        case 27: cur_attr &= ~A_INVERSE; break;
+        }
+    }
+}
+
+static void mode(unsigned char on)
+{
+    unsigned char i;
+    for (i = 0; i < npar; ++i) {
+        if (priv) {
+            switch (par[i]) {
+            case 1: ckm = on; break;
+            case 3:                     /* 80/132 columns: 80 always, but cleared as a VT100 does (vttest needs it) */
+                top = 0;
+                bot = ROWS - 1;
+                home();
+                erase_screen(0, ROWS);
+                break;
+            case 6: origin = on; home(); break;
+            case 7: autowrap = on; break;
+            case 25: cursor_off = !on; break;
+            }
+        } else {
+            switch (par[i]) {
+            case 4: insert = on; break;
+            case 20: newline_mode = on; break;
+            }
+        }
+    }
+}
+
+static void csi(unsigned char f)
+{
+    unsigned char n = p1(0), r;
+
+    if (f == 'h' || f == 'l') {
+        mode(f == 'h');
+        return;
+    }
+    if (priv)
+        return;
+    wrap_next = 0;
+    switch (f) {
+    case 'A':
+        r = cur_r >= top ? top : 0;
+        cur_r = cur_r - r > n ? cur_r - n : r;
+        break;
+    case 'B':
+        r = cur_r <= bot ? bot : ROWS - 1;
+        cur_r = r - cur_r > n ? cur_r + n : r;
+        break;
+    case 'C':
+        cur_c = COLS - 1 - cur_c > n ? cur_c + n : COLS - 1;
+        break;
+    case 'D':
+        cur_c = cur_c > n ? cur_c - n : 0;
+        break;
+    case 'E':
+        cur_c = 0;
+        r = cur_r <= bot ? bot : ROWS - 1;
+        cur_r = r - cur_r > n ? cur_r + n : r;
+        break;
+    case 'F':
+        cur_c = 0;
+        r = cur_r >= top ? top : 0;
+        cur_r = cur_r - r > n ? cur_r - n : r;
+        break;
+    case 'H':
+    case 'f':
+        cup(n, p1(1));
+        break;
+    case 'd':
+        cup(n, cur_c + 1);
+        break;
+    case 'G':
+    case '`':
+        cur_c = n > COLS ? COLS - 1 : n - 1;
+        break;
+    case 'J':
+        switch (npar ? par[0] : 0) {
+        case 0: blank(cur_r, cur_c, COLS); erase_screen(cur_r + 1, ROWS); break;
+        case 1: erase_screen(0, cur_r); blank(cur_r, 0, cur_c + 1); break;
+        case 2: erase_screen(0, ROWS); break;
+        }
+        break;
+    case 'K':
+        switch (npar ? par[0] : 0) {
+        case 0: blank(cur_r, cur_c, COLS); break;
+        case 1: blank(cur_r, 0, cur_c + 1); break;
+        case 2: blank(cur_r, 0, COLS); break;
+        }
+        break;
+    case 'L':
+    case 'M':
+        if (cur_r < top || cur_r > bot)
+            break;
+        scroll_rows(cur_r, bot, n, f == 'L');
+        cur_c = 0;
+        break;
+    case 'S':
+    case 'T':
+        scroll_rows(top, bot, n, f == 'T');
+        break;
+    case '@': ins_chars(n); break;
+    case 'P': del_chars(n); break;
+    case 'X':
+        r = COLS - cur_c;
+        blank(cur_r, cur_c, cur_c + (n > r ? r : n));
+        break;
+    case 'm': sgr(); break;
+    case 'r':
+        r = npar > 1 && par[1] ? par[1] : ROWS;
+        if (r > ROWS)
+            r = ROWS;
+        if (n < r) {
+            top = n - 1;
+            bot = r - 1;
+            home();
+        }
+        break;
+    case 'c':
+        if (!(npar && par[0]))
+            reply("\x1b[?1;0c");
+        break;
+    case 'n':
+        if (par[0] == 5) {
+            reply("\x1b[0n");
+        } else if (par[0] == 6) {
+            sprintf(line, "\x1b[%u;%uR", cur_r - (origin ? top : 0) + 1, cur_c + 1);
+            reply(line);
+        }
+        break;
+    case 'g':
+        if (!(npar && par[0]))
+            tabs[cur_c >> 3] &= ~(0x80 >> (cur_c & 7));
+        else if (par[0] == 3)
+            memset(tabs, 0, sizeof(tabs));
+        break;
+    case 's': save_cursor(); break;
+    case 'u': restore_cursor(); break;
+    }
+}
+
+static void vt_control(unsigned char c)
+{
+    switch (c) {
+    case 7: bell(); break;
+    case 8: wrap_next = 0; if (cur_c) --cur_c; break;
+    case 9: wrap_next = 0; tab(); break;
+    case 10:
+    case 11:
+    case 12:
+        wrap_next = 0;
+        ind();
+        if (newline_mode)
+            cur_c = 0;
+        break;
+    case 13: wrap_next = 0; cur_c = 0; break;
+    case 14: gl = 1; set_gfx(); break;
+    case 15: gl = 0; set_gfx(); break;
+    case 24:
+    case 26: state = S_GROUND; break;
+    case 27: state = S_ESC; break;
+    }
+}
+
+static void vt_escape(unsigned char c)
+{
+    state = S_GROUND;
+    switch (c) {
+    case '[':
+        state = S_CSI;
+        npar = priv = 0;
+        par[0] = 0;
+        break;
+    case '(':
+    case ')':
+        inter = c;
+        state = S_CHARSET;
+        break;
+    case '#': state = S_HASH; break;
+    case ']': state = S_OSC; break;
+    case '7': save_cursor(); break;
+    case '8': wrap_next = 0; restore_cursor(); break;
+    case 'D': wrap_next = 0; ind(); break;
+    case 'M': wrap_next = 0; ri(); break;
+    case 'E': wrap_next = 0; cur_c = 0; ind(); break;
+    case 'H': tabs[cur_c >> 3] |= 0x80 >> (cur_c & 7); break;
+    case 'Z': reply("\x1b[?1;0c"); break;
+    case 'c':
+        vt_reset();
+        cur_r = cur_c = wrap_next = 0;
+        erase_screen(0, ROWS);
+        break;
+    default:
+        if (c >= 0x20 && c <= 0x2f)     /* ESC, intermediates, a final byte (ESC % G...): dropped whole */
+            state = S_ESC_INTER;
+    }
+}
+
+static void vt_byte(unsigned char c)
+{
+    unsigned char r;
+
+    if (c < 32 && state != S_OSC) {     /* controls act inside escape sequences too */
+        vt_control(c);
+        return;
+    }
+    switch (state) {
+    case S_GROUND:
+        if (c < 127)
+            put(c);
+        break;
+    case S_ESC:
+        vt_escape(c);
+        break;
+    case S_CSI:
+        if (c >= '0' && c <= '9') {
+            if (!npar)
+                npar = 1;
+            /* (not "par[..] = r > 24 ? 255 : r * 10 + ..": cc65 2.19 -O compiles that reading r from the wrong
+               place on the C stack) */
+            r = par[npar - 1];
+            if (r < 25)
+                r = r * 10 + (c - '0');
+            else
+                r = 255;
+            par[npar - 1] = r;
+        } else if (c == ';') {
+            if (!npar)
+                npar = 1;
+            if (npar < NPAR)
+                par[npar++] = 0;
+        } else if (c == '?' || c == '>') {    /* (DEC private; > secondary attributes: not answered) */
+            priv = 1;
+        } else if (c >= 0x40 && c <= 0x7e) {
+            state = S_GROUND;
+            csi(c);
+        }
+        /* (intermediates 0x20-0x2f and the rest: taken, the sequence goes on) */
+        break;
+    case S_CHARSET:
+        g[inter == ')'] = c == '0';
+        set_gfx();
+        state = S_GROUND;
+        break;
+    case S_HASH:
+        if (c == '8') {                 /* DECALN: the screen full of E's */
+            for (r = 0; r < ROWS; ++r) {
+                memset(chr_at(r), 'E', COLS);
+                memset(atr_at(r), 0, COLS);
+                draw(r, 0, COLS);
+            }
+            top = 0;
+            bot = ROWS - 1;
+            origin = 0;
+            cur_r = cur_c = wrap_next = 0;
+        }
+        state = S_GROUND;
+        break;
+    case S_OSC:                         /* until BEL or ESC \ */
+        if (c == 7)
+            state = S_GROUND;
+        else if (c == 27)
+            state = S_OSC_ESC;
+        break;
+    case S_OSC_ESC:
+        state = c == '\\' ? S_GROUND : S_OSC;
+        break;
+    case S_ESC_INTER:
+        if (c >= 0x30)
+            state = S_GROUND;
+        break;
+    }
+}
+
+/* ---------------------------------------------------------------- both */
+
+void term_byte(unsigned char c)
+{
+    if (emul == E_VT100)
+        vt_byte(c);
+    else
+        adm_byte(c);
+}
+
+void term_bytes(const unsigned char *p, unsigned char n)
+{
+    unsigned char k;
+    while (n) {
+        if (state == S_GROUND && !insert && *p >= 32 && *p < 127) {
+            k = emu_text(p, n);
+            if (!k) {                   /* after the last column: put() wraps */
+                put(*p);
+                k = 1;
+            }
+            p += k;
+            n -= k;
+        } else {
+            term_byte(*p++);
+            --n;
+        }
+    }
+}
+
+/* a new connection, or the other emulation: a terminal as it is when switched on */
 void term_reset(void)
 {
     state = S_GROUND;
     wrap_next = 0;
-    cur_attr = 0;
-    cursor_off = 0;
+    vt_reset();
+}
+
+/* ---------------------------------------------------------------- keys */
+
+/* the Atari key code (POKEY KBCODE, bits 0-5) of a..z */
+static const unsigned char letter_kbcode[26] = {
+    0x3f, 0x15, 0x12, 0x3a, 0x2a, 0x38, 0x3d, 0x39, 0x0d, 0x01, 0x05, 0x00, 0x25,
+    0x23, 0x08, 0x0a, 0x2f, 0x28, 0x3e, 0x2d, 0x0b, 0x10, 0x2e, 0x16, 0x2b, 0x17
+};
+#define KB_9 0x30
+#define KB_0 0x32
+#define KB_DELETE 0x34
+
+static unsigned char out[3];
+
+/* an arrow: VT100 ESC [ x (ESC O x in cursor key mode), ADM-3A its control code */
+static unsigned char arrow(unsigned char x, unsigned char adm)
+{
+    if (emul != E_VT100) {
+        out[0] = adm;
+        return 1;
+    }
+    out[0] = 27;
+    out[1] = ckm ? 'O' : '[';
+    out[2] = x;
+    return 3;
+}
+
+/* what a key sends */
+void key_send(unsigned char k)
+{
+    unsigned char kb = KBCODE, n = 1;
+
+    /* CTRL: GEOS gives CTRL+letter as the letter, CTRL+9 and CTRL+0 as the digits; KBCODE has the key pressed last,
+       bit 7 CTRL (only when it's this key's code: a key put in GEOS's queue otherwise isn't taken for CTRL) */
+    if (kb & 0x80) {
+        if (k >= 'a' && k <= 'z' && (kb & 0x3f) == letter_kbcode[k - 'a']) {
+            out[0] = k - 'a' + 1;
+            goto send;
+        }
+        if (k == '9' && (kb & 0x3f) == KB_9) {
+            out[0] = '{';
+            goto send;
+        }
+        if (k == '0' && (kb & 0x3f) == KB_0) {
+            out[0] = '}';
+            goto send;
+        }
+    }
+    switch (k) {
+    case CR:
+        out[0] = 13;
+        if (newline_mode) {
+            out[1] = 10;
+            n = 2;
+        }
+        break;
+    case TAB: out[0] = 9; break;
+    case KEY_LARROW: out[0] = 27; break;                /* ESC */
+    /* DELETE: DEL, which WordStar, RunCPM and Linux take for "delete left" (an option later: BS) */
+    case KEY_DELETE: out[0] = 127; break;
+    case 8:                                             /* SHIFT+DELETE: BS; CTRL+left arrow: the left arrow */
+        if ((kb & 0x3f) == KB_DELETE)
+            out[0] = 8;
+        else
+            n = arrow('D', 8);
+        break;
+    case KEY_UP: n = arrow('A', 11); break;             /* (ADM-3A: ^K ^J ^L ^H) */
+    case KEY_DOWN: n = arrow('B', 10); break;
+    case KEY_RIGHT: n = arrow('C', 12); break;
+    case KEY_F7: out[0] = '`'; break;                   /* CTRL+7, as Ice-T */
+    case '[' | 0x80: out[0] = '{'; break;               /* OPTION+[ ] ' ^: the characters the keyboard lacks */
+    case ']' | 0x80: out[0] = '}'; break;
+    case '\'' | 0x80: out[0] = '`'; break;
+    case '^' | 0x80: out[0] = '~'; break;
+    default:
+        if (k < 32 || k > 126)
+            return;
+        out[0] = k;
+    }
+send:
+    tx(out, n);
 }

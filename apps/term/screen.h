@@ -2,7 +2,7 @@
 #ifndef SCREEN_H
 #define SCREEN_H
 
-extern unsigned char scr_row, scr_col, scr_attr, scr_top, scr_bot;
+extern unsigned char scr_row, scr_col, scr_attr, scr_top, scr_bot, scr_count;
 extern unsigned scr_frames;
 extern unsigned char scr_dlmode, scr_rowlo[25], scr_rowhi[25];
 extern const unsigned char vt_font[], vt_gfx[];

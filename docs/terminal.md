@@ -209,9 +209,9 @@ The README states this plainly.
 ## Program structure
 
 - The program is a cc65 GEOS VLIR application (`apps/term/`, `term/term.h`). Records 1 and 2 take turns in one 8K overlay area, $4000–$5FFF; `load()` in `term.c` reads one in with `OpenRecordFile`/`PointRecord`/`ReadRecord` on the program's own file.
-  - **Record 0 (`term.c`):** the main loop, keys, menus, the screen copy, the FujiNet calls (`common/`), `screen.s` and the font. It ends at $3DC0 and must stay below $4000.
+  - **Record 0 (`term.c`, `shadow.s`):** the main loop, menus, the screen copy, the FujiNet calls (`common/`), `screen.s` and the font. It ends at $3E38 and must stay below $4000.
   - **Record 1 (`conn.c`, plus its own copy of `common/password.c`):** the connect dialog, the devicespec, the password dialog. The phone book screen, the edit dialog and the password encryption go here. 1.9K so far.
-  - **Record 2 (`emu.c`):** the terminal, the received data a byte at a time; ADM-3A and VT100 go here. It's in memory whenever the program is connected.
+  - **Record 2 (`emu.c`, `vt.s`):** the terminal (VT100 and ADM-3A) and the keys. It's in memory whenever the program is connected. 6K so far.
   - **Memory:**
     - The C stack is in FREE_RAM, $7400–$77FF, after the display list (`term/term.cfg`, cc65's `geos-cbm.cfg` with the stack moved). That leaves $7900 for a printer driver.
     - Data (BSS) stays in record 0 even for code in records 1 and 2, so it survives the switches.
@@ -276,18 +276,40 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
     - `ESC B n`/`ESC C n` set and clear inverse (0), underline (3) and the cursor (4).
     - Writing in the last column leaves the cursor there; the next character goes to the next line, and a control character or cursor move cancels that. WordStar (installed for an ADM-3A with AUTO NEW LINE off) writes a mark in the bottom right corner, and an immediate wrap scrolled its whole screen up a line.
     - `ESC [ ... letter` sequences are dropped whole, since hosts send some whatever TERM says (bash's bracketed paste).
-  - SSH asks for `term=adm3a`. The arrows send ^K/^J/^L/^H. The status line shows "ADM-3A".
+  - In ADM-3A mode the arrows send ^K/^J/^L/^H. The status line shows the emulation.
   - **Tested in atari800 + FujiNet-PC:**
     - a test pattern over `tcp`, covering every code above;
     - the arrow keys' codes, read back by the server;
     - vim over SSH with `TERM=adm3a`: opening a file, `dd`, `O`.
     - WordStar 3.30's screen (installed for the Lear Siegler ADM-3A): its output recorded from RunCPM on the PC and played back over `tcp`.
   - **Testing note:** emushot's PNGs show screen memory in order, not what ANTIC shows through the terminal's display list. After a scroll or insert, use `--mem` and render the dump through the display list (the scratch `dlshot.py`).
-- [ ] Step 4: VT100 (the list above), checked against `vttest` screens 1–3, vim, nano, less and htop over SSH.
-- [ ] Step 5: the rest of the keyboard mapping (PF keys, application cursor keys, the BS/DEL option).
+- [x] **Step 4: VT100** (the list in Emulation, `emu.c`), with the drawing in 6502 code.
+  - **Emulation:**
+    - CP/M connections start in ADM-3A; telnet, SSH and TCP start in VT100, and SSH asks for `term=vt100`.
+    - The terminal menu switches between the two at any time.
+    - The arrows send `ESC [ A`…, or `ESC O A`… in cursor key mode.
+    - Replies (device attributes, cursor position) go back with the keys (`tx()` in `term.c`).
+    - BEL beeps on POKEY channel 1 for a few frames.
+    - Changing to 132 columns isn't supported, but `ESC [ ? 3 h`/`l` clears the screen as a VT100 does (vttest relies on it).
+  - **Speed:**
+    - Runs of printable characters go through `vt.s`'s `emu_text`: the row of the screen copy is found once, and characters in even columns are drawn in pairs, a whole byte at a time with no read-back.
+    - `shadow.s` draws ranges of cells for erasing, inserting and redrawing.
+    - Inserting or deleting n lines rewrites the display list once (`scr_count` in `screen.s`).
+    - 16,200 bytes of text over `tcp` took 42.1 s before, 11.3 s now (about 1,430 characters a second).
+  - **cc65 2.19 miscompiles** `par[n] = r > 24 ? 255 : r * 10 + (c - '0');` with `-O`: it reads `r` from the wrong place on the C stack. The code there is written another way, with a comment.
+  - **Tested** in atari800 + FujiNet-PC, each screen of the Atari's screen copy compared with a native build of `emu.c` fed the same bytes (a PC harness: `emu.c` with stand-ins for record 0 and `vt.s`):
+    - vttest 2.7: tests 1 (cursor movements), 2 (screen features), 3 (character sets) and 8 (VT102 insert/delete), recorded on the PC;
+    - vim, less, nano and top, recorded on the PC;
+    - the ADM-3A test pattern and WordStar's screen, in ADM-3A mode.
+
+    Every screen matched. The native screens were read against what vttest says each should show; the 132-column screens are wrong as expected.
+
+    Live over SSH: vim, less and bash. The arrow keys' codes, and the replies to `ESC [ c` and `ESC [ 6 n`, were read back by a test server.
+- [ ] Step 5: the rest of the keyboard mapping (PF keys, the keypad's application mode, the BS/DEL option), and:
+  - **OPTION+C, interrupt and skip:** sends ^C, then throws away what has arrived but isn't drawn yet, until the line is quiet for about half a second; then resets the parser to its ground state. For a long listing from a fast host: the rest of it was sent long before the ^C got there, so plain ^C only stops it after it has all been drawn. It's a key of its own, like BSD's ^O (discard output) and telnet's "abort output": ^C stays as it is for full-screen programs (vim, less), where throwing away their output would leave the screen half drawn.
 - [ ] Step 6: the options menu, saved per entry; desk accessories from the geos menu.
 
-**Memory:** record 0 ends at $3DC0 (limit $4000). Records 1 and 2 have 8K each (see Program structure).
+**Memory:** record 0 ends at $3E38 (limit $4000). Records 1 and 2 have 8K each; record 2 uses 6K.
 
 **GEOS dialogs and the C stack:** a C function that ends a dialog box with `RstrFrmDialogue` never returns, so its locals stay on the C stack. The password dialog's key handler left its key there, and the caller then read its saved `keyVector` one byte off ($A00D: CR and $A0). Its key is static now (`common/password.c`).
 

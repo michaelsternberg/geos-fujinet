@@ -69,15 +69,15 @@ $(foreach a,$(APPS),$(eval $(call app,$(a))))
 $(BUILD)/vtfont.s: term/font/vt.fnt ../tools/mkvtfont.py | $(BUILD)
 	$(PYTHON) ../tools/mkvtfont.py $< $@
 
-TERM_SRC = term/screen.c term/screen.s $(BUILD)/vtfont.s
+TERM_SRC = term/screen.c term/screen.s term/shadow.s $(BUILD)/vtfont.s
 
 # A VLIR program (term/term.h): record 1's files (and the password dialog, its own copy) and record 2's compiled
 # into OVERLAY1 and OVERLAY2; term.cfg puts the C stack in FREE_RAM. grc65 is run here, not by cl65, which would
 # write term/term.h over the program's own
 TERM_REC1 = term/conn.c common/password.c
-TERM_REC2 = term/emu.c
+TERM_REC2 = term/emu.c term/vt.s
 term: $(BUILD)/term.cvt
-$(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/screen.c term/screen.s term/screen.h \
+$(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/screen.c term/screen.s term/screen.h term/shadow.s \
                    $(TERM_REC1) $(TERM_REC2) $(BUILD)/vtfont.s $(ICONS)/term.raw $(COMMON) $(TRANSPORT) $(HEADERS) \
                    | $(BUILD)
 	grc65 -t $(TARGET) -o $(BUILD)/termres.h -s $(BUILD)/termres.s term/term.grc

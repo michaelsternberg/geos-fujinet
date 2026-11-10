@@ -11,8 +11,9 @@
 ;   scr_open()             the terminal's own display list (1: done, 0: GEOS's isn't where it should be, and the
 ;                          scrolls copy memory instead)
 ;   scr_close()            GEOS's display list again; the rows are put back in order first (scr_close in C)
-;   scr_scroll()           rows scr_top+1..scr_bot one row up, scr_bot blank
-;   scr_rscroll()          rows scr_top..scr_bot-1 one row down, scr_top blank
+;   scr_scroll()           rows scr_top+1..scr_bot one row up, scr_bot blank (scr_count rows: with the
+;                          terminal's display list on, set to n for n rows at once; it's 0 again after)
+;   scr_rscroll()          rows scr_top..scr_bot-1 one row down, scr_top blank (and scr_count)
 ;   scr_color(bg, fg)      the background (hue and brightness) and the text's brightness, GTIA directly
 ;   frames_on/frames_off   scr_frames counts frames (GEOS's intBotVector) in between, for timing
 ; Blank is pixels off: the background colour.
@@ -26,7 +27,7 @@
         .include "zeropage.inc"
         .import _vt_font, popa
 
-        .export _scr_row, _scr_col, _scr_attr, _scr_top, _scr_bot
+        .export _scr_row, _scr_col, _scr_attr, _scr_top, _scr_bot, _scr_count
         .export _scr_putc, _scr_clrrow, _scr_clear, _scr_scroll, _scr_rscroll, _scr_color
         .export _scr_frames, _frames_on, _frames_off
         .export _scr_open, _scr_dlmode, _scr_geosdl, _scr_rowlo, _scr_rowhi, _scr_dlstart
@@ -52,6 +53,7 @@ _scr_col:    .res 1
 _scr_attr:   .res 1
 _scr_top:    .res 1
 _scr_bot:    .res 1
+_scr_count:  .res 1             ; scr_scroll/scr_rscroll: how many rows (0 taken as 1; back to 0 after)
 _scr_frames: .res 2
 oldbot:      .res 2
 mask:        .res 1             ; the column's nibble
@@ -195,9 +197,9 @@ _scr_linear:
 ; void scr_scroll(void)
 _scr_scroll:
         lda _scr_dlmode
-        bne :+
+        bne @dl
         jmp copyscroll
-:
+@dl:
         ldx _scr_top            ; the rows' addresses one up, the top row's to the bottom
         lda rowlo,x
         pha
@@ -217,14 +219,19 @@ _scr_scroll:
         sta rowlo,x
         lda _scr_bot            ; the old top row blank before it's shown at the bottom
         jsr _scr_clrrow
+        dec _scr_count          ; more rows: the display list once at the end
+        beq :+
+        bpl @dl
+:       lda #0
+        sta _scr_count
         jmp setlms
 
 ; void scr_rscroll(void)
 _scr_rscroll:
         lda _scr_dlmode
-        bne :+
+        bne @dl
         jmp copyrscroll
-:
+@dl:
         ldx _scr_bot            ; the rows' addresses one down, the bottom row's to the top
         lda rowlo,x
         pha
@@ -244,6 +251,11 @@ _scr_rscroll:
         sta rowlo,x
         lda _scr_top
         jsr _scr_clrrow
+        dec _scr_count
+        beq :+
+        bpl @dl
+:       lda #0
+        sta _scr_count
         ; fall through
 
 ; rows scr_top..scr_bot's LMS addresses in the display list from the row tables

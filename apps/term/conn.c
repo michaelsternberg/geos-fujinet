@@ -25,8 +25,10 @@ static unsigned char make_url(void)
         while (*arg == ' ')
             ++arg;
     }
+    emul = E_VT100;
     if (!strcmp(conn, "cpm") || !strcmp(conn, "CPM")) {
         kind = K_CPM;
+        emul = E_ADM3A;
         strcpy(url, "N:CPM://");
         strcpy(name, "CP/M");
     } else if ((conn[0] == 'N' || conn[0] == 'n') && conn[1] == ':') {
@@ -58,9 +60,8 @@ static unsigned char make_url(void)
         sprintf(line, "Password for %s:", arg);
         if (!ui_ask_password(line, pw, UI_PASS_MAX))
             return 0xff;
-        /* term: the emulation's (ADM-3A until VT100 is done); always with a port: FujiNet's URL parser loses the host
-           of user@host without one ("Hostname required") */
-        sprintf(url, pw[0] ? "N:SSH://%s:%s@%s%s/?term=adm3a&cols=80&rows=24" : "N:SSH://%s%s@%s%s/?term=adm3a&cols=80&rows=24",
+        /* always with a port: FujiNet's URL parser loses the host of user@host without one ("Hostname required") */
+        sprintf(url, pw[0] ? "N:SSH://%s:%s@%s%s/?term=vt100&cols=80&rows=24" : "N:SSH://%s%s@%s%s/?term=vt100&cols=80&rows=24",
                 arg, pw, at + 1, strchr(at + 1, ':') ? "" : ":22");
         memset(pw, 0, sizeof(pw));
         sprintf(name, "ssh %s@%s", arg, at + 1);

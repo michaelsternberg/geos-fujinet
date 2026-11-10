@@ -18,7 +18,7 @@
 
 #define VERSION "0.1"
 
-#define KBCODE (*(volatile unsigned char *)0xd209)
+#define AUDC1 (*(volatile unsigned char *)0xd201)
 
 unsigned char srow[ROWS];
 unsigned char cur_r, cur_c, cur_attr, wrap_next;
@@ -27,7 +27,8 @@ static unsigned blink_at;
 static unsigned char hue = 9, bglum = 10, fglum = 4;
 
 static unsigned char online;
-unsigned char kind;
+unsigned char kind, emul;
+unsigned bell_at;
 char name[40];
 char line[64];
 
@@ -46,18 +47,12 @@ unsigned char *atr_at(unsigned char r)
     return SH_ATR + srow[r] * COLS;
 }
 
-/* a glyph of the font for a character (screen.s's glyphs are ASCII; control codes there are line drawing) */
-static unsigned char glyph(unsigned char c)
-{
-    return c >= 32 && c < 127 ? c : ' ';
-}
-
 void draw_cell(unsigned char r, unsigned char c, unsigned char inv)
 {
     scr_row = r;
     scr_col = c;
     scr_attr = atr_at(r)[c] ^ inv;
-    scr_putc(glyph(chr_at(r)[c]));
+    scr_putc(chr_at(r)[c]);
 }
 
 unsigned char cursor_off;              /* the terminal hid it (emu.c) */
@@ -78,7 +73,7 @@ static void status(void)
     const char *s = line;
 
     if (online)
-        sprintf(line, " FujiNet Terminal   %s   ADM-3A", name);
+        sprintf(line, " FujiNet Terminal   %s   %s", name, emul == E_VT100 ? "VT100" : "ADM-3A");
     else
         strcpy(line, " FujiNet Terminal   offline: RETURN connects");
     scr_attr = A_INVERSE;
@@ -95,10 +90,11 @@ static void status(void)
 
 static void redraw(void)
 {
-    unsigned char r, c;
-    for (r = 0; r < ROWS; ++r)
-        for (c = 0; c < COLS; ++c)
-            draw_cell(r, c, 0);
+    for (sh_row = 0; sh_row < ROWS; ++sh_row) {
+        sh_from = 0;
+        sh_to = COLS;
+        sh_draw();
+    }
     status();
     cursor_shown = 0;
     cursor(1);
@@ -228,11 +224,9 @@ static void disconnect(void)
         for (tries = 0; tries < 200; ++tries) {
             if (n_status(&waiting, &connected, &err) != FN_OK || !connected)
                 break;
-            if (waiting && n_read(RXBUF, waiting > RXMAX ? RXMAX : waiting) == FN_OK) {
-                unsigned char i, n = waiting > RXMAX ? RXMAX : waiting;
-                for (i = 0; i < n; ++i)
-                    term_byte(RXBUF[i]);
-            }
+            n = waiting > RXMAX ? RXMAX : waiting;
+            if (waiting && n_read(RXBUF, n) == FN_OK)
+                term_bytes(RXBUF, n);
         }
     }
     hangup();
@@ -248,11 +242,24 @@ static void disconnect(void)
 static unsigned char txbuf[TXMAX], txlen, streaming;
 static unsigned poll_at;
 
+/* (full: dropped, as a full keyboard buffer would) */
+void tx(const unsigned char *p, unsigned char n)
+{
+    if (txlen + n <= TXMAX) {
+        memcpy(txbuf + txlen, p, n);
+        txlen += n;
+    }
+}
+
 static void poll(void)
 {
     unsigned waiting;
-    unsigned char connected, err, n, i;
+    unsigned char connected, err, n;
 
+    if (bell_at && scr_frames - bell_at > 4) {
+        AUDC1 = 0;
+        bell_at = 0;
+    }
     if (suspended)
         return;
     if (online) {
@@ -281,8 +288,7 @@ static void poll(void)
                 return;
             }
             cursor(0);
-            for (i = 0; i < n; ++i)
-                term_byte(RXBUF[i]);
+            term_bytes(RXBUF, n);
             cursor(1);
             blink_at = scr_frames;
             streaming = 1;
@@ -303,61 +309,6 @@ blink:
 }
 
 /* keys */
-
-/* the Atari key code (POKEY KBCODE, bits 0-5) of a..z */
-static const unsigned char letter_kbcode[26] = {
-    0x3f, 0x15, 0x12, 0x3a, 0x2a, 0x38, 0x3d, 0x39, 0x0d, 0x01, 0x05, 0x00, 0x25,
-    0x23, 0x08, 0x0a, 0x2f, 0x28, 0x3e, 0x2d, 0x0b, 0x10, 0x2e, 0x16, 0x2b, 0x17
-};
-#define KB_9 0x30
-#define KB_0 0x32
-
-static unsigned char out[4];
-
-/* the bytes a key sends (into out), how many */
-static unsigned char keymap(unsigned char k)
-{
-    unsigned char kb = KBCODE, n = 1;
-
-    /* CTRL: GEOS gives CTRL+letter as the letter, CTRL+9 and CTRL+0 as the digits; KBCODE has the key pressed last,
-       bit 7 CTRL (only when it's this key's code: a key put in GEOS's queue otherwise isn't taken for CTRL) */
-    if (kb & 0x80) {
-        if (k >= 'a' && k <= 'z' && (kb & 0x3f) == letter_kbcode[k - 'a']) {
-            out[0] = k - 'a' + 1;
-            return 1;
-        }
-        if (k == '9' && (kb & 0x3f) == KB_9) {
-            out[0] = '{';
-            return 1;
-        }
-        if (k == '0' && (kb & 0x3f) == KB_0) {
-            out[0] = '}';
-            return 1;
-        }
-    }
-    switch (k) {
-    case CR: out[0] = 13; break;
-    case TAB: out[0] = 9; break;
-    case KEY_LARROW: out[0] = 27; break;                /* ESC */
-    /* DELETE: DEL, which WordStar, RunCPM and Linux take for "delete left" (an option later: BS); SHIFT+DELETE
-       and the left arrow (CTRL+left arrow) BS, ^H (ADM-3A's left) */
-    case KEY_DELETE: out[0] = 127; break;
-    case 8: out[0] = 8; break;
-    case KEY_UP: out[0] = 11; break;                    /* the arrows: ^K ^J ^L (ADM-3A) */
-    case KEY_DOWN: out[0] = 10; break;
-    case KEY_RIGHT: out[0] = 12; break;
-    case KEY_F7: out[0] = '`'; break;                   /* CTRL+7, as Ice-T */
-    case '[' | 0x80: out[0] = '{'; break;               /* OPTION+[ ] ' ^: the characters the keyboard lacks */
-    case ']' | 0x80: out[0] = '}'; break;
-    case '\'' | 0x80: out[0] = '`'; break;
-    case '^' | 0x80: out[0] = '~'; break;
-    default:
-        if (k < 32 || k > 126)
-            return 0;
-        out[0] = k;
-    }
-    return n;
-}
 
 static void colors(void)
 {
@@ -385,7 +336,7 @@ static void open_menu(void);
 
 static void key(void)
 {
-    unsigned char k = keyData, n;
+    unsigned char k = keyData;
 
     if (suspended) {                    /* the menu is up: ESC or HELP again closes it */
         if (k == KEY_LARROW || k == KEY_BPS || k == ('m' | 0x80))
@@ -406,11 +357,7 @@ static void key(void)
         }
         return;
     }
-    n = keymap(k);
-    if (txlen + n <= TXMAX) {           /* (full: the key is dropped, as a full keyboard buffer would) */
-        memcpy(txbuf + txlen, out, n);
-        txlen += n;
-    }
+    key_send(k);
 }
 
 /* menus and dialog boxes: GEOS's screen while they're up */
@@ -436,8 +383,19 @@ static void resume(void)
 
 static void menuInfo(void);
 static void menuConnect(void);
+/* the other emulation, now (record 2 is in while connected; offline it's what the next connection starts with) */
+static void menuEmul(void)
+{
+    GotoFirstMenu();
+    emul ^= 1;
+    if (online)
+        term_reset();
+    resume();
+}
+
 static void menuDisconnect(void);
 static void menuQuit(void);
+static void menuEmul(void);
 
 static struct menu geosMenu = {
     { 0, 0, 0, 0 }, 1 | VERTICAL,
@@ -453,16 +411,24 @@ static struct menu fileMenu = {
     }
 };
 
+/* the emulation: the item names the other one */
+static struct menu termMenu = {
+    { 0, 0, 0, 0 }, 1 | VERTICAL,
+    { { "", MENU_ACTION, menuEmul } }
+};
+
 static struct menu mainMenu = {
-    { 0, UI_MENU_H - 1, 0, 0 }, 2 | HORIZONTAL,
+    { 0, UI_MENU_H - 1, 0, 0 }, 3 | HORIZONTAL,
     {
         { "geos", SUB_MENU, &geosMenu },
         { "file", SUB_MENU, &fileMenu },
+        { "terminal", SUB_MENU, &termMenu },
     }
 };
 
 static void open_menu(void)
 {
+    termMenu.items[0].name = emul == E_VT100 ? "ADM-3A emulation" : "VT100 emulation";
     suspend();
     ui_menu(&mainMenu);
 }
