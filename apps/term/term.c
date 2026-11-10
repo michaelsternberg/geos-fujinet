@@ -27,8 +27,9 @@ static unsigned blink_at;
 static unsigned char hue = 9, bglum = 10, fglum = 4;
 
 static unsigned char online;
-unsigned char kind, emul;
-unsigned bell_at;
+unsigned char kind, emul, del_bs, skipping;
+unsigned bell_at, skip_at;
+unsigned char skip_caret;
 char name[40];
 char line[64];
 
@@ -254,7 +255,7 @@ void tx(const unsigned char *p, unsigned char n)
 static void poll(void)
 {
     unsigned waiting;
-    unsigned char connected, err, n;
+    unsigned char connected, err, n, i;
 
     if (bell_at && scr_frames - bell_at > 4) {
         AUDC1 = 0;
@@ -263,6 +264,7 @@ static void poll(void)
     if (suspended)
         return;
     if (online) {
+        keypad();                       /* a CX-85 */
         if (txlen) {
             n = txlen;
             txlen = 0;
@@ -287,12 +289,35 @@ static void poll(void)
                 hangup();
                 return;
             }
+            streaming = 1;
             cursor(0);
-            term_bytes(RXBUF, n);
+            i = 0;
+            if (skipping) {             /* OPTION+C: thrown away, up to the host's echo of the ^C ("^C") */
+                skip_at = scr_frames;
+                for (; i < n; ++i) {
+                    if (RXBUF[i] == 'C' && skip_caret)
+                        break;
+                    skip_caret = RXBUF[i] == '^';
+                }
+                if (i == n) {
+                    cursor(1);
+                    return;
+                }
+                skipping = 0;
+                term_skipped();
+                if (i)                  /* shown from the ^ (in the last read: put back) */
+                    --i;
+                else
+                    term_bytes((const unsigned char *)"^", 1);
+            }
+            term_bytes(RXBUF + i, n - i);
             cursor(1);
             blink_at = scr_frames;
-            streaming = 1;
             return;
+        }
+        if (skipping && scr_frames - skip_at > 25) {   /* quiet for half a second: what comes now is shown */
+            skipping = 0;
+            term_skipped();
         }
         if (!connected || (err > 1 && err != N_EOF)) {
             cursor(0);
@@ -411,10 +436,15 @@ static struct menu fileMenu = {
     }
 };
 
-/* the emulation: the item names the other one */
+static void menuDelete(void);
+
+/* the emulation, DELETE: the items name what choosing them gives */
 static struct menu termMenu = {
-    { 0, 0, 0, 0 }, 1 | VERTICAL,
-    { { "", MENU_ACTION, menuEmul } }
+    { 0, 0, 0, 0 }, 2 | VERTICAL,
+    {
+        { "", MENU_ACTION, menuEmul },
+        { "", MENU_ACTION, menuDelete },
+    }
 };
 
 static struct menu mainMenu = {
@@ -429,6 +459,7 @@ static struct menu mainMenu = {
 static void open_menu(void)
 {
     termMenu.items[0].name = emul == E_VT100 ? "ADM-3A emulation" : "VT100 emulation";
+    termMenu.items[1].name = del_bs ? "DELETE sends DEL" : "DELETE sends BS";
     suspend();
     ui_menu(&mainMenu);
 }
@@ -444,6 +475,13 @@ static void menuConnect(void)
 {
     GotoFirstMenu();
     connect();
+    resume();
+}
+
+static void menuDelete(void)
+{
+    GotoFirstMenu();
+    del_bs ^= 1;
     resume();
 }
 

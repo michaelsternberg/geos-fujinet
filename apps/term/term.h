@@ -42,6 +42,10 @@ extern unsigned char srow[ROWS];
 extern unsigned char cur_r, cur_c, cur_attr, wrap_next;
 extern unsigned char kind, emul;
 extern unsigned bell_at;                /* the bell's tone started (scr_frames | 1), 0 none */
+extern unsigned char del_bs;            /* DELETE sends BS (SHIFT+DELETE DEL), not DEL */
+extern unsigned char skipping;          /* OPTION+C: what arrives is thrown away until the line is quiet */
+extern unsigned skip_at;                /* (scr_frames when something last arrived) */
+extern unsigned char skip_caret;        /* (the last byte thrown away was a ^) */
 extern unsigned char cursor_off;        /* the terminal hid the cursor */
 extern char name[40];                   /* for the status line */
 extern char line[64];
@@ -62,6 +66,8 @@ unsigned char conn_ask(void);
 void term_bytes(const unsigned char *p, unsigned char n);
 void term_byte(unsigned char c);
 void term_reset(void);
+void term_skipped(void);
 void key_send(unsigned char k);
+void keypad(void);                      /* the CX-85 numeric keypad in port 2: called each pass */
 
 #endif

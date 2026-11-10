@@ -42,6 +42,10 @@
 #define KBCODE (*(volatile unsigned char *)0xd209)
 #define AUDF1 (*(volatile unsigned char *)0xd200)
 #define AUDC1 (*(volatile unsigned char *)0xd201)
+#define POT3 (*(volatile unsigned char *)0xd203)
+#define POTGO (*(volatile unsigned char *)0xd20b)
+#define TRIG1 (*(volatile unsigned char *)0xd011)
+#define PORTA (*(volatile unsigned char *)0xd300)
 #endif
 
 /* vt.s */
@@ -54,7 +58,7 @@ enum { S_GROUND, S_ESC, S_CSI, S_CHARSET, S_HASH, S_OSC, S_OSC_ESC, S_ESC_INTER,
 static unsigned char state, row, inter;
 static unsigned char par[NPAR], npar, priv;
 static unsigned char top, bot = ROWS - 1;       /* the scrolling region */
-static unsigned char origin, autowrap = 1, insert, newline_mode, ckm;
+static unsigned char origin, autowrap = 1, insert, newline_mode, ckm, kpam;
 static unsigned char g[2], gl;                  /* G0, G1: line drawing; which one's in use */
 static unsigned char sv_r, sv_c, sv_attr, sv_g0, sv_g1, sv_gl, sv_origin;
 static unsigned char tabs[COLS / 8];            /* a bit per column */
@@ -370,7 +374,7 @@ static void vt_reset(void)
 {
     top = 0;
     bot = ROWS - 1;
-    origin = insert = newline_mode = ckm = 0;
+    origin = insert = newline_mode = ckm = kpam = 0;
     autowrap = 1;
     g[0] = g[1] = gl = 0;
     set_gfx();
@@ -572,6 +576,8 @@ static void vt_escape(unsigned char c)
     case '#': state = S_HASH; break;
     case ']': state = S_OSC; break;
     case '7': save_cursor(); break;
+    case '=': kpam = 1; break;          /* the keypad's application mode (a CX-85: keypad()) */
+    case '>': kpam = 0; break;
     case '8': wrap_next = 0; restore_cursor(); break;
     case 'D': wrap_next = 0; ind(); break;
     case 'M': wrap_next = 0; ri(); break;
@@ -694,6 +700,17 @@ void term_bytes(const unsigned char *p, unsigned char n)
     }
 }
 
+/* after OPTION+C threw away what arrived (term.c): whatever sequence was cut off ends, attributes and character
+   set as normal */
+void term_skipped(void)
+{
+    state = S_GROUND;
+    wrap_next = 0;
+    cur_attr = 0;
+    gl = 0;
+    set_gfx();
+}
+
 /* a new connection, or the other emulation: a terminal as it is when switched on */
 void term_reset(void)
 {
@@ -728,10 +745,78 @@ static unsigned char arrow(unsigned char x, unsigned char adm)
     return 3;
 }
 
+/* The CX-85 numeric keypad in joystick port 2, as the VT100's keypad (Altirra Hardware Reference Manual 7.7):
+   a key down holds the trigger low; its code is in the stick's four bits (PORTA 4-7), and paddle B (POT3) tells
+   ESCAPE (228) from 0 (1). Taken when the trigger goes down: the pots are scanned then (POTGO) and read two frames
+   later. Its four left keys are VT100's PF1-PF4 (ADM-3A: ESC, DELETE, Y, N), the others digits, minus, period and
+   ENTER: as typed, or ESC O x in the keypad's application mode (ESC =). There's no comma key. */
+#define KP_ENTER 10
+#define KP_MINUS 11
+#define KP_DOT 12
+#define KP_PF1 13                       /* ESCAPE NO DELETE YES: PF1-PF4 */
+static const unsigned char kp_code[16] = {
+    KP_PF1 + 2, 4, 5, 6, KP_PF1 + 1, 7, 8, 9, KP_PF1 + 3, 1, 2, 3, 0, KP_DOT, KP_ENTER, KP_MINUS
+};
+static const char kp_app[13] = "pqrstuvwxyMmn"; /* ESC O x: 0-9, ENTER, minus, period */
+static const char kp_num[13] = "0123456789\r-.";
+static unsigned char kp_down;
+static unsigned kp_at;
+
+void keypad(void)
+{
+    unsigned char k;
+
+    if (TRIG1) {                        /* no key down */
+        kp_down = 0;
+        return;
+    }
+    if (kp_down == 1) {
+        if (scr_frames - kp_at < 2)
+            return;
+        kp_down = 2;                    /* (held: once) */
+        k = kp_code[PORTA >> 4];
+        if (!k && POT3 > 100)
+            k = KP_PF1;                 /* ESCAPE */
+        if (k >= KP_PF1) {
+            if (emul == E_VT100) {
+                out[0] = 27;
+                out[1] = 'O';
+                out[2] = 'P' + k - KP_PF1;
+                tx(out, 3);
+            } else {
+                out[0] = "\x1bN\x7fY"[k - KP_PF1];
+                if (out[0] == 0x7f && del_bs)
+                    out[0] = 8;
+                tx(out, 1);
+            }
+        } else if (emul == E_VT100 && kpam) {
+            out[0] = 27;
+            out[1] = 'O';
+            out[2] = kp_app[k];
+            tx(out, 3);
+        } else {
+            tx((const unsigned char *)kp_num + k, 1);
+        }
+    } else if (!kp_down) {
+        kp_down = 1;
+        kp_at = scr_frames;
+        POTGO = 0;
+    }
+}
+
 /* what a key sends */
 void key_send(unsigned char k)
 {
     unsigned char kb = KBCODE, n = 1;
+
+    if (k == ('c' | 0x80) || k == ('C' | 0x80)) {   /* OPTION+C: ^C, and what's still to come thrown away */
+        out[0] = 3;
+        tx(out, 1);
+        skipping = 1;
+        skip_at = scr_frames;
+        skip_caret = 0;
+        return;
+    }
 
     /* CTRL: GEOS gives CTRL+letter as the letter, CTRL+9 and CTRL+0 as the digits; KBCODE has the key pressed last,
        bit 7 CTRL (only when it's this key's code: a key put in GEOS's queue otherwise isn't taken for CTRL) */
@@ -758,18 +843,31 @@ void key_send(unsigned char k)
         }
         break;
     case TAB: out[0] = 9; break;
+    case LF: out[0] = 10; break;                        /* CTRL+RETURN */
     case KEY_LARROW: out[0] = 27; break;                /* ESC */
-    /* DELETE: DEL, which WordStar, RunCPM and Linux take for "delete left" (an option later: BS) */
-    case KEY_DELETE: out[0] = 127; break;
-    case 8:                                             /* SHIFT+DELETE: BS; CTRL+left arrow: the left arrow */
+    /* DELETE: DEL, which WordStar, RunCPM and Linux take for "delete left", or BS (the terminal menu); SHIFT+DELETE
+       the other one */
+    case KEY_DELETE: out[0] = del_bs ? 8 : 127; break;
+    case 8:                                             /* SHIFT+DELETE; CTRL+left arrow: the left arrow */
         if ((kb & 0x3f) == KB_DELETE)
-            out[0] = 8;
+            out[0] = del_bs ? 127 : 8;
         else
             n = arrow('D', 8);
         break;
     case KEY_UP: n = arrow('A', 11); break;             /* (ADM-3A: ^K ^J ^L ^H) */
     case KEY_DOWN: n = arrow('B', 10); break;
     case KEY_RIGHT: n = arrow('C', 12); break;
+    case KEY_F1:                                        /* CTRL+1-4: VT100's PF1-PF4, ESC O P-S */
+    case KEY_F2:
+    case KEY_F3:
+    case KEY_F4:
+        if (emul != E_VT100)
+            return;
+        out[0] = 27;
+        out[1] = 'O';
+        out[2] = 'P' - KEY_F1 + k;
+        n = 3;
+        break;
     case KEY_F7: out[0] = '`'; break;                   /* CTRL+7, as Ice-T */
     case '[' | 0x80: out[0] = '{'; break;               /* OPTION+[ ] ' ^: the characters the keyboard lacks */
     case ']' | 0x80: out[0] = '}'; break;

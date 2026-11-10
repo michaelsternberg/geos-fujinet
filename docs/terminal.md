@@ -91,9 +91,12 @@ GEOS runs with the OS ROM off and no shadow registers, so the colours go straigh
 |-----------|-------|
 | ESC | ESC ($1B) |
 | RETURN | CR, CR+LF, or LF (option) |
-| DELETE (BACK S) | DEL ($7F): delete left in WordStar, RunCPM and Linux; SHIFT+DELETE sends BS ($08). (A BS / DEL option later.) |
+| DELETE (BACK S) | DEL ($7F): delete left in WordStar, RunCPM and Linux; SHIFT+DELETE sends BS ($08). The terminal menu swaps them. |
 | TAB | TAB |
-| CTRL+1..4 | PF1..PF4 (`ESC O P`..`ESC O S`) |
+| CTRL+1..4 | PF1..PF4 (`ESC O P`..`ESC O S`), VT100 only |
+| CTRL+RETURN | LF |
+| OPTION+C | ^C, and the output still on its way skipped (step 5) |
+| A CX-85 keypad in port 2 | VT100's keypad (step 5) |
 | HELP or OPTION+M | the terminal menu |
 | CAPS | caps lock toggle (the kernal's RUN/STOP code) |
 
@@ -209,7 +212,7 @@ The README states this plainly.
 ## Program structure
 
 - The program is a cc65 GEOS VLIR application (`apps/term/`, `term/term.h`). Records 1 and 2 take turns in one 8K overlay area, $4000–$5FFF; `load()` in `term.c` reads one in with `OpenRecordFile`/`PointRecord`/`ReadRecord` on the program's own file.
-  - **Record 0 (`term.c`, `shadow.s`):** the main loop, menus, the screen copy, the FujiNet calls (`common/`), `screen.s` and the font. It ends at $3E38 and must stay below $4000.
+  - **Record 0 (`term.c`, `shadow.s`):** the main loop, menus, the screen copy, the FujiNet calls (`common/`), `screen.s` and the font. It ends at $3F39 and must stay below $4000.
   - **Record 1 (`conn.c`, plus its own copy of `common/password.c`):** the connect dialog, the devicespec, the password dialog. The phone book screen, the edit dialog and the password encryption go here. 1.9K so far.
   - **Record 2 (`emu.c`, `vt.s`):** the terminal (VT100 and ADM-3A) and the keys. It's in memory whenever the program is connected. 6K so far.
   - **Memory:**
@@ -217,6 +220,7 @@ The README states this plainly.
     - Data (BSS) stays in record 0 even for code in records 1 and 2, so it survives the switches.
     - Code in records 1 and 2 can call record 0, but not each other.
   - **Build:** `grc65` runs in the Makefile, not through cl65, since cl65 would write its header over `term/term.h`. Each record's files are compiled with `--code-name OVERLAYn --rodata-name OVERLAYn`.
+  - **cc65's `geos-cbm.cfg` miscounts record 0** when the INIT segment (17 bytes from cc65's library) is in it. grc65's record table gives record 0's length as end − start − BSS, but INIT isn't in the file either. Once those 17 bytes crossed a 254-byte block, every later record was read from the wrong block (`geosimg.py`: "record 2 is cut short"). `term.cfg` puts INIT in the file, as DATA.
 - **apps/common is a library** (`build/<platform>/common.lib`), so each program links only the modules it uses. The list widget is in `common/uilist.c`. This dropped the terminal by about 5K (no prefs, no list) and FConfig by 5K. `memset.s` is still linked as an object so it wins over cc65's.
 - **Assembly:** `term/screen.s` has the drawing, scrolling, cursor and the glyph table; `term/vt.s` has the parser if C turns out too slow (measured in the feasibility step).
 - **Ice-T font:** converted at build time by `tools/mkvtfont.py`, so only the converter and a pinned copy of `vt.fnt` (with its licence note) live in the repo.
@@ -297,7 +301,7 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
     - Inserting or deleting n lines rewrites the display list once (`scr_count` in `screen.s`).
     - 16,200 bytes of text over `tcp` took 42.1 s before, 11.3 s now (about 1,430 characters a second).
   - **cc65 2.19 miscompiles** `par[n] = r > 24 ? 255 : r * 10 + (c - '0');` with `-O`: it reads `r` from the wrong place on the C stack. The code there is written another way, with a comment.
-  - **Tested** in atari800 + FujiNet-PC, each screen of the Atari's screen copy compared with a native build of `emu.c` fed the same bytes (a PC harness: `emu.c` with stand-ins for record 0 and `vt.s`):
+  - **Tested** in atari800 + FujiNet-PC, each screen of the Atari's screen copy compared with a native build of `emu.c` fed the same bytes (`platforms/atari/tests/term`, its README):
     - vttest 2.7: tests 1 (cursor movements), 2 (screen features), 3 (character sets) and 8 (VT102 insert/delete), recorded on the PC;
     - vim, less, nano and top, recorded on the PC;
     - the ADM-3A test pattern and WordStar's screen, in ADM-3A mode.
@@ -305,11 +309,27 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
     Every screen matched. The native screens were read against what vttest says each should show; the 132-column screens are wrong as expected.
 
     Live over SSH: vim, less and bash. The arrow keys' codes, and the replies to `ESC [ c` and `ESC [ 6 n`, were read back by a test server.
-- [ ] Step 5: the rest of the keyboard mapping (PF keys, the keypad's application mode, the BS/DEL option), and:
-  - **OPTION+C, interrupt and skip:** sends ^C, then throws away what has arrived but isn't drawn yet, until the line is quiet for about half a second; then resets the parser to its ground state. For a long listing from a fast host: the rest of it was sent long before the ^C got there, so plain ^C only stops it after it has all been drawn. It's a key of its own, like BSD's ^O (discard output) and telnet's "abort output": ^C stays as it is for full-screen programs (vim, less), where throwing away their output would leave the screen half drawn.
+- [x] **Step 5: the rest of the keyboard.**
+  - **PF1–PF4:** CTRL+1 to CTRL+4 send `ESC O P` to `ESC O S` (VT100).
+  - **CTRL+RETURN** sends LF.
+  - **The terminal menu's "DELETE sends BS / DEL"** swaps what DELETE and SHIFT+DELETE send.
+  - **The CX-85 numeric keypad** in joystick port 2 (`keypad()` in `emu.c`, called from `poll()`) is VT100's keypad. The port values are from the Altirra Hardware Reference Manual, 7.7.
+    - **Reading it:** a key holds the trigger (TRIG1) low. On a new press the pots are scanned (POTGO), and two frames later the stick's four bits (PORTA 4–7) give the key; paddle B (POT3) tells ESCAPE (228) from 0 (1). A held key is sent once.
+    - **VT100:** ESCAPE, NO, DELETE and YES (its left column) are PF1–PF4. The digits, minus, period and +/ENTER are typed as they are (ENTER as CR), or send `ESC O p`…`y`, `ESC O m`, `ESC O n`, `ESC O M` in the keypad's application mode (`ESC =`, back with `ESC >`). The CX-85 has no comma key.
+    - **ADM-3A:** ESCAPE sends ESC, DELETE what DELETE sends, YES and NO `Y` and `N`.
+    - **Tested** on the PC (`platforms/atari/tests/term`: `build/emu --keypad` fakes the port values for each key, in all three modes). In atari800, which has no CX-85, nothing is sent with port 2 empty. **Still to try on a real CX-85:** that the four bits are in the order the manual's table gives (PORTA bit 7 first), and that POT3 reads 228 for ESCAPE.
+  - **OPTION+C, interrupt and skip:**
+    - It sends ^C, then throws away what arrives, up to the host's echo of the ^C. A Unix tty puts `^C` in its output where it took the ^C: everything before is the old output, everything after is the answer.
+    - Drawing goes on from that `^C`. With no echo (a raw-mode program, a BBS), it stops discarding once the line has been quiet for half a second.
+    - Then the parser, attributes and character set are reset.     - For a long listing from a fast host: the rest of it was sent long before the ^C got there, so plain ^C only stops it after it has all been drawn. It's a key of its own, like BSD's ^O (discard output) and telnet's "abort output": ^C stays as it is for full-screen programs (vim, less), where throwing away their output would leave the screen half drawn.
+  - **Tested** in atari800 + FujiNet-PC:
+    - a server sends a 32K listing and answers ^C with `^C`, a line and a prompt. Twice, the listing stopped, then `^C`, the line and the prompt were drawn;
+    - the keys' codes (PF1–PF4, LF, DELETE both ways) were read back by a test server.
+
+    In one other run FujiNet-PC stopped answering in the middle of the discarding. It didn't happen again in two more.
 - [ ] Step 6: the options menu, saved per entry; desk accessories from the geos menu.
 
-**Memory:** record 0 ends at $3E38 (limit $4000). Records 1 and 2 have 8K each; record 2 uses 6K.
+**Memory:** record 0 ends at $3F39 (limit $4000: about 200 bytes left). Records 1 and 2 have 8K each; record 2 uses 6.5K.
 
 **GEOS dialogs and the C stack:** a C function that ends a dialog box with `RstrFrmDialogue` never returns, so its locals stay on the C stack. The password dialog's key handler left its key there, and the caller then read its saved `keyVector` one byte off ($A00D: CR and $A0). Its key is static now (`common/password.c`).
 
