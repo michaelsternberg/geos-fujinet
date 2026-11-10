@@ -91,7 +91,7 @@ GEOS runs with the OS ROM off and no shadow registers, so the colours go straigh
 |-----------|-------|
 | ESC | ESC ($1B) |
 | RETURN | CR, CR+LF, or LF (option) |
-| DELETE (BACK S) | BS ($08) or DEL ($7F) (option) |
+| DELETE (BACK S) | DEL ($7F): delete left in WordStar, RunCPM and Linux; SHIFT+DELETE sends BS ($08). (A BS / DEL option later.) |
 | TAB | TAB |
 | CTRL+1..4 | PF1..PF4 (`ESC O P`..`ESC O S`) |
 | HELP or OPTION+M | the terminal menu |
@@ -269,7 +269,20 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
   - connect to CP/M (record 1, then 2) and `DIR`;
   - `ssh` to a host that isn't there (the password dialog from record 1, then the error);
   - connect again to CP/M.
-- [ ] Step 3: ADM-3A.
+- [x] **Step 3: ADM-3A** (`emu.c`, record 2), for every connection until VT100 is done.
+  - **What it does:**
+    - ^H/^J/^K/^L move, ^Z clears, ^^ homes, and `ESC = row col` positions the cursor.
+    - The Kaypro/ADM-31 extras: `ESC T` and ^X clear the line, `ESC Y` and ^W clear the screen, `ESC *` clears the screen, `ESC E`/`ESC R` insert and delete a line.
+    - `ESC B n`/`ESC C n` set and clear inverse (0), underline (3) and the cursor (4).
+    - Writing in the last column leaves the cursor there; the next character goes to the next line, and a control character or cursor move cancels that. WordStar (installed for an ADM-3A with AUTO NEW LINE off) writes a mark in the bottom right corner, and an immediate wrap scrolled its whole screen up a line.
+    - `ESC [ ... letter` sequences are dropped whole, since hosts send some whatever TERM says (bash's bracketed paste).
+  - SSH asks for `term=adm3a`. The arrows send ^K/^J/^L/^H. The status line shows "ADM-3A".
+  - **Tested in atari800 + FujiNet-PC:**
+    - a test pattern over `tcp`, covering every code above;
+    - the arrow keys' codes, read back by the server;
+    - vim over SSH with `TERM=adm3a`: opening a file, `dd`, `O`.
+    - WordStar 3.30's screen (installed for the Lear Siegler ADM-3A): its output recorded from RunCPM on the PC and played back over `tcp`.
+  - **Testing note:** emushot's PNGs show screen memory in order, not what ANTIC shows through the terminal's display list. After a scroll or insert, use `--mem` and render the dump through the display list (the scratch `dlshot.py`).
 - [ ] Step 4: VT100 (the list above), checked against `vttest` screens 1–3, vim, nano, less and htop over SSH.
 - [ ] Step 5: the rest of the keyboard mapping (PF keys, application cursor keys, the BS/DEL option).
 - [ ] Step 6: the options menu, saved per entry; desk accessories from the geos menu.

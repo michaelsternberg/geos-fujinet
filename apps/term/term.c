@@ -60,8 +60,12 @@ void draw_cell(unsigned char r, unsigned char c, unsigned char inv)
     scr_putc(glyph(chr_at(r)[c]));
 }
 
+unsigned char cursor_off;              /* the terminal hid it (emu.c) */
+
 static void cursor(unsigned char on)
 {
+    if (cursor_off)
+        on = 0;
     if (on == cursor_shown || suspended)
         return;
     cursor_shown = on;
@@ -74,7 +78,7 @@ static void status(void)
     const char *s = line;
 
     if (online)
-        sprintf(line, " FujiNet Terminal   %s", name);
+        sprintf(line, " FujiNet Terminal   %s   ADM-3A", name);
     else
         strcpy(line, " FujiNet Terminal   offline: RETURN connects");
     scr_attr = A_INVERSE;
@@ -183,6 +187,7 @@ static void connect(void)
     memset(url, 0, URL_SIZE);           /* a password in it */
     /* the terminal's record back in: without it no connection */
     if (ok && load(2)) {
+        term_reset();
         online = 1;
     } else if (ok) {
         n_close();
@@ -304,7 +309,6 @@ static const unsigned char letter_kbcode[26] = {
     0x3f, 0x15, 0x12, 0x3a, 0x2a, 0x38, 0x3d, 0x39, 0x0d, 0x01, 0x05, 0x00, 0x25,
     0x23, 0x08, 0x0a, 0x2f, 0x28, 0x3e, 0x2d, 0x0b, 0x10, 0x2e, 0x16, 0x2b, 0x17
 };
-#define KB_DELETE 0x34
 #define KB_9 0x30
 #define KB_0 0x32
 
@@ -335,18 +339,13 @@ static unsigned char keymap(unsigned char k)
     case CR: out[0] = 13; break;
     case TAB: out[0] = 9; break;
     case KEY_LARROW: out[0] = 27; break;                /* ESC */
-    case KEY_DELETE: out[0] = 8; break;                 /* DELETE: BS (an option later: DEL) */
-    case 8:                                             /* SHIFT+DELETE, or CTRL+left arrow */
-        if ((kb & 0x3f) == KB_DELETE) {
-            out[0] = 127;
-            break;
-        }
-        /* the left arrow */
-        out[0] = 27; out[1] = '['; out[2] = 'D'; n = 3;
-        break;
-    case KEY_UP: out[0] = 27; out[1] = '['; out[2] = 'A'; n = 3; break;
-    case KEY_DOWN: out[0] = 27; out[1] = '['; out[2] = 'B'; n = 3; break;
-    case KEY_RIGHT: out[0] = 27; out[1] = '['; out[2] = 'C'; n = 3; break;
+    /* DELETE: DEL, which WordStar, RunCPM and Linux take for "delete left" (an option later: BS); SHIFT+DELETE
+       and the left arrow (CTRL+left arrow) BS, ^H (ADM-3A's left) */
+    case KEY_DELETE: out[0] = 127; break;
+    case 8: out[0] = 8; break;
+    case KEY_UP: out[0] = 11; break;                    /* the arrows: ^K ^J ^L (ADM-3A) */
+    case KEY_DOWN: out[0] = 10; break;
+    case KEY_RIGHT: out[0] = 12; break;
     case KEY_F7: out[0] = '`'; break;                   /* CTRL+7, as Ice-T */
     case '[' | 0x80: out[0] = '{'; break;               /* OPTION+[ ] ' ^: the characters the keyboard lacks */
     case ']' | 0x80: out[0] = '}'; break;
@@ -429,6 +428,7 @@ static void suspend(void)
 static void resume(void)
 {
     mouseOn &= ~SET_MENUON;             /* the menu bar off */
+    MouseOff();                         /* and the pointer, as when the program starts: a dialog box left it on */
     scr_open();
     suspended = 0;
     redraw();

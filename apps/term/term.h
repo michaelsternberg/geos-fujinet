@@ -40,6 +40,7 @@ enum { K_NONE, K_CPM, K_TELNET, K_SSH, K_TCP, K_URL };
 extern unsigned char srow[ROWS];
 extern unsigned char cur_r, cur_c, cur_attr, wrap_next;
 extern unsigned char kind;
+extern unsigned char cursor_off;        /* the terminal hid the cursor */
 extern char name[40];                   /* for the status line */
 extern char line[64];
 unsigned char *chr_at(unsigned char r);
@@ -53,5 +54,6 @@ unsigned char conn_ask(void);
 
 /* record 2 */
 void term_byte(unsigned char c);
+void term_reset(void);
 
 #endif

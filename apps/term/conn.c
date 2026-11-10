@@ -58,8 +58,9 @@ static unsigned char make_url(void)
         sprintf(line, "Password for %s:", arg);
         if (!ui_ask_password(line, pw, UI_PASS_MAX))
             return 0xff;
-        /* always with a port: FujiNet's URL parser loses the host of user@host without one ("Hostname required") */
-        sprintf(url, pw[0] ? "N:SSH://%s:%s@%s%s/?term=vt100&cols=80&rows=24" : "N:SSH://%s%s@%s%s/?term=vt100&cols=80&rows=24",
+        /* term: the emulation's (ADM-3A until VT100 is done); always with a port: FujiNet's URL parser loses the host
+           of user@host without one ("Hostname required") */
+        sprintf(url, pw[0] ? "N:SSH://%s:%s@%s%s/?term=adm3a&cols=80&rows=24" : "N:SSH://%s%s@%s%s/?term=adm3a&cols=80&rows=24",
                 arg, pw, at + 1, strchr(at + 1, ':') ? "" : ":22");
         memset(pw, 0, sizeof(pw));
         sprintf(name, "ssh %s@%s", arg, at + 1);
