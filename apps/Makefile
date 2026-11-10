@@ -23,15 +23,13 @@ ICONS     = build/icons
 # News's and Weather's fonts, a language's letters with accents each (common/font.c): "FujiNet Fonts", made from
 # GEOS's system font in geos-atari's kernal (the same on every GEOS) by ../tools/mkfont.py: no copy kept here
 GEOS_ATARI ?= ../../geos-atari
-FONT_APPS = news weather
-# the Text Scrap (common/scrap.c, a 1K buffer): only where it's used
-SCRAP_APPS = fconfig
-# the password dialog (common/password.c)
-PASS_APPS = wifi term
 APPS      = fconfig wifi news weather store
-# common/memset.s: cc65's GEOS memset is GEOS's FillRam, which takes memset's arguments wrongly (a wrong destination,
-# a byte left on the C stack)
-COMMON    = common/fujinet.c common/ui.c common/prefs.c common/disk.s common/memset.s
+# apps/common as a library: a program gets only the modules it uses (the list, the prefs, the fonts, the Text Scrap,
+# the password dialog...). memset.s is linked as it is: cc65's GEOS memset is GEOS's FillRam, which takes memset's
+# arguments wrongly (a wrong destination, a byte left on the C stack), and this one must win over it
+LIBSRC    = common/fujinet.c common/ui.c common/uilist.c common/prefs.c common/font.c common/scrap.c \
+            common/password.c common/disk.s
+COMMON    = $(BUILD)/common.lib common/memset.s
 HEADERS   = $(wildcard common/*.h transport/$(PLATFORM)/*.h)
 CFLAGS    = -t $(TARGET) -O -I common -I transport/$(PLATFORM) -I $(ICONS) -DFN_SERVER='"$(FN_SERVER)"'
 
@@ -53,13 +51,16 @@ $(BUILD)/fonts.cvt: $(GEOS_ATARI)/kernal/bswfont/bswfont.s ../tools/mkfont.py ..
                     ../server/geosnet/regional.py | $(BUILD)
 	$(PYTHON) ../tools/mkfont.py $< $@
 
+$(BUILD)/common.lib: $(LIBSRC) $(HEADERS) $(BUILD)/fn_server | $(BUILD)
+	mkdir -p $(BUILD)/lib
+	rm -f $@ $(BUILD)/lib/*.o
+	for f in $(LIBSRC); do $(CL65) $(CFLAGS) -c -o $(BUILD)/lib/$$(basename $$f).o $$f || exit 1; done
+	ar65 r $@ $(BUILD)/lib/*.o
+
 define app
-$(BUILD)/$(1).cvt: $(1)/$(1).c $(1)/$(1).grc $(ICONS)/$(1).raw $(COMMON) common/font.c common/scrap.c common/password.c \
-                   $(TRANSPORT) $(HEADERS) \
+$(BUILD)/$(1).cvt: $(1)/$(1).c $(1)/$(1).grc $(ICONS)/$(1).raw $(COMMON) $(TRANSPORT) $(HEADERS) \
                    $(BUILD)/fn_server | $(BUILD)
-	$(CL65) $(CFLAGS) -m $(BUILD)/$(1).map -o $$@ $(1)/$(1).grc $(1)/$(1).c $(COMMON) $(TRANSPORT) \
-	    $(if $(filter $(1),$(FONT_APPS)),common/font.c) $(if $(filter $(1),$(SCRAP_APPS)),common/scrap.c) \
-	    $(if $(filter $(1),$(PASS_APPS)),common/password.c)
+	$(CL65) $(CFLAGS) -m $(BUILD)/$(1).map -o $$@ $(1)/$(1).grc $(1)/$(1).c $(TRANSPORT) $(COMMON)
 	rm -f $(1)/*.o common/*.o transport/*/*.o
 endef
 $(foreach a,$(APPS),$(eval $(call app,$(a))))
@@ -70,18 +71,30 @@ $(BUILD)/vtfont.s: term/font/vt.fnt ../tools/mkvtfont.py | $(BUILD)
 
 TERM_SRC = term/screen.c term/screen.s $(BUILD)/vtfont.s
 
+# A VLIR program (term/term.h): record 1's files (and the password dialog, its own copy) and record 2's compiled
+# into OVERLAY1 and OVERLAY2; term.cfg puts the C stack in FREE_RAM. grc65 is run here, not by cl65, which would
+# write term/term.h over the program's own
+TERM_REC1 = term/conn.c common/password.c
+TERM_REC2 = term/emu.c
 term: $(BUILD)/term.cvt
-$(BUILD)/term.cvt: term/term.c term/term.grc term/screen.c term/screen.s term/screen.h $(BUILD)/vtfont.s \
-                   $(ICONS)/term.raw common/password.c $(COMMON) $(TRANSPORT) $(HEADERS) | $(BUILD)
-	$(CL65) $(CFLAGS) -I term -m $(BUILD)/term.map -Ln $(BUILD)/term.lbl -o $@ term/term.grc term/term.c \
-	    $(TERM_SRC) common/password.c $(COMMON) $(TRANSPORT)
+$(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/screen.c term/screen.s term/screen.h \
+                   $(TERM_REC1) $(TERM_REC2) $(BUILD)/vtfont.s $(ICONS)/term.raw $(COMMON) $(TRANSPORT) $(HEADERS) \
+                   | $(BUILD)
+	grc65 -t $(TARGET) -o $(BUILD)/termres.h -s $(BUILD)/termres.s term/term.grc
+	mkdir -p $(BUILD)/term
+	for f in $(TERM_REC1); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY1 --rodata-name OVERLAY1 -c \
+	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
+	for f in $(TERM_REC2); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY2 --rodata-name OVERLAY2 -c \
+	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
+	$(CL65) $(CFLAGS) -I term -I $(BUILD) -C term/term.cfg -m $(BUILD)/term.map -Ln $(BUILD)/term.lbl -o $@ \
+	    $(BUILD)/termres.s term/term.c $(TERM_SRC) $(BUILD)/term/*.o $(TRANSPORT) $(COMMON)
 	rm -f term/*.o common/*.o transport/*/*.o $(BUILD)/*.o
 
 termtest: $(BUILD)/termtest.cvt
 $(BUILD)/termtest.cvt: term/termtest.c term/termtest.grc term/screen.c term/screen.s term/screen.h $(BUILD)/vtfont.s \
                        $(ICONS)/term.raw $(COMMON) $(TRANSPORT) $(HEADERS) | $(BUILD)
 	$(CL65) $(CFLAGS) -I term -m $(BUILD)/termtest.map -Ln $(BUILD)/termtest.lbl -o $@ term/termtest.grc \
-	    term/termtest.c term/screen.c term/screen.s $(BUILD)/vtfont.s $(COMMON) $(TRANSPORT)
+	    term/termtest.c term/screen.c term/screen.s $(BUILD)/vtfont.s $(TRANSPORT) $(COMMON)
 	rm -f term/*.o common/*.o transport/*/*.o $(BUILD)/*.o
 
 # the printer driver: printer/epson.s, the platform's printer in transport/<platform>/prn.inc; at $7900

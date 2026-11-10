@@ -13,57 +13,35 @@
 #include "fujinet.h"
 #include "ui.h"
 #include "screen.h"
+#include "term.h"
+#include "termres.h"            /* grc65's OVERLAY_ADDR, OVERLAY_SIZE */
 
 #define VERSION "0.1"
 
-#define COLS 80
-#define ROWS 24
-#define STATUS_ROW 24
 #define KBCODE (*(volatile unsigned char *)0xd209)
 
-/* FREE_RAM: the characters and attributes of the 24 rows (in slots: shadow row r is slot srow[r], turned round by
-   scrolling as screen.s turns the screen's rows round), and what was read from N: */
-#define SH_CHR ((unsigned char *)FREE_RAM)
-#define SH_ATR (SH_CHR + COLS * ROWS)
-#define RXBUF (SH_ATR + COLS * ROWS)
-#define RXMAX 255
-/* and screen.s's display list at $7000 */
-#if COLS * ROWS * 2 + 256 > 0x1000
-#error the screen copy runs into the display list
-#endif
-
-/* scr_attr's bits */
-#define A_INVERSE 1
-#define A_UNDERLINE 2
-
-enum { K_NONE, K_CPM, K_TELNET, K_SSH, K_TCP, K_URL };
-
-static unsigned char srow[ROWS];
-static unsigned char cur_r, cur_c, cur_attr, wrap_next;
+unsigned char srow[ROWS];
+unsigned char cur_r, cur_c, cur_attr, wrap_next;
 static unsigned char cursor_shown, suspended;
 static unsigned blink_at;
 static unsigned char hue = 9, bglum = 10, fglum = 4;
 
-static unsigned char online, kind, last_rx;
-static char conn[64];                   /* what was typed in the connect dialog */
-/* the devicespec: in the receive buffer, which is free while connecting */
-#define url ((char *)RXBUF)
-#define URL_SIZE 256
-static char name[40];                   /* for the status line */
-static char line[64];
-static char pw[UI_PASS_MAX + 1];
+static unsigned char online;
+unsigned char kind;
+char name[40];
+char line[64];
 
 static void suspend(void);
 static void resume(void);
 
 /* the screen copy */
 
-static unsigned char *chr_at(unsigned char r)
+unsigned char *chr_at(unsigned char r)
 {
     return SH_CHR + srow[r] * COLS;
 }
 
-static unsigned char *atr_at(unsigned char r)
+unsigned char *atr_at(unsigned char r)
 {
     return SH_ATR + srow[r] * COLS;
 }
@@ -74,7 +52,7 @@ static unsigned char glyph(unsigned char c)
     return c >= 32 && c < 127 ? c : ' ';
 }
 
-static void draw_cell(unsigned char r, unsigned char c, unsigned char inv)
+void draw_cell(unsigned char r, unsigned char c, unsigned char inv)
 {
     scr_row = r;
     scr_col = c;
@@ -129,7 +107,7 @@ static void clear_slot(unsigned char r)
 }
 
 /* rows top..bot one up, bot blank */
-static void scroll_up(unsigned char top, unsigned char bot)
+void scroll_up(unsigned char top, unsigned char bot)
 {
     unsigned char s = srow[top], r;
     for (r = top; r < bot; ++r)
@@ -153,66 +131,7 @@ static void clear_all(void)
     cursor_shown = 0;
 }
 
-/* the terminal: what arrived, a byte at a time (a plain terminal so far: ADM-3A and VT100 come next) */
-
-static void newline(void)
-{
-    if (cur_r == ROWS - 1)
-        scroll_up(0, ROWS - 1);
-    else
-        ++cur_r;
-}
-
-static void put(unsigned char c)
-{
-    if (wrap_next) {
-        wrap_next = 0;
-        cur_c = 0;
-        newline();
-    }
-    chr_at(cur_r)[cur_c] = c;
-    atr_at(cur_r)[cur_c] = cur_attr;
-    draw_cell(cur_r, cur_c, 0);
-    if (cur_c == COLS - 1)
-        wrap_next = 1;
-    else
-        ++cur_c;
-}
-
-static void term_byte(unsigned char c)
-{
-    switch (c) {
-    case 13:
-        cur_c = 0;
-        wrap_next = 0;
-        break;
-    case 10:
-    case 11:
-    case 12:
-        newline();
-        break;
-    case 8:
-        if (cur_c)
-            --cur_c;
-        wrap_next = 0;
-        break;
-    case 9:
-        cur_c = (cur_c | 7) + 1;
-        if (cur_c > COLS - 1)
-            cur_c = COLS - 1;
-        break;
-    default:
-        if (c >= 32 && c < 127)
-            put(c);
-    }
-}
-
 /* the connection */
-
-static void message(const char *l1, const char *l2)
-{
-    ui_message(l1, l2);
-}
 
 static void hangup(void)
 {
@@ -221,106 +140,86 @@ static void hangup(void)
     status();
 }
 
-/* What was typed: "cpm", "telnet host[:port]", "ssh [user@]host[:port]", "tcp host:port", or a devicespec "N:..."
-   as it is. 0 if it isn't one of these. */
-static char work[64];
+/* the records (term.h): rec in the overlay area, from this program's file; 0 if it couldn't be read */
+static char progname[17];
+static unsigned char loaded;
 
-static unsigned char make_url(void)
+static unsigned char load(unsigned char rec)
 {
-    char *conn = work;
-    char *arg = strchr(conn, ' ');
-    char *at;
+    unsigned char err;
 
-    if (arg) {
-        *arg++ = 0;
-        while (*arg == ' ')
-            ++arg;
-    }
-    if (!strcmp(conn, "cpm") || !strcmp(conn, "CPM")) {
-        kind = K_CPM;
-        strcpy(url, "N:CPM://");
-        strcpy(name, "CP/M");
-    } else if ((conn[0] == 'N' || conn[0] == 'n') && conn[1] == ':') {
-        kind = K_URL;
-        strcpy(url, conn);
-        if (arg) {
-            strcat(url, " ");
-            strcat(url, arg);
-        }
-        strncpy(name, conn, sizeof(name) - 1);
-    } else if (!arg || !*arg) {
-        return 0;
-    } else if (!strcmp(conn, "telnet")) {
-        kind = K_TELNET;
-        sprintf(url, strchr(arg, ':') ? "N:TELNET://%s/" : "N:TELNET://%s:23/", arg);
-        sprintf(name, "telnet %s", arg);
-    } else if (!strcmp(conn, "tcp")) {
-        kind = K_TCP;
-        sprintf(url, "N:TCP://%s/", arg);
-        sprintf(name, "tcp %s", arg);
-    } else if (!strcmp(conn, "ssh")) {
-        kind = K_SSH;
-        at = strchr(arg, '@');
-        if (!at)
-            return 0;
-        *at = 0;
-        /* the password: none, the SD card's key (/.ssh/id_ed25519) */
-        pw[0] = 0;
-        sprintf(line, "Password for %s:", arg);
-        if (!ui_ask_password(line, pw, UI_PASS_MAX))
-            return 0xff;
-        /* always with a port: FujiNet's URL parser loses the host of user@host without one ("Hostname required") */
-        sprintf(url, pw[0] ? "N:SSH://%s:%s@%s%s/?term=vt100&cols=80&rows=24" : "N:SSH://%s%s@%s%s/?term=vt100&cols=80&rows=24",
-                arg, pw, at + 1, strchr(at + 1, ':') ? "" : ":22");
-        memset(pw, 0, sizeof(pw));
-        sprintf(name, "ssh %s@%s", arg, at + 1);
-    } else {
+    if (loaded == rec)
+        return 1;
+    loaded = 0;
+    err = OpenRecordFile(progname);
+    if (!err)
+        err = PointRecord(rec);
+    if (!err)
+        err = ReadRecord(OVERLAY_ADDR, (unsigned)OVERLAY_SIZE);
+    CloseRecordFile();
+    if (err) {
+        sprintf(line, "Disk error %d reading", err);
+        ui_message(line, progname);
         return 0;
     }
+    loaded = rec;
     return 1;
 }
 
+/* (with GEOS's screen) */
 static void connect(void)
 {
-    static char typed[64];
-    unsigned char r;
+    unsigned char ok;
 
-    strcpy(typed, conn);
-    if (DlgBoxGetString(typed, sizeof(typed) - 1, "Connect to: cpm, telnet host,",
-                        "ssh user@host, tcp host:port") == CANCEL)
-        return;
-    strcpy(conn, typed);
-    strcpy(work, typed);
-    r = make_url();
-    if (r == 0xff)
-        return;
-    if (!r) {
-        message("Connect to what?", "e.g. ssh me@192.168.1.10");
-        return;
+    ok = load(1) && conn_ask();
+    if (ok) {
+        if (online)
+            hangup();
+        if (n_open(url, N_READWRITE) != FN_OK) {
+            ui_error("Couldn't connect.");
+            ok = 0;
+        }
     }
-    if (online)
-        hangup();
-    if (n_open(url, N_READWRITE) != FN_OK) {
-        memset(url, 0, URL_SIZE);
-        ui_error("Couldn't connect.");
-        return;
+    memset(url, 0, URL_SIZE);           /* a password in it */
+    /* the terminal's record back in: without it no connection */
+    if (ok && load(2)) {
+        online = 1;
+    } else if (ok) {
+        n_close();
     }
-    memset(url, 0, URL_SIZE);        /* a password in it */
-    online = 1;
-    last_rx = 0;
 }
 
-/* CP/M at its prompt is told EXIT first: today's FujiNet hangs closing a CP/M session that's still running
-   (fujinet-firmware fix/cpm-close-hang fixes it); then what it says before it ends is shown */
+/* CP/M's prompt on the cursor's line ("A0>", "B>"...): how many characters were typed after it, 0xff if it isn't
+   there */
+static unsigned char cpm_typed(void)
+{
+    const unsigned char *p = chr_at(cur_r);
+    unsigned char i = 1;
+
+    if (p[0] < 'A' || p[0] > 'P')
+        return 0xff;
+    while (i < 3 && p[i] >= '0' && p[i] <= '9')
+        ++i;
+    if (p[i] != '>' || cur_c <= i)
+        return 0xff;
+    return cur_c - i - 1;
+}
+
+/* CP/M at its prompt is told EXIT first (what was typed after the prompt rubbed out): FujiNet before
+   fujinet-firmware's fix/cpm-close-hang hangs closing a CP/M session that's still running; then what it says before
+   it ends is shown */
 static void disconnect(void)
 {
     unsigned waiting, tries;
-    unsigned char connected, err;
+    unsigned char connected, err, n;
 
     if (!online)
         return;
-    if (kind == K_CPM && last_rx == '>') {
-        n_write("EXIT\r", 5);
+    n = kind == K_CPM ? cpm_typed() : 0xff;
+    if (n != 0xff) {
+        memset(RXBUF, 8, n);
+        memcpy(RXBUF + n, "EXIT\r", 5);
+        n_write(RXBUF, n + 5);
         for (tries = 0; tries < 200; ++tries) {
             if (n_status(&waiting, &connected, &err) != FN_OK || !connected)
                 break;
@@ -379,7 +278,6 @@ static void poll(void)
             cursor(0);
             for (i = 0; i < n; ++i)
                 term_byte(RXBUF[i]);
-            last_rx = RXBUF[n - 1];
             cursor(1);
             blink_at = scr_frames;
             streaming = 1;
@@ -615,8 +513,10 @@ static void click(void)
         open_menu();
 }
 
-void main(void)
+void main(int argc, char *argv[])
 {
+    (void)argc;
+    strncpy(progname, argv[0], sizeof(progname) - 1);
     if (!fn_present()) {
         fn_error = FN_NODRIVER;
         ui_error("FujiNet Terminal can't start.");

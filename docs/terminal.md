@@ -62,7 +62,7 @@ The SSH protocol reports EOF as `connected = 0` with error 136.
   - The rows are then out of order in memory, so before GEOS draws anything (menu, dialog, desk accessory, quit), `scr_close` swaps them back into order and restores GEOS's display list (`$C026`, checked by its first bytes; if it isn't there, scrolling falls back to copying).
   - The display list can sit above $4000: GEOS's 130XE bank values keep ANTIC on main memory (PORTB bit 5 set).
 - **Shadow buffer:** an 80×24 character buffer (1920 bytes) plus an attribute buffer (1920 bytes) let the screen be redrawn after a menu or dialog, and they are needed for VT100 insert/delete line and character.
-  - Memory: the program sits at $0400–$5BFF and FREE_RAM is $6000–$7FFF.
+  - Memory: the program sits at $0400–$5BFF and FREE_RAM is $6000–$7FFF. (Since the VLIR split: record 0 at $0400–$3FFF, the overlay at $4000–$5FFF, the C stack at $7400.)
   - The buffers and the font (1K) go in FREE_RAM, leaving 4K for the receive buffer and the phone book entry.
 - **Cursor:** an inverted cell, blinking driven by the GEOS main loop's process timer. Cursor shape (block or underline) is an option.
 - **Status line** (line 24): connection name, emulation, `ONLINE` / `OFFLINE`, and the HELP hint.
@@ -208,11 +208,16 @@ The README states this plainly.
 
 ## Program structure
 
-- The program is a cc65 GEOS VLIR application (`apps/term/`), built like the other apps with the Makefile's `FONT_APPS`/`SCRAP_APPS` scheme where needed.
-  - **Record 0:** the main code, menus, and the shared connection code.
-  - **Record 1:** the phone book screen, the edit dialog, and the password encryption.
-  - **Record 2:** the terminal screen and emulators.
-  - Records 1 and 2 overlay each other, so each can be close to 10K.
+- The program is a cc65 GEOS VLIR application (`apps/term/`, `term/term.h`). Records 1 and 2 take turns in one 8K overlay area, $4000–$5FFF; `load()` in `term.c` reads one in with `OpenRecordFile`/`PointRecord`/`ReadRecord` on the program's own file.
+  - **Record 0 (`term.c`):** the main loop, keys, menus, the screen copy, the FujiNet calls (`common/`), `screen.s` and the font. It ends at $3DC0 and must stay below $4000.
+  - **Record 1 (`conn.c`, plus its own copy of `common/password.c`):** the connect dialog, the devicespec, the password dialog. The phone book screen, the edit dialog and the password encryption go here. 1.9K so far.
+  - **Record 2 (`emu.c`):** the terminal, the received data a byte at a time; ADM-3A and VT100 go here. It's in memory whenever the program is connected.
+  - **Memory:**
+    - The C stack is in FREE_RAM, $7400–$77FF, after the display list (`term/term.cfg`, cc65's `geos-cbm.cfg` with the stack moved). That leaves $7900 for a printer driver.
+    - Data (BSS) stays in record 0 even for code in records 1 and 2, so it survives the switches.
+    - Code in records 1 and 2 can call record 0, but not each other.
+  - **Build:** `grc65` runs in the Makefile, not through cl65, since cl65 would write its header over `term/term.h`. Each record's files are compiled with `--code-name OVERLAYn --rodata-name OVERLAYn`.
+- **apps/common is a library** (`build/<platform>/common.lib`), so each program links only the modules it uses. The list widget is in `common/uilist.c`. This dropped the terminal by about 5K (no prefs, no list) and FConfig by 5K. `memset.s` is still linked as an object so it wins over cc65's.
 - **Assembly:** `term/screen.s` has the drawing, scrolling, cursor and the glyph table; `term/vt.s` has the parser if C turns out too slow (measured in the feasibility step).
 - **Ice-T font:** converted at build time by `tools/mkvtfont.py`, so only the converter and a pinned copy of `vt.fnt` (with its licence note) live in the repo.
 
@@ -247,7 +252,7 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
 - [x] **Step 1: running in GEOS's main loop.** `appMain` reads N:, `keyVector` sends keys, `otherPressVec` handles clicks.
   - The menu opens with HELP or OPTION+M, or a click on the status line. ESC, HELP again or a click outside the menu closes it. The menus are file: connect / disconnect / quit, and geos: info.
   - The connect dialog takes `cpm`, `telnet host[:port]`, `ssh user@host[:port]` (then the masked password dialog; empty means the SD card's key), `tcp host:port`, or an `N:` devicespec as it is. A stand-in until the phone book.
-  - Disconnecting from CP/M at its prompt sends `EXIT` first, so it also works with FujiNet firmware that hangs on close.
+  - Disconnecting from CP/M at its prompt sends `EXIT` first, so it also works with FujiNet firmware that hangs on close. The prompt is looked for on the cursor's line of the screen copy (`A0>`...), and what was typed after it is rubbed out first. A CP/M program still running when the terminal disconnects hangs such firmware (FujiNet-PC then stops answering, and GEOS can't find DESK TOP).
   - The status line shows the connection and "HELP: menu"; the cursor blinks (an inverted cell).
   - Keys:
     - DELETE sends BS, SHIFT+DELETE sends DEL;
@@ -260,12 +265,16 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
   - Keys now go into a 32-byte buffer, sent in one write per poll.
   - FujiNet is asked about received data every 3 frames while the line is quiet, and at once while data is coming; a key's echo comes with the next poll.
   - geos-atari's kernal (big-sio) now catches a key pressed during a transfer from KBCODE, and repeats held keys.
+- [x] **The VLIR split** (see Program structure). Tested in atari800 + FujiNet-PC:
+  - connect to CP/M (record 1, then 2) and `DIR`;
+  - `ssh` to a host that isn't there (the password dialog from record 1, then the error);
+  - connect again to CP/M.
 - [ ] Step 3: ADM-3A.
 - [ ] Step 4: VT100 (the list above), checked against `vttest` screens 1–3, vim, nano, less and htop over SSH.
 - [ ] Step 5: the rest of the keyboard mapping (PF keys, application cursor keys, the BS/DEL option).
 - [ ] Step 6: the options menu, saved per entry; desk accessories from the geos menu.
 
-**Memory:** the program ends at $5B3E, near its $5C00 limit. ADM-3A and VT100 go into VLIR records (see Program structure).
+**Memory:** record 0 ends at $3DC0 (limit $4000). Records 1 and 2 have 8K each (see Program structure).
 
 **GEOS dialogs and the C stack:** a C function that ends a dialog box with `RstrFrmDialogue` never returns, so its locals stay on the C stack. The password dialog's key handler left its key there, and the caller then read its saved `keyVector` one byte off ($A00D: CR and $A0). Its key is static now (`common/password.c`).
 

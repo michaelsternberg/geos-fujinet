@@ -76,6 +76,8 @@ void ui_menu_layout(struct menu *main);
 void ui_menu(struct menu *main);
 /* text width in the current font */
 unsigned ui_width(const char *s);
+/* (ui.c and uilist.c) GEOS's drawing window, InitDrawWindow */
+void ui_rect(unsigned char top, unsigned char bot, unsigned left, unsigned right);
 
 /* the text scrap (for geoWrite's paste): returns 0 on success */
 unsigned char ui_put_text_scrap(const char *text, unsigned len);
