@@ -267,10 +267,11 @@ void tx(const unsigned char *p, unsigned char n)
     }
 }
 
-/* telnet auto-login (a phone book entry's): "ogin:" answered with the user, then "assword:" with the password
-   (none: done after the user), each with a CR; given up after 20 seconds */
+/* telnet auto-login (a phone book entry's): its first prompt ("ogin:") answered with the user, then its second
+   ("assword:") with the password (none: done after the user), each with a CR; upper or lower case alike; given up
+   after 20 seconds */
 unsigned char login_state;
-char login_user[24], login_pw[33];
+char login_user[24], login_pw[33], login_prompt[2][9];
 static unsigned char login_i;
 static unsigned login_at;
 
@@ -280,14 +281,20 @@ static void login_done(void)
     memset(login_pw, 0, sizeof(login_pw));
 }
 
+static unsigned char lower(unsigned char c)
+{
+    return c >= 'A' && c <= 'Z' ? c | 0x20 : c;
+}
+
 static void login_scan(const unsigned char *p, unsigned char n)
 {
-    static const char *const prompt[2] = { "ogin:", "assword:" };
-    const char *s = prompt[login_state - 1], *a;
+    const char *s = login_prompt[login_state - 1], *a;
+    unsigned char c;
 
     while (n--) {
-        if (*p++ != s[login_i]) {
-            login_i = p[-1] == s[0];
+        c = lower(*p++);
+        if (c != lower(s[login_i])) {
+            login_i = c == lower(s[0]);
             continue;
         }
         if (s[++login_i])
@@ -301,7 +308,7 @@ static void login_scan(const unsigned char *p, unsigned char n)
             return;
         }
         login_state = 2;
-        s = prompt[1];
+        s = login_prompt[1];
     }
 }
 
@@ -517,6 +524,7 @@ static void menuDisconnect(void);
 static void menuQuit(void);
 static void menuOptions(void);
 static void menuSend(void);
+static void menuKeys(void);
 
 /* its first item, then up to DA_MAX desk accessories (da_scan fills them in) */
 struct menu geosMenu = {
@@ -544,12 +552,20 @@ static struct menu termMenu = {
     }
 };
 
+static struct menu helpMenu = {
+    { 0, 0, 0, 0 }, 1 | VERTICAL,
+    {
+        { "keys...", MENU_ACTION, menuKeys },
+    }
+};
+
 static struct menu mainMenu = {
-    { 0, UI_MENU_H - 1, 0, 0 }, 3 | HORIZONTAL,
+    { 0, UI_MENU_H - 1, 0, 0 }, 4 | HORIZONTAL,
     {
         { "geos", SUB_MENU, &geosMenu },
         { "file", SUB_MENU, &fileMenu },
         { "terminal", SUB_MENU, &termMenu },
+        { "help", SUB_MENU, &helpMenu },
     }
 };
 
@@ -634,6 +650,17 @@ static void menuSend(void)
     back();
 }
 
+/* the keys (record 3's dialog; then the terminal's record again) */
+static void menuKeys(void)
+{
+    GotoFirstMenu();
+    if (load(3))
+        keys_help();
+    if (online)
+        load(2);
+    back();
+}
+
 static void menuPhone(void)
 {
     GotoFirstMenu();
@@ -680,6 +707,12 @@ static void do_action(void)
                 pb_saved();
             pb_reload = 0;
         }
+        return;
+    }
+    if (a == PA_KEYS) {
+        if (load(3))
+            keys_help();
+        load(1);
         return;
     }
     if (a == PA_OPTIONS) {

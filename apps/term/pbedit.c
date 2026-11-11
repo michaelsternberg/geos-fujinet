@@ -3,8 +3,9 @@
  *
  * Name, type (clicked round: CP/M, telnet, SSH, TCP, devicespec), host[:port] (or the devicespec), user, the
  * password (asked when connecting, none: an SSH key, or saved: typed in a field shown as *s, encrypted with the
- * master password: crypt.c), and, for telnet, logging in automatically. Type and Password are choices in boxes
- * with an arrow, clicked to go round. TAB and the arrows go between the text fields, RETURN is OK.
+ * master password: crypt.c), and, for telnet, logging in automatically and the prompts it answers (the name's,
+ * the password's: their ends, 8 characters; a longer one typed keeps its last 8). Type and Password are choices
+ * in boxes with an arrow, clicked to go round. TAB and the arrows go between the text fields, RETURN is OK.
  */
 
 #include <geos.h>
@@ -22,7 +23,13 @@ static const char *const kinds[] = { "", "CP/M", "telnet", "SSH", "TCP", "device
 #define ROW_H 15
 #define FX (LEFT + 84)                  /* fields' left */
 #define FRIGHT (RIGHT - 12)
-enum { F_NAME, F_TYPE, F_HOST, F_USER, F_PW, F_PWTEXT, F_LOGIN, NF };
+/* the fields; the prompts share the last row (NROWS) */
+enum { F_NAME, F_TYPE, F_HOST, F_USER, F_PW, F_PWTEXT, F_LOGIN, F_PUSER, F_PPW, NF };
+#define NROWS F_PPW
+#define PU_L (LEFT + 48)                /* the prompts' fields */
+#define PU_R (LEFT + 126)
+#define PP_L (LEFT + 190)
+#define PP_R FRIGHT
 
 static pb_entry_t ed;                   /* the entry as the dialog has it */
 static unsigned char active;            /* the text field typed into: F_NAME, F_HOST, F_USER, F_PWTEXT */
@@ -41,23 +48,25 @@ static const dlgBoxStr edDialog = {
     DB_END
 };
 
-static const char *const labels[NF] = { "Name", "Type", "Host", "User", "Password", "", "" };
+static const char *const labels[NROWS] = { "Name", "Type", "Host", "User", "Password", "", "", "" };
 static const char *const pwmodes[] = { "asked when connecting", "none (or the SSH key)", "saved" };
 
 static char *text(unsigned char f)
 {
-    return f == F_NAME ? ed.name : f == F_HOST ? ed.host : f == F_USER ? ed.user : pb_newpw;
+    return f == F_NAME ? ed.name : f == F_HOST ? ed.host : f == F_USER ? ed.user : f == F_PWTEXT ? pb_newpw
+         : ed.prompt[f - F_PUSER];
 }
 
 static unsigned char textMax(unsigned char f)
 {
     return f == F_NAME ? sizeof(ed.name) - 1 : f == F_HOST ? sizeof(ed.host) - 1 : f == F_USER ? sizeof(ed.user) - 1
-         : 31;
+         : f == F_PWTEXT ? 31 : 8;
 }
 
 static unsigned char isText(unsigned char f)
 {
-    return f == F_NAME || f == F_HOST || f == F_USER || (f == F_PWTEXT && ed.pwmode == PW_SAVED);
+    return f == F_NAME || f == F_HOST || f == F_USER || (f == F_PWTEXT && ed.pwmode == PW_SAVED)
+        || (f >= F_PUSER && ed.kind == K_TELNET);
 }
 
 /* the next text field (dir 1) or the one before (dir 0xff) */
@@ -71,15 +80,28 @@ static unsigned char nextText(unsigned char f, unsigned char dir)
 
 static void field(unsigned char f)
 {
-    unsigned char y = ROW0 + f * ROW_H, from = 0;
+    unsigned char y = ROW0 + (f == F_PPW ? F_PUSER : f) * ROW_H, from = 0;
+    unsigned l = f == F_PUSER ? PU_L : f == F_PPW ? PP_L : FX, r = f == F_PUSER ? PU_R : FRIGHT;
     const char *s;
     unsigned w;
 
     UseSystemFont();
+    if (f == F_PUSER) {                 /* the prompts' row: its labels (telnet), or nothing */
+        if (active == F_PPW)
+            PromptOff();
+        ui_rect(y - 2, y + 9, LEFT + 10, FRIGHT);
+        SetPattern(0);
+        Rectangle();
+        if (ed.kind == K_TELNET) {
+            PutString("User", y + 7, LEFT + 24);
+            PutString("Password", y + 7, PU_R + 14);
+            field(F_PPW);
+        }
+    }
     if (isText(f)) {
         if (f == active)
             PromptOff();
-        ui_rect(y - 2, y + 9, FX, FRIGHT);
+        ui_rect(y - 2, y + 9, l, r);
         SetPattern(0);
         Rectangle();
         s = text(f);
@@ -90,19 +112,21 @@ static void field(unsigned char f)
                 strcpy(line, "(saved)");
             s = line;
         }
-        while ((w = ui_width(s + from)) > FRIGHT - FX - 8)
+        while ((w = ui_width(s + from)) > r - l - 8)
             ++from;
-        PutString((char *)s + from, y + 7, FX + 3);
-        ui_rect(y - 2, y + 9, FX, FRIGHT);  /* the frame after the text (a string paints its cells over a frame) */
+        PutString((char *)s + from, y + 7, l + 3);
+        ui_rect(y - 2, y + 9, l, r);    /* the frame after the text (a string paints its cells over a frame) */
         FrameRectangle(0xff);
         if (f == active) {
-            prompt.x = FX + 3 + w;
+            prompt.x = l + 3 + w;
             prompt.y = y;
             InitTextPrompt(9);
             PromptOn(&prompt);
         }
         return;
     }
+    if (f >= F_PUSER)                   /* (not telnet: the row was cleared) */
+        return;
     if (f == F_TYPE || f == F_PW) {
         choice_box(y - 2, y + 9, FX, FRIGHT, f == F_TYPE ? kinds[ed.kind] : pwmodes[ed.pwmode]);
         return;
@@ -112,7 +136,7 @@ static void field(unsigned char f)
     Rectangle();
     if (f == F_LOGIN && ed.kind == K_TELNET) {
         ui_checkbox(y, LEFT + 12, ed.autologin);
-        PutString("Log in automatically (at login: and password:)", y + 7, LEFT + 24);
+        PutString("Log in automatically, when these arrive:", y + 7, LEFT + 24);
     }
 }
 
@@ -121,7 +145,7 @@ static void edDraw(void)
     unsigned char f;
     UseSystemFont();
     PutString(CBOLDON "Phone book entry" CPLAINTEXT, TOP + 12, LEFT + 12);
-    for (f = 0; f < NF; ++f) {
+    for (f = 0; f < NROWS; ++f) {       /* (F_PUSER draws F_PPW) */
         PutString((char *)labels[f], ROW0 + f * ROW_H + 7, LEFT + 12);
         field(f);
     }
@@ -161,7 +185,12 @@ static void edKey(void)
     t = text(active);
     if ((k == KEY_DELETE || k == BACKSPACE) && *t) {
         t[strlen(t) - 1] = 0;
-    } else if (k >= ' ' && k < 0x7f && strlen(t) < textMax(active)) {
+    } else if (k >= ' ' && k < 0x7f) {
+        if (strlen(t) >= textMax(active)) {
+            if (active < F_PUSER)
+                return;
+            memmove(t, t + 1, 8);       /* a prompt: its last 8 characters kept */
+        }
         t[strlen(t) + 1] = 0;
         t[strlen(t)] = k;
     } else {
@@ -176,9 +205,11 @@ static void edClick(void)
 
     if (mouseData & 0x80)
         return;
-    if (mouseYPos < ROW0 - 2 || mouseYPos >= ROW0 - 2 + NF * ROW_H || mouseXPos < LEFT || mouseXPos > RIGHT)
+    if (mouseYPos < ROW0 - 2 || mouseYPos >= ROW0 - 2 + NROWS * ROW_H || mouseXPos < LEFT || mouseXPos > RIGHT)
         return;
     f = (mouseYPos - ROW0 + 2) / ROW_H;
+    if (f == F_PUSER && mouseXPos > PU_R)
+        f = F_PPW;
     if (isText(f)) {
         activate(f);
         return;
@@ -188,7 +219,10 @@ static void edClick(void)
         if (++ed.kind > K_URL)
             ed.kind = K_CPM;
         ed.emul = ed.kind == K_CPM ? E_ADM3A : E_VT100;
-        field(F_LOGIN);                 /* (telnet's only) */
+        if (active >= F_PUSER)          /* (telnet's only, as the row) */
+            activate(F_NAME);
+        field(F_LOGIN);
+        field(F_PUSER);
         break;
     case F_PW:
         if (++ed.pwmode > PW_SAVED)
@@ -245,6 +279,10 @@ unsigned char pb_edit(unsigned char new)
     } else {
         ed = *PB_ENTRY(n);
     }
+    if (!ed.prompt[0][0])               /* (shown as they'll be answered) */
+        strcpy(ed.prompt[0], "ogin:");
+    if (!ed.prompt[1][0])
+        strcpy(ed.prompt[1], "assword:");
     was_saved = ed.pwmode == PW_SAVED;
     memset(pb_newpw, 0, sizeof(pb_newpw));
     if (!edit()) {

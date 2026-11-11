@@ -159,6 +159,7 @@ A GEOS menu bar is drawn over the status line and the top of the screen while it
   - strip the 8th bit;
   - colours (opens a small dialog doing the same as the OPTION keys).
 - **send:** BREAK (telnet `IAC BRK`), the stored password, CTRL+C.
+- **help:** keys... (the phone book's menu has it too): a dialog of the keys the terminal adds (`term/help.c`, record 3). Its rows are a table: the characters the keyboard lacks (`` { } ` ~ ``), what's sent (OPTION+C, CTRL+arrows, CTRL+1–4, CTRL+RETURN, SHIFT+DELETE), the terminal's own (HELP/OPTION+M, the colour keys). The diacritics will go in its first part; record 3 has about 280 bytes left, so a longer table may need its own record or a second page.
 
 ## Phone book
 
@@ -171,10 +172,10 @@ A GEOS menu bar is drawn over the status line and the top of the screen while it
     - password mode and data (see below);
     - emulation, option bits;
     - background, text and background-brightness colours;
-    - telnet auto-login prompts (2 × 16).
+    - telnet auto-login prompts (2 × 8 characters: their ends).
   - The file holds up to 64 entries. The first entry is the built-in "CP/M (RunCPM)", which can be edited but not deleted.
 - **The edit dialog:** a GEOS dialog box with text fields. The password field is masked, with the "show password" checkbox from WiFi Setup (`wifi.c` passDialog), moved to `common/`.
-- **Telnet auto-login** (optional per entry): wait for the user prompt text (default "login:"), send the username and CR, then wait for the password prompt (default "assword:") and send the password and CR. It gives up after 20 seconds, leaving the session as it is.
+- **Telnet auto-login** (optional per entry): wait for the user prompt text (default "ogin:", set per entry), send the username and CR, then wait for the password prompt (default "assword:") and send the password and CR. It gives up after 20 seconds, leaving the session as it is.
 
 ## Passwords
 
@@ -395,7 +396,7 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
   - **The entry dialog** (record 3, `pbedit.c`):
     - fields: name, type, host[:port] or devicespec, user;
     - password: asked when connecting, none (an SSH key), or saved;
-    - for telnet only: "Log in automatically (at login: and password:)".
+    - for telnet only: "Log in automatically, when these arrive:", and the two prompts.
     - Type and Password are choices: boxes with an arrow at the right, clicked to go round (`choice_box` in `opts.c`). The options dialog's choices look the same.
     - Frames are drawn after their text: a GEOS string paints its characters' whole cells, over a frame.
     - TAB and the arrows move between text fields; RETURN is OK.
@@ -406,6 +407,7 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
     - The text and the background are never less than 3 brightness steps apart: the keys and the dialog skip what would be too close, and `colors()` moves the text 4 steps away from a background too close to it (an old file's colours). Otherwise the text, and GEOS's menus and dialogs in the same colours, couldn't be read.
     - The pointer (player 0, peach from the kernal: lost on some backgrounds) is the background's colour XOR $88: half the brightness range away from it (always 8 steps) and the hue across the colour wheel. `set_colors` sets it with the screen's colours, the options dialog's live colours too. GEOS's colour comes back on quitting.
   - **Telnet auto-login:** "ogin:" is answered with the user and CR, then "assword:" with the password (asked when connecting) and CR. With no password, it stops after the user. It gives up after 20 seconds.
+  - **Its prompts, per entry** (the entry dialog's last row, telnet only): what's answered with the user and with the password, in place of "ogin:" and "assword:". The end of a prompt is enough, and a field holds 8 characters: a longer one typed keeps its last 8 ("Adventurer:" becomes "enturer:"). Upper and lower case match alike ("PASSWORD:"). They use the entry's spare bytes, so the Phone Book file is the same (an older entry's empty prompts are the defaults). Tested against a small server asking "What is your name, Adventurer:" and "PASSWORD:".
   - **Records:** record 1 has the phone book (`pb.c`, its own copy of `common/uilist.c`); record 3 the entry dialog with the options dialog. Code in an overlay never loads another record (it would be overwritten under itself): the phone book's menu items and keys leave `pb_action` for record 0's `poll`, which connects, opens a dialog in record 3, or quits.
   - **Memory:** cc65's printf (about 1.2K) is gone from record 0. `sprintf` was used for the status line, devicespecs and messages, now `strcpy`/`strcat`/`utoa`, in `common/ui.c` too.
   - **Tested** in atari800 + FujiNet-PC:

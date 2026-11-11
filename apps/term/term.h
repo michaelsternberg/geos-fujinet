@@ -75,9 +75,11 @@ typedef struct {
     unsigned char nonce[4];             /* a saved password, encrypted (crypt.c) */
     unsigned char pw[32];
     unsigned char emul;
-    unsigned char autologin;            /* telnet: answer login: and password: */
+    unsigned char autologin;            /* telnet: answer the prompts with the user and the password */
     opts_t opts;                        /* this entry's options (the colours too) */
-    unsigned char spare[19];
+    char prompt[2][9];                  /* auto-login's: the name's, the password's, their last 8 characters at most
+                                           (empty: the defaults, ogin: and assword:) */
+    unsigned char spare[1];
 } pb_entry_t;                           /* 160 bytes */
 typedef struct {
     char magic[4];                      /* "FTPB" */
@@ -88,12 +90,13 @@ typedef struct {
 } pb_head_t;
 #define PB_HEAD ((pb_head_t *)SH_CHR)
 #define PB_ENTRY(n) ((pb_entry_t *)(SH_CHR + 160 + (n) * 160))
+typedef char pb_entry_is_160_bytes[sizeof(pb_entry_t) == 160 ? 1 : -1];
 #if 160 * (PB_MAX + 1) > COLS * ROWS * 2
 #error the phone book runs past the screen copy
 #endif
 
 /* what the phone book asks record 0 to do (pb_action), for entry pb_sel */
-enum { PA_NONE, PA_CONNECT, PA_QUICK, PA_OPTIONS, PA_NEW, PA_EDIT, PA_MASTER, PA_FORGET, PA_QUIT };
+enum { PA_NONE, PA_CONNECT, PA_QUICK, PA_OPTIONS, PA_NEW, PA_EDIT, PA_MASTER, PA_FORGET, PA_KEYS, PA_QUIT };
 /* a password typed in the entry dialog, before it's sealed (record 3) */
 extern char pb_newpw[33];
 /* entry pb_sel's saved password, opened by record 3 for record 1's pb_prepare (which wipes it); the connection's,
@@ -110,6 +113,7 @@ extern unsigned char sess_entry, sess_opts;
 extern unsigned char pb_action, pb_sel;
 extern unsigned char login_state;       /* telnet auto-login: 1 waiting for login:, 2 for password:, 0 not */
 extern char login_user[24], login_pw[33];
+extern char login_prompt[2][9];         /* what's answered (pb_prepare: the entry's, or the defaults) */
 void back(void);                        /* after a menu item or dialog: the phone book's screen or the terminal's */
 extern unsigned char srow[ROWS];
 extern unsigned char cur_r, cur_c, cur_attr, wrap_next;
@@ -162,6 +166,7 @@ void pb_saved(void);                    /* pb_save, and a message if it failed *
    the desk accessories found */
 unsigned char opts_dialog(opts_t *o, unsigned char *e, const char *title);
 unsigned char pb_edit(unsigned char new);       /* the entry dialog (pbedit.c): pb_sel's, or a new one */
+void keys_help(void);                   /* help.c: help -> keys... */
 void choice_box(unsigned char top, unsigned char bot, unsigned left, unsigned right, const char *text);
 /* crypt.c: the key (kept until quit); opened, sealed; the master password set or forgotten (1: the phone book is
    to be saved); the connection's saved password typed (tx) */

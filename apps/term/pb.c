@@ -108,6 +108,7 @@ static void mQuick(void);
 static void mMaster(void);
 static void mForget(void);
 static void mQuit(void);
+static void mKeys(void);
 
 static struct menu fileMenu = {
     { 0, 0, 0, 0 }, 4 | VERTICAL,
@@ -130,12 +131,20 @@ static struct menu entryMenu = {
     }
 };
 
+static struct menu helpMenu = {
+    { 0, 0, 0, 0 }, 1 | VERTICAL,
+    {
+        { "keys...", MENU_ACTION, mKeys },
+    }
+};
+
 static struct menu mainMenu = {
-    { 0, UI_MENU_H - 1, 0, 0 }, 3 | HORIZONTAL,
+    { 0, UI_MENU_H - 1, 0, 0 }, 4 | HORIZONTAL,
     {
         { "geos", SUB_MENU, &geosMenu },
         { "file", SUB_MENU, &fileMenu },
         { "entry", SUB_MENU, &entryMenu },
+        { "help", SUB_MENU, &helpMenu },
     }
 };
 
@@ -264,6 +273,13 @@ static void mForget(void)
     pb_action = PA_FORGET;
 }
 
+/* (record 3's: help.c) */
+static void mKeys(void)
+{
+    GotoFirstMenu();
+    pb_action = PA_KEYS;
+}
+
 static void mQuit(void)
 {
     GotoFirstMenu();
@@ -295,6 +311,8 @@ unsigned char pb_prepare(void)
     if (e->kind == K_TELNET && e->autologin) {
         strcpy(login_user, e->user);
         strcpy(login_pw, sess_plain);
+        strcpy(login_prompt[0], e->prompt[0][0] ? e->prompt[0] : "ogin:");
+        strcpy(login_prompt[1], e->prompt[1][0] ? e->prompt[1] : "assword:");
         if (e->pwmode == PW_ASK) {
             strcat(strcat(strcpy(line, "Password for "), e->user[0] ? e->user : e->host), ":");
             if (!ui_ask_password(line, login_pw, sizeof(login_pw) - 1))
