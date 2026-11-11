@@ -169,6 +169,14 @@ static void hangup(void)
         own_line();
     }
     status();
+    cursor(1);
+}
+
+/* "Disk error <err> <what>", and the file's name */
+static void disk_error(unsigned char err, const char *what, const char *file)
+{
+    strcat(strcat(strcpy(line, "Disk error "), utoa(err, line + 40, 10)), what);
+    ui_message(line, file);
 }
 
 /* the records (term.h): rec in the overlay area, from this program's file; 0 if it couldn't be read */
@@ -189,9 +197,7 @@ static unsigned char load(unsigned char rec)
         err = ReadRecord(OVERLAY_ADDR, (unsigned)OVERLAY_SIZE);
     CloseRecordFile();
     if (err) {
-        strcpy(line, "Disk error ");
-        strcat(utoa(err, line + 11, 10), " reading");
-        ui_message(line, progname);
+        disk_error(err, " reading", progname);
         return 0;
     }
     loaded = rec;
@@ -224,6 +230,8 @@ static void disconnect(void)
 
     if (!online)
         return;
+    resume();                           /* (on the terminal's screen: what CP/M says, the marker) */
+    cursor(0);
     n = kind == K_CPM ? cpm_typed() : 0xff;
     if (n != 0xff) {
         memset(RXBUF, 8, n);
@@ -323,9 +331,7 @@ static void poll(void)
             n = txlen;
             txlen = 0;
             if (n_write(txbuf, n) != FN_OK) {
-                cursor(0);
                 hangup();
-                cursor(1);
                 return;
             }
         }
@@ -376,9 +382,7 @@ static void poll(void)
             term_skipped();
         }
         if (!connected || (err > 1 && err != N_EOF)) {
-            cursor(0);
             hangup();
-            cursor(1);
             return;
         }
     }
@@ -417,11 +421,23 @@ void set_colors(unsigned char bg, unsigned char fg)
     COLPM0 = bg ^ 0x88;
 }
 
+void show_colors(const opts_t *o)
+{
+    set_colors(o->hue << 4 | o->bglum, o->fglum);
+}
+
+void reset_colors(opts_t *o)
+{
+    o->hue = 9;                         /* (GEOS's: blue, dark text on light) */
+    o->bglum = 10;
+    o->fglum = 4;
+}
+
 void colors(void)
 {
     if (too_close(opt.fglum, opt.bglum))
         opt.fglum = (opt.bglum + 8) & 15;
-    set_colors(opt.hue << 4 | opt.bglum, opt.fglum);
+    show_colors(&opt);
 }
 
 /* the colour keys (OPTION+key: key | $80); 1 when it was one */
@@ -434,7 +450,7 @@ static unsigned char colorkey(unsigned char k)
     case 'L' | 0x80: step_lum(&opt.bglum, opt.fglum, -2); break;
     case 'f' | 0x80: step_lum(&opt.fglum, opt.bglum, 2); break;
     case 'F' | 0x80: step_lum(&opt.fglum, opt.bglum, -2); break;
-    case 'r' | 0x80: opt.hue = 9; opt.bglum = 10; opt.fglum = 4; break;
+    case 'r' | 0x80: reset_colors(&opt); break;
     default: return 0;
     }
     colors();
@@ -486,6 +502,8 @@ static void suspend(void)
 
 static void resume(void)
 {
+    if (!suspended)
+        return;
     mouseOn &= ~SET_MENUON;             /* the menu bar off */
     MouseOff();                         /* and the pointer, as when the program starts: a dialog box left it on */
     scr_open();
@@ -590,11 +608,9 @@ static void pb_enter(void)
             back();
             return;
         }
-        resume();
-        cursor(0);
         disconnect();
     }
-    set_colors(opt_def.hue << 4 | opt_def.bglum, opt_def.fglum);   /* the default colours before it's drawn */
+    show_colors(&opt_def);              /* the default colours before it's drawn */
     suspend();
     if (!load(1)) {
         colors();
@@ -626,11 +642,7 @@ static void menuPhone(void)
 
 static void quit(void)
 {
-    if (online) {
-        resume();
-        cursor(0);
-        disconnect();
-    }
+    disconnect();
     if (sess_opts && load(1))           /* (the session's options into its entry: the phone book read, saved) */
         pb_load();
     frames_off();
@@ -671,8 +683,8 @@ static void do_action(void)
         return;
     }
     if (a == PA_OPTIONS) {
-        if (load(3) && opts_dialog(&e->opts, &e->emul, e->name) && load(1) && pb_save())
-            ui_message("Couldn't save the phone book", "on the disk.");
+        if (load(3) && opts_dialog(&e->opts, &e->emul, e->name) && load(1))
+            pb_saved();
         load(1);
         return;
     }
@@ -719,21 +731,16 @@ void da_run(void)
     frames_off();
     err = GetFile(0, DA_NAMES + (da_item - 1) * 17, 0, 0, 0);
     frames_on();
-    if (err) {
-        strcpy(line, "Disk error ");
-        utoa(err, line + 11, 10);
-        ui_message(line, DA_NAMES + (da_item - 1) * 17);
-    }
+    if (err)
+        disk_error(err, "", DA_NAMES + (da_item - 1) * 17);
     back();
 }
 
 static void menuDisconnect(void)
 {
     GotoFirstMenu();
-    resume();
-    cursor(0);
+    resume();                           /* (not connected: the menu closed all the same) */
     disconnect();
-    cursor(1);
 }
 
 static void menuQuit(void)

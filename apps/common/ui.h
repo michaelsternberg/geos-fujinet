@@ -78,6 +78,12 @@ void ui_menu(struct menu *main);
 unsigned ui_width(const char *s);
 /* (ui.c and uilist.c) GEOS's drawing window, InitDrawWindow */
 void ui_rect(unsigned char top, unsigned char bot, unsigned left, unsigned right);
+/* a checkbox (7 pixels square) with its top left at y, x: checked (on) or not */
+void ui_checkbox(unsigned char y, unsigned x, unsigned char on);
+/* (ui.c's, for uiwrap.c) the text's font set; a character's width (style codes: none, ui_bold set by them) */
+void ui_use_font(void);
+unsigned char ui_char_width(char c);
+extern unsigned char ui_bold;
 
 /* the text scrap (for geoWrite's paste): returns 0 on success */
 unsigned char ui_put_text_scrap(const char *text, unsigned len);

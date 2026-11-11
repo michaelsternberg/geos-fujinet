@@ -26,8 +26,10 @@ spells the rest in ASCII. Without the file the apps use the system font and plai
 ## Layout
 
     apps/
-      common/              the same on every platform: FujiNet's commands (fujinet.c), screen pieces (ui.c),
-                           the shared settings "FujiNet Prefs" (prefs.c), GEOS disk calls (disk.s)
+      common/              the same on every platform, a library (a program links the modules it calls):
+                           FujiNet's commands (fujinet.c), N1: (net.c), HTTP (http.c), screen pieces (ui.c,
+                           uiwrap.c, uilist.c, password.c), the shared settings "FujiNet Prefs" (prefs.c), a data
+                           file written (datafile.c), GEOS disk calls (disk.s)
       transport/<platform> how the platform reaches FujiNet: fn_present(), fn_cmd(), and platform.h (device IDs,
                            free memory for downloads)
       fconfig/ wifi/ news/ weather/ store/    the programs

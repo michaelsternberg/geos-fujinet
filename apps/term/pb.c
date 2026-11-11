@@ -13,6 +13,7 @@
 #include <geos.h>
 #include <string.h>
 #include "fujinet.h"
+#include "datafile.h"
 #include "term.h"
 
 #define PB_NAME "Phone Book"
@@ -51,23 +52,8 @@ void pb_load(void)
 /* 0 written, or a GEOS error */
 unsigned char pb_save(void)
 {
-    struct fileheader *hdr = (struct fileheader *)RXBUF;   /* (free: the phone book ends before it) */
-    static const char name[] = PB_NAME;
-
-    DeleteFile(name);
-    memset(hdr, 0, sizeof(*hdr));
-    hdr->n_block.track = (unsigned)name & 0xff;
-    hdr->n_block.sector = (unsigned)name >> 8;
-    hdr->icon_desc[0] = 0x83;
-    hdr->icon_desc[1] = 21;
-    hdr->icon_desc[2] = 63 | 0x80;
-    hdr->dostype = 0x83;
-    hdr->type = DATA;
-    hdr->structure = SEQUENTIAL;
-    hdr->load_address = (unsigned)PB_HEAD;
-    hdr->end_address = (unsigned)PB_HEAD + 160 * (PB_HEAD->count + 1);
-    strcpy(hdr->class_name, PB_CLASS);
-    return SaveFile(0, hdr);
+    /* (the header made in RXBUF: the phone book ends before it) */
+    return save_data(PB_NAME, PB_CLASS, 0, PB_HEAD, 160 * (PB_HEAD->count + 1), (struct fileheader *)RXBUF);
 }
 
 void pb_saved(void)

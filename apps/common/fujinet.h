@@ -2,7 +2,7 @@
  * FujiNet for GEOS: FujiNet's own device and its network device N1:, classic firmware protocol
  * (fujinet-firmware include/fujiCommandID.h)
  *
- * The commands (fujinet.c) are the same on every platform; a platform (apps/transport/<platform>) provides
+ * The commands (fujinet.c; N1:'s net.c, HTTP http.c) are the same on every platform; a platform (apps/transport/<platform>) provides
  * fn_present(), fn_cmd() and in platform.h the device IDs and memory it has (FREE_RAM...).
  */
 

@@ -1,8 +1,8 @@
 /*
  * FujiNet Terminal: what its parts share. A VLIR program (docs/terminal.md, "Program structure"):
  *   record 0  term.c: the main loop, keys, menus, the screen copy, FujiNet (common/), screen.s
- *   record 1  conn.c, pb.c: connecting (the connect dialog, the devicespec, the password dialog), the phone book
- *             (its screen, the entry dialog, its file)
+ *   record 1  conn.c, pb.c: connecting (the connect dialog, the devicespec), the phone book
+ *             (its screen, its file)
  *   record 3  opts.c, pbedit.c, crypt.c: the options dialog and file, the desk accessories' names; the phone
  *             book's entry dialog, its saved passwords (the master password)
  *   record 2  emu.c, vt.s: the terminal (VT100, ADM-3A), what arrived; the keys
@@ -127,7 +127,9 @@ unsigned char *chr_at(unsigned char r);
 unsigned char *atr_at(unsigned char r);
 void draw_cell(unsigned char r, unsigned char c, unsigned char inv);
 void cursor(unsigned char on);
-void colors(void);
+void colors(void);                      /* opt's (the text moved from a background too close) */
+void show_colors(const opts_t *o);      /* o's as they are */
+void reset_colors(opts_t *o);           /* GEOS's colours in o */
 void set_colors(unsigned char bg, unsigned char fg);    /* (screen.s's scr_color, and the pointer's colour) */
 void step_lum(unsigned char *v, unsigned char other, signed char step);     /* (past those too close to other's) */
 extern struct menu geosMenu;            /* its items after the first: the desk accessories (da_scan) */

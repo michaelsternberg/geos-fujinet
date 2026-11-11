@@ -10,6 +10,7 @@
 #include <geos.h>
 #include <string.h>
 #include "fujinet.h"
+#include "datafile.h"
 #include "screen.h"
 #include "term.h"
 #include "termprefs_icon.h"         /* (build/icons: icons/termprefs.txt) */
@@ -33,7 +34,6 @@ static opts_t w;                        /* the options as the dialog has them */
 static unsigned char w_emul, w_session; /* (the session's: opt) */
 static void_func old_mouse;
 static const char *title;
-static struct window r;
 
 static void optDraw(void);
 static void optClick(void);
@@ -67,31 +67,16 @@ static const char *const values[] = {      /* (in the order of the settings' val
     "block", "underline", 0
 };
 
-static void rect(unsigned char top, unsigned char bot, unsigned left, unsigned right, unsigned char pattern)
-{
-    r.top = top;
-    r.bot = bot;
-    r.left = left;
-    r.right = right;
-    InitDrawWindow(&r);
-    SetPattern(pattern);
-    Rectangle();
-}
-
 /* a choice: its text in a box with a small arrow at its right, clicked to go round its values (both dialogs). The
    frame after the text: a string paints its characters' whole cells, over a frame. */
 void choice_box(unsigned char top, unsigned char bot, unsigned left, unsigned right, const char *text)
 {
     unsigned char y = (top + bot) >> 1;
-    r.top = top;
-    r.bot = bot;
-    r.left = left;
-    r.right = right;
-    InitDrawWindow(&r);
+    ui_rect(top, bot, left, right);
     SetPattern(0);
     Rectangle();
     PutString((char *)text, bot - 2, left + 3);
-    InitDrawWindow(&r);
+    ui_rect(top, bot, left, right);
     FrameRectangle(0xff);
     right -= 6;                         /* the arrow, pointing right */
     VerticalLine(0xff, y - 2, y + 2, right);
@@ -139,14 +124,7 @@ static void drawRow(unsigned char row)
         choice_box(y - 1, y + 9, VAL_X - 3, row == R_HUE ? RESET_X - 4 : RIGHT - 8, line);    /* (not "reset") */
         return;
     }
-    rect(y, y + 6, BOX_X, BOX_X + 6, 0);
-    r.top = y;
-    r.bot = y + 6;
-    r.left = BOX_X;
-    r.right = BOX_X + 6;
-    FrameRectangle(0xff);
-    if (*field(row))
-        rect(y + 2, y + 4, BOX_X + 2, BOX_X + 4, 1);
+    ui_checkbox(y, BOX_X, *field(row));
 }
 
 /* a press on OK or Cancel: the colours that come after it first, so that GEOS draws again what's under the dialog
@@ -155,7 +133,7 @@ static void optPress(void)
 {
     if (!(mouseData & 0x80) && mouseYPos >= BOT - 21) {
         if (w_session && mouseXPos < (LEFT + RIGHT) / 2)
-            set_colors(w.hue << 4 | w.bglum, w.fglum);      /* OK: the session's new colours */
+            show_colors(&w);                                /* OK: the session's new colours */
         else
             colors();                                       /* Cancel, or an entry's: as before */
     }
@@ -187,11 +165,7 @@ static void optDraw(void)
     }
     y = ROW0 + R_HUE * ROW_H;           /* "reset", framed as a button (the frame after the text: a string paints its */
     PutString("reset", y + 7, RESET_X + 6);     /* characters' whole cells, over the frame) */
-    r.top = y - 1;
-    r.bot = y + 9;
-    r.left = RESET_X - 1;
-    r.right = RIGHT - 8;
-    InitDrawWindow(&r);
+    ui_rect(y - 1, y + 9, RESET_X - 1, RIGHT - 8);
     FrameRectangle(0xff);
 }
 
@@ -208,9 +182,7 @@ static void optClick(void)
     row = (mouseYPos - ROW0) / ROW_H;
     f = field(row);
     if (row == R_HUE && mouseXPos >= RESET_X) {    /* the colours as at first */
-        w.hue = 9;
-        w.bglum = 10;
-        w.fglum = 4;
+        reset_colors(&w);
         drawRow(R_BG);
         drawRow(R_FG);
     } else if (row == R_HUE) {
@@ -229,30 +201,14 @@ static void optClick(void)
     }
     drawRow(row);
     if (row >= R_HUE && row < NVALUED)  /* (the colours as they'd be) */
-        set_colors(w.hue << 4 | w.bglum, w.fglum);
+        show_colors(&w);
 }
 
 /* the file holds opt as it is */
 unsigned char opts_save(void)
 {
-    struct fileheader *hdr = (struct fileheader *)RXBUF;   /* (free: no connection is being read meanwhile) */
-    static const char name[] = PREFS_NAME;
-
-    DeleteFile(name);
-    memset(hdr, 0, sizeof(*hdr));
-    hdr->n_block.track = (unsigned)name & 0xff;
-    hdr->n_block.sector = (unsigned)name >> 8;
-    hdr->icon_desc[0] = 0x83;
-    hdr->icon_desc[1] = 21;
-    hdr->icon_desc[2] = 63 | 0x80;
-    memcpy(hdr->icon_pic, termprefs_icon, sizeof(hdr->icon_pic));
-    hdr->dostype = 0x83;
-    hdr->type = DATA;
-    hdr->structure = SEQUENTIAL;
-    hdr->load_address = (unsigned)&opt;
-    hdr->end_address = (unsigned)&opt + sizeof(opt);
-    strcpy(hdr->class_name, PREFS_CLASS);
-    return SaveFile(0, hdr);
+    /* (the header made in RXBUF: no connection is being read meanwhile) */
+    return save_data(PREFS_NAME, PREFS_CLASS, termprefs_icon, &opt, sizeof(opt), (struct fileheader *)RXBUF);
 }
 
 void opts_load(void)
@@ -276,7 +232,7 @@ unsigned char opts_dialog(opts_t *o, unsigned char *e, const char *t)
     w_emul = *e;
     w_session = o == &opt;
     title = t;
-    set_colors(w.hue << 4 | w.bglum, w.fglum);     /* (the colours as the dialog has them: an entry's) */
+    show_colors(&w);                    /* (the colours as the dialog has them: an entry's) */
     rc = DoDlgBox(&optDialog) == OK;
     if (rc) {
         *o = w;

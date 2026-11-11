@@ -27,8 +27,8 @@ APPS      = fconfig wifi news weather store
 # apps/common as a library: a program gets only the modules it uses (the list, the prefs, the fonts, the Text Scrap,
 # the password dialog...). memset.s is linked as it is: cc65's GEOS memset is GEOS's FillRam, which takes memset's
 # arguments wrongly (a wrong destination, a byte left on the C stack), and this one must win over it
-LIBSRC    = common/fujinet.c common/ui.c common/uilist.c common/prefs.c common/font.c common/scrap.c \
-            common/password.c common/disk.s
+LIBSRC    = common/fujinet.c common/net.c common/http.c common/ui.c common/uiwrap.c common/uilist.c common/prefs.c common/font.c common/scrap.c \
+            common/password.c common/datafile.c common/disk.s
 COMMON    = $(BUILD)/common.lib common/memset.s
 HEADERS   = $(wildcard common/*.h transport/$(PLATFORM)/*.h)
 CFLAGS    = -t $(TARGET) -O -I common -I transport/$(PLATFORM) -I $(ICONS) -DFN_SERVER='"$(FN_SERVER)"'
@@ -75,13 +75,12 @@ $(BUILD)/vtfont.s: term/font/vt.fnt ../tools/mkvtfont.py | $(BUILD)
 
 TERM_SRC = term/screen.c term/screen.s term/shadow.s $(BUILD)/vtfont.s
 
-# A VLIR program (term/term.h): record 1's files (and the password dialog's and the list's, their own copies),
-# record 2's and record 3's compiled into OVERLAY1, OVERLAY2 and OVERLAY3 (record 3 has a password dialog of its
-# own too: ui_ask_password3); term.cfg puts the C stack in FREE_RAM, and the program's C files' zeroed data
+# A VLIR program (term/term.h): record 1's files (and the list's, its own copy), record 2's and record 3's compiled
+# into OVERLAY1, OVERLAY2 and OVERLAY3 (the password dialog is the library's, in record 0); term.cfg puts the C stack in FREE_RAM, and the program's C files' zeroed data
 # (--bss-name FARBSS: not the library's) after it. grc65 is run here, not by cl65, which would
 # write term/term.h over the program's own
-TERM_REC1 = term/conn.c term/pb.c common/password.c common/uilist.c
-TERM_REC3 = term/opts.c term/pbedit.c term/crypt.c common/password.c
+TERM_REC1 = term/conn.c term/pb.c common/uilist.c
+TERM_REC3 = term/opts.c term/pbedit.c term/crypt.c
 TERM_REC2 = term/emu.c term/vt.s
 term: $(BUILD)/term.cvt
 $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/screen.c term/screen.s term/screen.h term/shadow.s \
@@ -96,7 +95,7 @@ $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/scre
 	for f in $(TERM_REC2); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY2 --rodata-name OVERLAY2 --bss-name FARBSS -c \
 	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
 	for f in $(TERM_REC3); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY3 --rodata-name OVERLAY3 --bss-name FARBSS -c \
-	    -Dui_ask_password=ui_ask_password3 -o $(BUILD)/term/r3-$$(basename $$f).o $$f || exit 1; done
+	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
 	$(CL65) $(CFLAGS) -I term -I $(BUILD) -C term/term.cfg --bss-name FARBSS -m $(BUILD)/term.map -Ln $(BUILD)/term.lbl -o $@ \
 	    $(BUILD)/termres.s term/term.c $(TERM_SRC) $(BUILD)/term/*.o $(TRANSPORT) $(COMMON)
 	rm -f term/*.o common/*.o transport/*/*.o $(BUILD)/*.o

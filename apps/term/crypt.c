@@ -72,14 +72,14 @@ static unsigned char seal(pb_entry_t *e, const unsigned char *key, const char *p
     return 1;
 }
 
-/* e's password opened with key into out (33 bytes) */
-static unsigned char open_pw(const pb_entry_t *e, const unsigned char *key, char *out)
+/* a sealed password (its nonce, pw) opened with key into out (33 bytes) */
+static unsigned char open_pw(const unsigned char *nonce, const unsigned char *pw, const unsigned char *key, char *out)
 {
     unsigned char i;
-    if (!sha(key, 32, e->nonce, 4, t))
+    if (!sha(key, 32, nonce, 4, t))
         return 0;
     for (i = 0; i < 32; ++i)
-        out[i] = e->pw[i] ^ t[i];
+        out[i] = pw[i] ^ t[i];
     out[31] = out[32] = 0;
     return 1;
 }
@@ -128,12 +128,18 @@ unsigned char pb_unlock(void)
     return 1;
 }
 
-/* entry e's saved password into out (33 bytes), the key asked for first if need be */
-unsigned char pb_open(const pb_entry_t *e, char *out)
+/* a sealed password (an entry's nonce and pw) opened into out (33 bytes), the key asked for first if need be */
+static unsigned char unseal(const unsigned char *nonce, const unsigned char *pw, char *out)
 {
-    unsigned char ok = pb_unlock() && open_pw(e, master_key, out);
+    unsigned char ok = pb_unlock() && open_pw(nonce, pw, master_key, out);
     wipe();
     return ok;
+}
+
+/* entry e's saved password into out (33 bytes) */
+unsigned char pb_open(const pb_entry_t *e, char *out)
+{
+    return unseal(e->nonce, e->pw, out);
 }
 
 /* plain saved in entry e (the key asked for, or the master password set, first) */
@@ -178,7 +184,7 @@ unsigned char pb_master(void)
         e = PB_ENTRY(i);
         if (e->pwmode != PW_SAVED)
             continue;
-        if (!open_pw(e, master_key, a) || !seal(e, key, a)) {
+        if (!open_pw(e->nonce, e->pw, master_key, a) || !seal(e, key, a)) {
             fail();
             pb_reload = 1;              /* (record 1 reads what's on the disk, as it was) */
             goto out;
@@ -223,16 +229,12 @@ unsigned char pb_forget(void)
 /* "send password": the connection's saved password typed */
 void pb_send(void)
 {
-    static pb_entry_t e;
     static char p[33];
     if (!sess_saved) {
         ui_message("This connection has no", "saved password.");
         return;
     }
-    memcpy(e.nonce, sess_nonce, 4);
-    memcpy(e.pw, sess_pw, 32);
-    if (pb_open(&e, p))
+    if (unseal(sess_nonce, sess_pw, p))
         tx((const unsigned char *)p, strlen(p));
     memset(p, 0, sizeof(p));
-    memset(&e, 0, sizeof(e));
 }

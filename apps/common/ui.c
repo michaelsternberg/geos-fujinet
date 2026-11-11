@@ -5,7 +5,6 @@
 #include <geos.h>
 #include <string.h>
 #include <stdlib.h>
-#include <stdio.h>
 #include "ui.h"
 #include "fujinet.h"
 
@@ -22,6 +21,19 @@ void ui_rect(unsigned char top, unsigned char bot, unsigned left, unsigned right
     r.left = left;
     r.right = right;
     InitDrawWindow(&r);
+}
+
+void ui_checkbox(unsigned char y, unsigned x, unsigned char on)
+{
+    rect(y, y + 6, x, x + 6);
+    SetPattern(0);
+    Rectangle();
+    FrameRectangle(0xff);
+    if (on) {
+        rect(y + 2, y + 4, x + 2, x + 4);
+        SetPattern(1);
+        Rectangle();
+    }
 }
 
 void ui_background(void)
@@ -71,7 +83,7 @@ void ui_font(struct fontdesc *font)
 }
 
 /* before text is measured or drawn: GEOS sets the system font again for its menus and dialog boxes */
-static void useFont(void)
+void ui_use_font(void)
 {
     if (textFont)
         LoadCharSet(textFont);
@@ -81,23 +93,23 @@ static void useFont(void)
 
 void ui_text(const char *s, unsigned char y, unsigned x)
 {
-    useFont();
+    ui_use_font();
     PutString((char *)s, y, x);
 }
 
 /* width of a character in the system font, bold one pixel wider; style codes have none */
-static unsigned char bold;
+unsigned char ui_bold;
 
-static unsigned char charWidth(char c)
+unsigned char ui_char_width(char c)
 {
     if ((unsigned char)c < 32) {
         if (c == BOLDON)
-            bold = 1;
+            ui_bold = 1;
         else if (c == PLAINTEXT)
-            bold = 0;
+            ui_bold = 0;
         return 0;
     }
-    return GetCharWidth(c) + bold;
+    return GetCharWidth(c) + ui_bold;
 }
 
 void ui_text_fit(const char *s, unsigned char y, unsigned x, unsigned width)
@@ -106,10 +118,10 @@ void ui_text_fit(const char *s, unsigned char y, unsigned x, unsigned width)
     unsigned w = 0, dots;
     unsigned char n = 0;
 
-    useFont();
-    bold = 0;
+    ui_use_font();
+    ui_bold = 0;
     while (s[n] && n < 76) {
-        w += charWidth(s[n]);
+        w += ui_char_width(s[n]);
         if (w > width)
             break;
         buf[n] = s[n];
@@ -117,10 +129,10 @@ void ui_text_fit(const char *s, unsigned char y, unsigned x, unsigned width)
     }
     if (s[n] && n < 76) {
         /* cut: make room for the dots */
-        dots = 3 * charWidth('.');
+        dots = 3 * ui_char_width('.');
         while (n && w + dots > width) {
             --n;
-            w -= charWidth(s[n]);
+            w -= ui_char_width(s[n]);
         }
         buf[n++] = '.';
         buf[n++] = '.';
@@ -131,46 +143,6 @@ void ui_text_fit(const char *s, unsigned char y, unsigned x, unsigned width)
     PutString(buf, y, x);
 }
 
-unsigned char ui_wrap(const char *s, unsigned char y, unsigned x, unsigned width, unsigned char step,
-                      unsigned char maxlines)
-{
-    static char line[81];
-    unsigned char lines = 0, n, lastSpace;
-    unsigned w;
-
-    useFont();
-    bold = 0;
-    while (*s && lines < maxlines) {
-        while (*s == ' ')
-            ++s;
-        n = 0;
-        w = 0;
-        lastSpace = 0;
-        while (s[n] && n < 80) {
-            w += charWidth(s[n]);
-            if (w > width)
-                break;
-            if (s[n] == ' ')
-                lastSpace = n;
-            ++n;
-        }
-        if (s[n] && n < 80 && lastSpace)
-            n = lastSpace;         /* break at the last space that fits */
-        if (lines + 1 == maxlines && s[n]) {
-            ui_text_fit(s, y, x, width);    /* the last line: cut with "..." */
-            return lines + 1;
-        }
-        memcpy(line, s, n);
-        line[n] = 0;
-        PutString(line, y, x);
-        s += n;
-        y += step;
-        ++lines;
-    }
-    PutString(CPLAINTEXT, 0, 0);
-    return lines;
-}
-
 void ui_status(struct window *w, const char *s)
 {
     unsigned width = 0;
@@ -179,7 +151,7 @@ void ui_status(struct window *w, const char *s)
     SetPattern(0);
     rect(w->bot - 11, w->bot - 1, w->left + 1, w->right - 1);
     Rectangle();
-    useFont();
+    ui_use_font();
     for (p = s; *p; ++p)
         width += GetCharWidth(*p);
     PutString((char *)s, w->bot - 3, (w->left + w->right - width) / 2);
@@ -231,10 +203,10 @@ unsigned char ui_ask(const char *prompt, char *buf, unsigned char len)
 unsigned ui_width(const char *s)
 {
     unsigned w = 0;
-    useFont();
-    bold = 0;
+    ui_use_font();
+    ui_bold = 0;
     for (; *s; ++s)
-        w += charWidth(*s);
+        w += ui_char_width(*s);
     return w;
 }
 

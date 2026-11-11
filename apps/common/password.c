@@ -18,7 +18,6 @@
 static unsigned char passLen, passMax, showPass;
 static char *pass;
 static char line[48];
-static struct window r;
 static struct pixel prompt;
 static void passDraw(void);
 static void passKey(void);
@@ -34,20 +33,6 @@ static const dlgBoxStr passDialog = {
     DB_END
 };
 
-static void frame(unsigned char top, unsigned char bot, unsigned left, unsigned right, unsigned char clear)
-{
-    r.top = top;
-    r.bot = bot;
-    r.left = left;
-    r.right = right;
-    InitDrawWindow(&r);
-    if (clear) {
-        SetPattern(0);
-        Rectangle();
-    }
-    FrameRectangle(0xff);
-}
-
 /* the field: the password (or as many asterisks), its end if it doesn't fit, and the text cursor after it */
 static void passField(void)
 {
@@ -56,7 +41,10 @@ static void passField(void)
     unsigned w;
 
     PromptOff();
-    frame(FIELD_TOP, FIELD_BOT, FIELD_LEFT, FIELD_RIGHT, 1);
+    ui_rect(FIELD_TOP, FIELD_BOT, FIELD_LEFT, FIELD_RIGHT);
+    SetPattern(0);
+    Rectangle();
+    FrameRectangle(0xff);
     for (i = 0; i < passLen; ++i)
         shown[i] = showPass ? pass[i] : '*';
     shown[passLen] = 0;
@@ -72,16 +60,7 @@ static void passField(void)
 
 static void passBox(void)
 {
-    frame(BOX_TOP, BOX_TOP + 6, BOX_LEFT, BOX_LEFT + 6, 1);
-    if (showPass) {
-        r.top = BOX_TOP + 2;
-        r.bot = BOX_TOP + 4;
-        r.left = BOX_LEFT + 2;
-        r.right = BOX_LEFT + 4;
-        InitDrawWindow(&r);
-        SetPattern(1);
-        Rectangle();
-    }
+    ui_checkbox(BOX_TOP, BOX_LEFT, showPass);
 }
 
 /* the dialog is drawn: the field and the checkbox, and the keyboard is ours */

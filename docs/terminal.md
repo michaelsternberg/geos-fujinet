@@ -21,7 +21,7 @@ Not goals: baud rates (there is no serial line; N: is a network stream), 132 col
 
 ## Connections (FujiNet N: device)
 
-All four types use N1: (SIO device $71) and the existing `apps/common/fujinet.c` calls: `n_open`, `n_status`, `n_read`, `n_write` and `n_close`. The devicespec is opened read/write (aux1 = 12) with no end-of-line translation (aux2 = 0).
+All four types use N1: (SIO device $71) and the existing N1: calls in `apps/common/net.c`: `n_open`, `n_status`, `n_read`, `n_write` and `n_close`. The devicespec is opened read/write (aux1 = 12) with no end-of-line translation (aux2 = 0).
 
 | Type | Devicespec | Notes |
 |------|------------|-------|
@@ -211,7 +211,7 @@ The README states this plainly.
 
 - The program is a cc65 GEOS VLIR application (`apps/term/`, `term/term.h`). Records 1 and 2 take turns in one 8K overlay area, $4000–$5FFF; `load()` in `term.c` reads one in with `OpenRecordFile`/`PointRecord`/`ReadRecord` on the program's own file.
   - **Record 0 (`term.c`, `shadow.s`):** the main loop, menus, the screen copy, the FujiNet calls (`common/`), `screen.s` and the font. It ends at about $3C10 and must stay below $4000.
-  - **Record 1 (`conn.c`, plus its own copy of `common/password.c`):** the connect dialog, the devicespec, the password dialog. The phone book screen, the edit dialog and the password encryption go here. 1.9K so far.
+  - **Record 1 (`conn.c`, `pb.c`, plus its own copy of `common/uilist.c`):** the connect dialog, the devicespec, the phone book's screen and file. (The password dialog, `common/password.c`, is the library's, in record 0.)
   - **Record 2 (`emu.c`, `vt.s`):** the terminal (VT100 and ADM-3A) and the keys. It's in memory whenever the program is connected. 6K so far.
   - **Memory:**
     - The C stack is in FREE_RAM, $7400–$77FF, after the display list (`term/term.cfg`, cc65's `geos-cbm.cfg` with the stack moved). That leaves $7900 for a printer driver.
@@ -227,7 +227,7 @@ The README states this plainly.
 
 The test program is `apps/term/termtest.c` (`make -C apps termtest`). It ran as DESK TOP in atari800 + FujiNet-PC v1.5.1-37 (PAL, HSIO index 3) on 2026-11-08.
 
-- [x] **Connections,** all through `fujinet.c`'s `n_open`/`n_status`/`n_read`/`n_write`:
+- [x] **Connections,** all through `net.c`'s `n_open`/`n_status`/`n_read`/`n_write`:
   - `N:CPM://` brings up "RunCPM Version 5.8 (CP/M 2.2 60K)" and the `A0>` prompt (needs `/CPM/A/0/` on the SD card);
   - `N:TELNET://host:2323/`: text arrives and typed text reaches the server;
   - `N:SSH://user@127.0.0.1:2222/?term=vt100&cols=80&rows=24` logs in with the SD card's key, and `echo $TERM; tput cols lines` answers `vt100 80 24`.
@@ -364,10 +364,17 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
     - others `?`, and `??` past U+FFFF (emoji: two columns to the host).
   - **Tested** with an apt-like progress line and a sample of each kind: the PC harness, and the Atari's screen copy compared with it.
 
-**Memory:**
-- Record 0 ends at $3F21 (limit $4000: **about 220 bytes left**).
-- Records 1, 2 and 3 have 8K each: record 1 (connecting, the phone book) uses 7.0K; record 2 (the terminal) 8.0K, **full** (212 bytes left); record 3 (the options and entry dialogs, the encryption) 7.1K.
-- FARBSS (the program's zeroed data) is 2,023 bytes of its 2K: **full**.
+**Memory** (after the cleanup below):
+- Record 0 ends at $3D0F (limit $4000: **750 bytes left**).
+- Records 1, 2 and 3 have 8K each: record 1 (connecting, the phone book) uses 6.1K (1.9K left); record 2 (the terminal) 8.0K, **full** (212 bytes left); record 3 (the options and entry dialogs, the encryption) 6.6K (1.4K left).
+- FARBSS (the program's zeroed data) is 1,343 bytes of its 2K (700 left).
+
+**Cleanup** (after the phone book):
+- `common/fujinet.c` split: the FujiNet device's commands (`fujinet.c`), N1:'s (`net.c`) and HTTP (`http.c`) are modules of their own, so a program links only what it calls. The terminal calls only N1:, and record 0 lost 1.7K. `ui_wrap` went to `common/uiwrap.c` (News and Weather).
+- The password dialog is linked once, in record 0, instead of a copy in record 1 and another in record 3 (`ui_ask_password3`).
+- One function writes a whole data file (`common/datafile.c`, `save_data`): FujiNet Prefs, Phone Book and Terminal Prefs. One checkbox (`ui_checkbox`) for the three dialogs that have them.
+- `term.c`: `hangup` takes care of the cursor, `disconnect` puts the terminal's screen back itself, one "Disk error" message, the default colours in one place (`reset_colors`, `show_colors`).
+- FARBSS: `scr_close` swaps rows through 64 bytes, not 320; "send password" opens the sealed password where it is, not in a copy of a whole entry.
 
 **GEOS dialogs and the C stack:** a C function that ends a dialog box with `RstrFrmDialogue` never returns, so its locals stay on the C stack. The password dialog's key handler left its key there, and the caller then read its saved `keyVector` one byte off ($A00D: CR and $A0). Its key is static now (`common/password.c`).
 
@@ -423,7 +430,7 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
     - forget saved passwords wipes them, and the master password; the entries are kept, asking again.
   - **Connecting** to an entry with a saved password asks for the master password the first time in a run. A wrong one is caught by the check value. The key stays in memory until quit.
   - **terminal → send password** types the connection's saved password, kept sealed while connected.
-  - **Records:** record 3 has the encryption and a password dialog of its own (`common/password.c` compiled again as `ui_ask_password3`). Record 0 runs the steps: a saved password is opened in record 3, then the connection is made from record 1.
+  - **Records:** record 3 has the encryption (the password dialog is record 0's). Record 0 runs the steps: a saved password is opened in record 3, then the connection is made from record 1.
   - **Tested** in atari800 + FujiNet-PC:
     - a master password set (100 rounds: 102 hash inputs, 4.6 s);
     - a password saved in a telnet entry, and auto-login with it (no prompt: the key in memory);

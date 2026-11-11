@@ -27,7 +27,6 @@ enum { F_NAME, F_TYPE, F_HOST, F_USER, F_PW, F_PWTEXT, F_LOGIN, NF };
 static pb_entry_t ed;                   /* the entry as the dialog has it */
 static unsigned char active;            /* the text field typed into: F_NAME, F_HOST, F_USER, F_PWTEXT */
 static unsigned char was_saved;         /* the entry had a saved password already */
-static struct window r;
 static struct pixel prompt;
 static void edDraw(void);
 static void edClick(void);
@@ -68,18 +67,6 @@ static unsigned char nextText(unsigned char f, unsigned char dir)
         f = (unsigned char)(f + dir + NF) % NF;
     while (!isText(f));
     return f;
-}
-
-static void frame(unsigned char top, unsigned char bot, unsigned left, unsigned right)
-{
-    r.top = top;
-    r.bot = bot;
-    r.left = left;
-    r.right = right;
-    InitDrawWindow(&r);
-    SetPattern(0);
-    Rectangle();
-    FrameRectangle(0xff);
 }
 
 static void field(unsigned char f)
@@ -124,12 +111,7 @@ static void field(unsigned char f)
     SetPattern(0);
     Rectangle();
     if (f == F_LOGIN && ed.kind == K_TELNET) {
-        frame(y, y + 6, LEFT + 12, LEFT + 18);
-        if (ed.autologin) {
-            ui_rect(y + 2, y + 4, LEFT + 14, LEFT + 16);
-            SetPattern(1);
-            Rectangle();
-        }
+        ui_checkbox(y, LEFT + 12, ed.autologin);
         PutString("Log in automatically (at login: and password:)", y + 7, LEFT + 24);
     }
 }
