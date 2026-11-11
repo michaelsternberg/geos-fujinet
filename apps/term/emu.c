@@ -16,6 +16,7 @@
  *             c (attributes: VT100 with no options) n (5 status, 6 cursor position) g (tab stops)
  *             s u (save, restore the cursor) d G ` (row, column) E F (lines down, up) S T (scroll)
  *   The cursor stays in the last column after writing there; the next character (autowrap on) goes on the next line.
+ *   UTF-8 is taken (a character a cell, in the nearest glyph: below).
  *
  * ADM-3A (Lear Siegler), what CP/M programs and the "adm3a" terminfo entry expect, with the Kaypro and ADM-31
  * extras CP/M programs often use:
@@ -185,8 +186,8 @@ static void del_chars(unsigned char n)
     draw(cur_r, cur_c, COLS);
 }
 
-/* a character the slow way: after the last column, in insert mode */
-static void put(unsigned char c)
+/* a glyph (screen.s's font) at the cursor, the slow way: after the last column, in insert mode, from UTF-8 */
+static void put_glyph(unsigned char c)
 {
     if (wrap_next) {
         wrap_next = 0;
@@ -197,8 +198,6 @@ static void put(unsigned char c)
     }
     if (insert)
         ins_chars(1);
-    if (emu_gfx && c >= 95 && c < 127)
-        c = vt_gfx[c - 95];
     chr_at(cur_r)[cur_c] = c;
     atr_at(cur_r)[cur_c] = cur_attr;
     draw_cell(cur_r, cur_c, 0);
@@ -208,6 +207,14 @@ static void put(unsigned char c)
         ++cur_c;
 }
 
+/* a character, in the character set in use */
+static void put(unsigned char c)
+{
+    if (emu_gfx && c >= 95 && c < 127)
+        c = vt_gfx[c - 95];
+    put_glyph(c);
+}
+
 static void erase_screen(unsigned char from_r, unsigned char to_r)
 {
     unsigned char r;
@@ -215,10 +222,18 @@ static void erase_screen(unsigned char from_r, unsigned char to_r)
         blank(r, 0, COLS);
 }
 
+/* the bell: a tone, or the screen's colours turned round, for a few frames (term.c's poll ends it) */
 static void bell(void)
 {
-    AUDF1 = 0x40;                       /* ~490 Hz, for a few frames (term.c's poll stops it) */
-    AUDC1 = 0xa6;
+    if (opt.bell == 2)
+        return;
+    if (opt.bell)
+        scr_color(opt.hue << 4 | opt.fglum, opt.bglum);
+    else {
+        AUDF1 = 0x40;                   /* ~490 Hz */
+        AUDC1 = 0xa6;
+    }
+    bell_len = 5;
     bell_at = scr_frames | 1;
 }
 
@@ -259,7 +274,7 @@ static void adm_control(unsigned char c)
     switch (c) {
     case 7: bell(); break;
     case 13: cur_c = 0; break;
-    case 10: ind(); break;
+    case 10: ind(); if (opt.lf_cr) cur_c = 0; break;
     case 8: if (cur_c) --cur_c; break;
     case 11: if (cur_r) --cur_r; break;
     case 12: if (cur_c < COLS - 1) ++cur_c; break;
@@ -325,6 +340,103 @@ static void adm_byte(unsigned char c)
     state = S_GROUND;
 }
 
+/* ---------------------------------------------------------------- UTF-8 (VT100) */
+
+/* A host with a UTF-8 locale sends UTF-8 whatever TERM says (apt's progress bar: U+2588...). A character is one cell,
+   in the nearest glyph the font has: box drawing as VT100's line drawing, blocks as an inverse space or the
+   checkerboard, accented Latin letters as the letter, typographic punctuation as ASCII; others ?, and ?? for those
+   beyond U+FFFF (emoji, which hosts take for two columns). Below: a byte as it is, or $80 | a letter of the line
+   drawing set (VT100's ESC ( 0: ` a f g j k l m n q t u v w x y z { | } ~). */
+#define G(c) (0x80 | (c))
+static const char box[128] =            /* U+2500-257F */
+    "qqxxqqxxqqxxllllkkkkmmmmjjjjttttttttuuuuuuuuwwwwwwwwvvvvvvvvnnnnnnnnnnnnnnnnqqxxqxlllkkkmmmjjjtttuuuwwwvvvnnnlkjm???qxqxqxqxqxqx";
+static const unsigned char latin1[96] = {   /* U+00A0-00FF */
+    ' ', '!', 'c', G('}'), '*', 'Y', '|', 'S', '"', 'c', 'a', '<', '-', '-', 'r', '-',
+    G('f'), G('g'), '2', '3', '\'', 'u', 'P', G('~'), ',', '1', 'o', '>', '?', '?', '?', '?',
+    'A', 'A', 'A', 'A', 'A', 'A', 'A', 'C', 'E', 'E', 'E', 'E', 'I', 'I', 'I', 'I',
+    'D', 'N', 'O', 'O', 'O', 'O', 'O', 'x', 'O', 'U', 'U', 'U', 'U', 'Y', 'P', 's',
+    'a', 'a', 'a', 'a', 'a', 'a', 'a', 'c', 'e', 'e', 'e', 'e', 'i', 'i', 'i', 'i',
+    'd', 'n', 'o', 'o', 'o', 'o', 'o', '/', 'o', 'u', 'u', 'u', 'u', 'y', 'p', 'y'
+};
+static unsigned char u_need, u_big;     /* continuation bytes to come; past U+FFFF */
+static unsigned u_cp;
+
+static void uput(unsigned cp)
+{
+    unsigned char c = '?', a = cur_attr;
+
+    if (cp >= 0xa0 && cp < 0x100)
+        c = latin1[cp - 0xa0];
+    else if (cp >= 0x2500 && cp < 0x2580)
+        c = G(box[cp - 0x2500]);
+    else if (cp >= 0x2588 && cp < 0x258c) {     /* full and nearly full blocks: an inverse space */
+        c = ' ';
+        cur_attr ^= A_INVERSE;
+    } else if (cp >= 0x258c && cp < 0x2591)
+        c = ' ';
+    else if ((cp >= 0x2591 && cp < 0x2594) || cp == 0x2580 || cp == 0x2584)
+        c = G('a');
+    else if (cp >= 0x2010 && cp < 0x2016)
+        c = '-';
+    else if (cp >= 0x2018 && cp < 0x201c)
+        c = '\'';
+    else if (cp >= 0x201c && cp < 0x2020)
+        c = '"';
+    else
+        switch (cp) {
+        case 0x2022: case 0x25cf: c = G('~'); break;    /* bullets */
+        case 0x2026: c = '.'; break;
+        case 0x2039: case 0x2190: case 0x25c0: c = '<'; break;
+        case 0x203a: case 0x2192: case 0x25b6: c = '>'; break;
+        case 0x2191: case 0x25b2: c = '^'; break;
+        case 0x2193: case 0x25bc: c = 'v'; break;
+        case 0x20ac: c = 'E'; break;
+        case 0x2122: c = 'T'; break;
+        case 0x2260: c = G('|'); break;
+        case 0x2264: c = G('y'); break;
+        case 0x2265: c = G('z'); break;
+        case 0x03c0: c = G('{'); break;
+        case 0x25c6: c = G('`'); break;
+        case 0x2713: case 0x2714: c = 'v'; break;
+        }
+    if (c & 0x80)
+        c = vt_gfx[(c & 0x7f) - 95];
+    put_glyph(c);
+    cur_attr = a;
+}
+
+/* a byte from $80 on, in the ground state */
+static void utf8(unsigned char c)
+{
+    if (c < 0xc0) {                     /* a continuation */
+        if (!u_need) {
+            put('?');
+            return;
+        }
+        u_cp = u_cp << 6 | (c & 0x3f);
+        if (--u_need)
+            return;
+        if (u_big) {
+            put('?');
+            put('?');
+        } else {
+            uput(u_cp);
+        }
+        return;
+    }
+    u_big = 0;
+    if (c < 0xe0) {
+        u_cp = c & 0x1f;
+        u_need = 1;
+    } else if (c < 0xf0) {
+        u_cp = c & 0x0f;
+        u_need = 2;
+    } else {
+        u_need = 3;
+        u_big = 1;
+    }
+}
+
 /* ---------------------------------------------------------------- VT100 */
 
 static void reply(const char *s)
@@ -375,7 +487,7 @@ static void vt_reset(void)
     top = 0;
     bot = ROWS - 1;
     origin = insert = newline_mode = ckm = kpam = 0;
-    autowrap = 1;
+    autowrap = opt.wrap;
     g[0] = g[1] = gl = 0;
     set_gfx();
     cur_attr = 0;
@@ -547,7 +659,7 @@ static void vt_control(unsigned char c)
     case 12:
         wrap_next = 0;
         ind();
-        if (newline_mode)
+        if (newline_mode || opt.lf_cr)
             cur_c = 0;
         break;
     case 13: wrap_next = 0; cur_c = 0; break;
@@ -599,6 +711,8 @@ static void vt_byte(unsigned char c)
 {
     unsigned char r;
 
+    if (c < 0x80)
+        u_need = 0;                     /* (a UTF-8 sequence cut off) */
     if (c < 32 && state != S_OSC) {     /* controls act inside escape sequences too */
         vt_control(c);
         return;
@@ -607,6 +721,8 @@ static void vt_byte(unsigned char c)
     case S_GROUND:
         if (c < 127)
             put(c);
+        else if (c >= 0x80)
+            utf8(c);
         break;
     case S_ESC:
         vt_escape(c);
@@ -684,6 +800,9 @@ void term_byte(unsigned char c)
 void term_bytes(const unsigned char *p, unsigned char n)
 {
     unsigned char k;
+    if (opt.strip)                      /* (what arrived: RXBUF, ours to change) */
+        for (k = 0; k < n; ++k)
+            ((unsigned char *)p)[k] &= 0x7f;
     while (n) {
         if (state == S_GROUND && !insert && *p >= 32 && *p < 127) {
             k = emu_text(p, n);
@@ -709,6 +828,15 @@ void term_skipped(void)
     cur_attr = 0;
     gl = 0;
     set_gfx();
+}
+
+/* after the options dialog: another emulation (reset), or the options taken as they are now */
+void term_opts(unsigned char reset)
+{
+    if (reset)
+        term_reset();
+    else
+        autowrap = opt.wrap;
 }
 
 /* a new connection, or the other emulation: a terminal as it is when switched on */
@@ -785,7 +913,7 @@ void keypad(void)
                 tx(out, 3);
             } else {
                 out[0] = "\x1bN\x7fY"[k - KP_PF1];
-                if (out[0] == 0x7f && del_bs)
+                if (out[0] == 0x7f && opt.del_bs)
                     out[0] = 8;
                 tx(out, 1);
             }
@@ -835,9 +963,10 @@ void key_send(unsigned char k)
         }
     }
     switch (k) {
-    case CR:
-        out[0] = 13;
-        if (newline_mode) {
+    case CR:                                            /* CR, CR LF or LF (and CR LF in newline mode) */
+        out[0] = opt.ret == 2 ? 10 : 13;
+        if (opt.ret == 1 || newline_mode) {
+            out[0] = 13;
             out[1] = 10;
             n = 2;
         }
@@ -847,10 +976,10 @@ void key_send(unsigned char k)
     case KEY_LARROW: out[0] = 27; break;                /* ESC */
     /* DELETE: DEL, which WordStar, RunCPM and Linux take for "delete left", or BS (the terminal menu); SHIFT+DELETE
        the other one */
-    case KEY_DELETE: out[0] = del_bs ? 8 : 127; break;
+    case KEY_DELETE: out[0] = opt.del_bs ? 8 : 127; break;
     case 8:                                             /* SHIFT+DELETE; CTRL+left arrow: the left arrow */
         if ((kb & 0x3f) == KB_DELETE)
-            out[0] = del_bs ? 127 : 8;
+            out[0] = opt.del_bs ? 127 : 8;
         else
             n = arrow('D', 8);
         break;
@@ -880,4 +1009,13 @@ void key_send(unsigned char k)
     }
 send:
     tx(out, n);
+    if (opt.echo) {                     /* shown as the host would (RETURN as a new line) */
+        if (out[0] == 13 && n == 1) {
+            out[1] = 10;
+            n = 2;
+        }
+        cursor(0);
+        term_bytes(out, n);
+        cursor(1);
+    }
 }

@@ -6,3 +6,4 @@ void scr_putc(unsigned char g);
 void scr_clrrow(unsigned char r);
 void scr_scroll(void);
 void scr_rscroll(void);
+void scr_color(unsigned char bg, unsigned char fg);

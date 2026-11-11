@@ -7,6 +7,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "prefs.h"
+#include "prefs_icon.h"            /* (build/icons: icons/prefs.txt) */
 
 prefs_t prefs;
 
@@ -119,6 +120,7 @@ unsigned char prefs_save(void)
     hdr.icon_desc[0] = 0x83;
     hdr.icon_desc[1] = 21;
     hdr.icon_desc[2] = 63 | 0x80;
+    memcpy(hdr.icon_pic, prefs_icon, sizeof(hdr.icon_pic));
     hdr.dostype = 0x83;
     hdr.type = DATA;
     hdr.structure = SEQUENTIAL;

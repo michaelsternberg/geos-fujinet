@@ -114,7 +114,6 @@ GEOS runs with the OS ROM off and no shadow registers, so the colours go straigh
   - OPTION+key arrives as key|$80.
   - To check with a real keyboard: OPTION+SHIFT+key (OPTION+[ and OPTION+^).
 
-- **Key click:** a short POKEY click on each key, as the Atari OS does (option, default on).
 
 ## Emulation
 
@@ -151,7 +150,6 @@ A GEOS menu bar is drawn over the status line and the top of the screen while it
 - **terminal:**
   - ADM-3A / VT100;
   - local echo;
-  - key click;
   - RETURN sends CR / CR+LF / LF;
   - received LF also does CR;
   - DELETE sends BS / DEL;
@@ -212,7 +210,7 @@ The README states this plainly.
 ## Program structure
 
 - The program is a cc65 GEOS VLIR application (`apps/term/`, `term/term.h`). Records 1 and 2 take turns in one 8K overlay area, $4000–$5FFF; `load()` in `term.c` reads one in with `OpenRecordFile`/`PointRecord`/`ReadRecord` on the program's own file.
-  - **Record 0 (`term.c`, `shadow.s`):** the main loop, menus, the screen copy, the FujiNet calls (`common/`), `screen.s` and the font. It ends at $3F39 and must stay below $4000.
+  - **Record 0 (`term.c`, `shadow.s`):** the main loop, menus, the screen copy, the FujiNet calls (`common/`), `screen.s` and the font. It ends at $3D7E and must stay below $4000.
   - **Record 1 (`conn.c`, plus its own copy of `common/password.c`):** the connect dialog, the devicespec, the password dialog. The phone book screen, the edit dialog and the password encryption go here. 1.9K so far.
   - **Record 2 (`emu.c`, `vt.s`):** the terminal (VT100 and ADM-3A) and the keys. It's in memory whenever the program is connected. 6K so far.
   - **Memory:**
@@ -327,9 +325,49 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
     - the keys' codes (PF1–PF4, LF, DELETE both ways) were read back by a test server.
 
     In one other run FujiNet-PC stopped answering in the middle of the discarding. It didn't happen again in two more.
-- [ ] Step 6: the options menu, saved per entry; desk accessories from the geos menu.
+- [x] **Step 6: options and desk accessories.**
+  - **The options dialog** (terminal → options…, `opts.c` in record 1): a row per option, clicked to change it.
+    - Emulation (this connection only: CP/M starts in ADM-3A, the others in VT100);
+    - RETURN sends CR / CR+LF / LF; DELETE sends DEL / BS;
+    - the bell beeps, flashes the screen (its colours turned round) or does nothing;
+    - a block or underline cursor;
+    - local echo (RETURN shown as a new line);
+    - a received LF also goes to the left margin;
+    - wrap after the last column (VT100's starting DECAWM);
+    - stripping the 8th bit.
 
-**Memory:** record 0 ends at $3F39 (limit $4000: about 200 bytes left). Records 1 and 2 have 8K each; record 2 uses 6.5K.
+    A key click was tried and taken out: made in the main loop, it came when the key was handled, late during an SIO transfer or a redraw, and didn't match the typing. A real one would be in the kernal's keyboard interrupt.
+  - **OK saves** them and the colours (the OPTION keys) to "Terminal Prefs", a 12-byte data file read at start-up. Per phone book entry when there is one.
+  - **Its icon** (`apps/icons/termprefs.txt`): a page with a small terminal screen and two options. The apps' "FujiNet Prefs" has one too (`apps/icons/prefs.txt`: options and sliders). `tools/mkicon.py array` makes them C arrays for the header block the program writes.
+  - **Desk accessories:** the disk's desk accessories (up to 8) are in the geos menu, found at start-up.
+    - GEOS keeps the program's memory (the swap file) and vectors meanwhile, and the screen is redrawn after.
+    - The frame counter is stopped while one loads: it's in the memory GEOS saves and reads back to check, and its changing made that check fail (WR_VER_ERR, $25).
+    - The connection isn't read meanwhile: FujiNet holds what arrives.
+  - **Memory:**
+    - cc65's library routines for files and dialogs are in record 0 even when only record 1 calls them, and record 0 ran over.
+    - The program's own C files' zeroed data is now in FARBSS at $7800–$7BFF (`--bss-name FARBSS`, `term.cfg`), cleared by `main`. The library's stays in BSS.
+  - **Tested** in atari800 + FujiNet-PC:
+    - Calendar opened from the geos menu and closed;
+    - the dialog: CR+LF and local echo set and used, the file written and read back at the next start, the emulation switched while connected;
+    - vttest test 1 played back again.
+
+    In the PC harness (`OPTS=`): LF to the left margin, strip, wrap off.
+  - **The send menu** (BREAK, the stored password, CTRL+C) is left for the phone book: telnet's BREAK (`IAC BRK`) can't go through N:TELNET as data (FujiNet would double the $FF), and there's no stored password yet.
+
+- [x] **UTF-8 (VT100).**
+  - **Why:** a host with a UTF-8 locale sends UTF-8 whatever TERM says. apt 3.0's progress bar is `█` and `▏`; dropped, its line came out shorter than apt reckoned and left `]`s behind at each update.
+  - **What it does:** each character is one cell, in the nearest glyph:
+    - box drawing (U+2500–257F) as the line drawing set;
+    - `█`–`▋` as an inverse space; `░ ▒ ▓ ▀ ▄` as the checkerboard;
+    - Latin-1 letters without their accents, and its symbols (`£ ° ± ·` from the line drawing set);
+    - dashes, quotes, `…`, bullets, arrows, `≤ ≥ ≠ π €`;
+    - others `?`, and `??` past U+FFFF (emoji: two columns to the host).
+  - **Tested** with an apt-like progress line and a sample of each kind: the PC harness, and the Atari's screen copy compared with it.
+
+**Memory:**
+- Record 0 ends at $3D7E (limit $4000: about 640 bytes left).
+- Records 1 and 2 have 8K each: record 1 uses 3.6K; record 2 7.9K, **nearly full** (another emulation feature of any size: a record 3).
+- FARBSS (the program's zeroed data) is 1K of its 2K.
 
 **GEOS dialogs and the C stack:** a C function that ends a dialog box with `RstrFrmDialogue` never returns, so its locals stay on the C stack. The password dialog's key handler left its key there, and the caller then read its saved `keyVector` one byte off ($A00D: CR and $A0). Its key is static now (`common/password.c`).
 
@@ -346,10 +384,46 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
 - [ ] Telnet auto-login.
 - [ ] The master password and encrypted passwords (mode 2).
 
+## Language module: accented letters (planned)
+
+For users writing in a language beyond ASCII. Today UTF-8 letters lose their accents (Latin-1) or show as `?`, and can't be typed. A stripped letter is lossy where it matters: `Zażółć.txt` shows as `Zazolc.txt`, and typing what's shown gives "No such file".
+
+- [ ] **The user's language, shown exactly.**
+  - About 7–30 extra 4×8 glyphs for the language in FujiNet Prefs (`lang`: de, fr, es, it, pl, cs), as News and Weather do with "FujiNet Fonts". Polish 18 (`ąćęłńóśźż` and capitals), German 7 (`ÄÖÜäöüß`), French about 15.
+  - Loaded at start-up into free RAM (about 250 bytes); screen.s draws glyphs from that table past its own 136.
+  - Latin-2 letters (Polish, Czech) included, which a Latin-1 font wouldn't have.
+  - The glyphs are drawn together with the user (`apps/icons`-style ASCII art).
+- [ ] **Other characters: an option in the options dialog,** "Unknown letters":
+  - `?` (default): honest, and typed back as a shell wildcard for one character (bash in a UTF-8 locale takes `ż` as one), so `vim Za????.txt` opens `Zażółć.txt` when it's the only match;
+  - without accents: easier reading for text.
+- [ ] **Typing them:** OPTION+letter sends the language's letters as UTF-8, following the PC layouts. Polish programmer's: OPTION+a `ą`, c `ć`, e `ę`, l `ł`, n `ń`, o `ó`, s `ś`, x `ź`, z `ż`; SHIFT for capitals. German: OPTION+a/o/u `ä ö ü`, OPTION+s `ß`. The host echoes the letter back, and it's shown.
+- [ ] **The colour keys** (OPTION+B, L, F, R) move into the options dialog, freeing OPTION+letters. The dialog already saves the colours.
+- **Without it:** the shell's tab completion: type up to the first accented letter, then TAB.
+- **Assumes a UTF-8 host,** the default on Linux for years. ISO 8859-2 hosts would need a setting; left out unless someone needs it.
+- **Memory:** record 2 is nearly full, so the UTF-8 mapping, the keys and the option go in a record of their own.
+
+## File transfer module (after the phone book)
+
+BBS file sections: XMODEM-CRC, 1K-XMODEM and YMODEM (batch, with the file's name and size), which share most of their code. ZMODEM and Kermit maybe later. It goes in a new overlay, record 3 (the protocol, a GEOS file dialog, the disk writes), started from a "transfer" menu.
+
+- [ ] **First: is the line 8-bit clean?**
+  - A transfer has every byte value in it. Over telnet, $FF (IAC) must be doubled, and a CR in text mode may be followed by a NUL.
+  - FujiNet's `N:TELNET` uses libtelnet, which escapes IAC. Check whether it agrees BINARY mode with the BBS, and that nothing is changed in either direction.
+  - Test against a small XMODEM server on the PC (over telnet and over `tcp`) and a real BBS.
+  - If telnet isn't clean, connect with `tcp host:port` for transfers, or ask the FujiNet team about binary mode.
+- [ ] **Download:**
+  - The receiving side of XMODEM-CRC / 1K / YMODEM, with checksum fallback for old BBSes.
+  - The file is written block by block as it comes (GEOS's SetNextFree/WriteBlock, as the Store's installer does), into a GEOS data file named in a dialog (YMODEM: its own name).
+  - An abort (CAN CAN, or a key) frees the blocks.
+- [ ] **GEOS programs from Commodore BBSes:** a downloaded Convert file (`.cvt`) is recognised and installed as the GEOS file it holds, a program, document or font (the Store's CVT installer).
+- [ ] **Upload:** a GEOS file chosen in a dialog, sent as it is (SEQ data) or packed as a `.cvt` so a GEOS file survives the trip.
+- [ ] **Speed:** XMODEM waits for an ACK every 128 bytes, about 1K/s through FujiNet's polling. 1K-XMODEM and YMODEM should be several times faster. Measure.
+- **Not useful here:** Atari DOS files (`.XEX`, `.ATR`) land on the GEOS disk, which Atari DOS can't read; `geosimg.py extract` gets them off on a PC.
+
 ## Later
 
 - Session capture to a text file, and paste from the GEOS text scrap.
-- XMODEM / YMODEM download to a GEOS file (Convert-friendly: `.cvt` files land as GEOS files).
+- Text downloads as geoWrite documents.
 - IBM PC graphics characters (Ice-T's `vtibm.fnt`) for ANSI BBSes; ANSI colour mapped to inverse or ignored.
 - SSH key setup from the menu (`SSH.KEYGEN` / `SSH.COPYID`).
 - PROCEED-line interrupts instead of polling.

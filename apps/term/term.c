@@ -24,10 +24,11 @@ unsigned char srow[ROWS];
 unsigned char cur_r, cur_c, cur_attr, wrap_next;
 static unsigned char cursor_shown, suspended;
 static unsigned blink_at;
-static unsigned char hue = 9, bglum = 10, fglum = 4;
+/* the options' defaults (opts.c reads the saved ones) */
+opts_t opt = { OPTS_VERSION, 0, 0, 0, 0, 0, 0, 1, 0, 9, 10, 4 };
 
 static unsigned char online;
-unsigned char kind, emul, del_bs, skipping;
+unsigned char kind, emul, skipping, bell_len, da_item;
 unsigned bell_at, skip_at;
 unsigned char skip_caret;
 char name[40];
@@ -58,14 +59,14 @@ void draw_cell(unsigned char r, unsigned char c, unsigned char inv)
 
 unsigned char cursor_off;              /* the terminal hid it (emu.c) */
 
-static void cursor(unsigned char on)
+void cursor(unsigned char on)
 {
     if (cursor_off)
         on = 0;
     if (on == cursor_shown || suspended)
         return;
     cursor_shown = on;
-    draw_cell(cur_r, cur_c, on ? A_INVERSE : 0);
+    draw_cell(cur_r, cur_c, on ? (opt.cur_ul ? A_UNDERLINE : A_INVERSE) : 0);
 }
 
 static void status(void)
@@ -257,9 +258,10 @@ static void poll(void)
     unsigned waiting;
     unsigned char connected, err, n, i;
 
-    if (bell_at && scr_frames - bell_at > 4) {
+    if (bell_at && scr_frames - bell_at > bell_len) {    /* the bell over (a tone or a flash) */
         AUDC1 = 0;
         bell_at = 0;
+        colors();
     }
     if (suspended)
         return;
@@ -335,22 +337,22 @@ blink:
 
 /* keys */
 
-static void colors(void)
+void colors(void)
 {
-    scr_color(hue << 4 | bglum, fglum);
+    scr_color(opt.hue << 4 | opt.bglum, opt.fglum);
 }
 
 /* the colour keys (OPTION+key: key | $80); 1 when it was one */
 static unsigned char colorkey(unsigned char k)
 {
     switch (k) {
-    case 'b' | 0x80: hue = (hue + 1) & 15; break;
-    case 'B' | 0x80: hue = (hue - 1) & 15; break;
-    case 'l' | 0x80: bglum = (bglum + 2) & 15; break;
-    case 'L' | 0x80: bglum = (bglum - 2) & 15; break;
-    case 'f' | 0x80: fglum = (fglum + 2) & 15; break;
-    case 'F' | 0x80: fglum = (fglum - 2) & 15; break;
-    case 'r' | 0x80: hue = 9; bglum = 10; fglum = 4; break;
+    case 'b' | 0x80: opt.hue = (opt.hue + 1) & 15; break;
+    case 'B' | 0x80: opt.hue = (opt.hue - 1) & 15; break;
+    case 'l' | 0x80: opt.bglum = (opt.bglum + 2) & 15; break;
+    case 'L' | 0x80: opt.bglum = (opt.bglum - 2) & 15; break;
+    case 'f' | 0x80: opt.fglum = (opt.fglum + 2) & 15; break;
+    case 'F' | 0x80: opt.fglum = (opt.fglum - 2) & 15; break;
+    case 'r' | 0x80: opt.hue = 9; opt.bglum = 10; opt.fglum = 4; break;
     default: return 0;
     }
     colors();
@@ -408,23 +410,17 @@ static void resume(void)
 
 static void menuInfo(void);
 static void menuConnect(void);
-/* the other emulation, now (record 2 is in while connected; offline it's what the next connection starts with) */
-static void menuEmul(void)
-{
-    GotoFirstMenu();
-    emul ^= 1;
-    if (online)
-        term_reset();
-    resume();
-}
-
 static void menuDisconnect(void);
 static void menuQuit(void);
-static void menuEmul(void);
+static void menuOptions(void);
 
-static struct menu geosMenu = {
+/* its first item, then up to DA_MAX desk accessories (da_scan fills them in) */
+struct menu geosMenu = {
     { 0, 0, 0, 0 }, 1 | VERTICAL,
-    { { "FujiNet Terminal info", MENU_ACTION, menuInfo } }
+    {
+        { "FujiNet Terminal info", MENU_ACTION, menuInfo },
+        { 0 }, { 0 }, { 0 }, { 0 }, { 0 }, { 0 }, { 0 }, { 0 }
+    }
 };
 
 static struct menu fileMenu = {
@@ -436,15 +432,9 @@ static struct menu fileMenu = {
     }
 };
 
-static void menuDelete(void);
-
-/* the emulation, DELETE: the items name what choosing them gives */
 static struct menu termMenu = {
-    { 0, 0, 0, 0 }, 2 | VERTICAL,
-    {
-        { "", MENU_ACTION, menuEmul },
-        { "", MENU_ACTION, menuDelete },
-    }
+    { 0, 0, 0, 0 }, 1 | VERTICAL,
+    { { "options...", MENU_ACTION, menuOptions } }
 };
 
 static struct menu mainMenu = {
@@ -458,8 +448,6 @@ static struct menu mainMenu = {
 
 static void open_menu(void)
 {
-    termMenu.items[0].name = emul == E_VT100 ? "ADM-3A emulation" : "VT100 emulation";
-    termMenu.items[1].name = del_bs ? "DELETE sends DEL" : "DELETE sends BS";
     suspend();
     ui_menu(&mainMenu);
 }
@@ -478,10 +466,32 @@ static void menuConnect(void)
     resume();
 }
 
-static void menuDelete(void)
+/* the options dialog (record 1), then the terminal's record back: another emulation resets it */
+static void menuOptions(void)
 {
+    unsigned char e = emul;
     GotoFirstMenu();
-    del_bs ^= 1;
+    if (load(1))
+        opts_dialog();
+    if (online && load(2))
+        term_opts(e != emul);
+    resume();
+}
+
+/* a desk accessory (da_pick: da_item its menu item): GEOS keeps the program's memory and vectors meanwhile. The
+   frame counter stops first: it's in the memory GEOS saves to its swap file and reads back to check, and a counter
+   changing in between made that check fail (WR_VER_ERR) */
+void da_run(void)
+{
+    unsigned char err;
+    GotoFirstMenu();
+    frames_off();
+    err = GetFile(0, DA_NAMES + (da_item - 1) * 17, 0, 0, 0);
+    frames_on();
+    if (err) {
+        sprintf(line, "Disk error %d", err);
+        ui_message(line, DA_NAMES + (da_item - 1) * 17);
+    }
     resume();
 }
 
@@ -517,14 +527,22 @@ static void click(void)
         open_menu();
 }
 
+/* term.cfg's FARBSS: zeroed here, as cc65's start-up zeroes BSS */
+extern char _FARBSS_RUN__[], _FARBSS_SIZE__[];
+
 void main(int argc, char *argv[])
 {
+    memset(_FARBSS_RUN__, 0, (unsigned)_FARBSS_SIZE__);
     (void)argc;
     strncpy(progname, argv[0], sizeof(progname) - 1);
     if (!fn_present()) {
         fn_error = FN_NODRIVER;
         ui_error("FujiNet Terminal can't start.");
         EnterDeskTop();
+    }
+    if (load(1)) {          /* the saved options, the desk accessories */
+        opts_load();
+        da_scan();
     }
     colors();
     scr_clear();            /* (rows in screen order) */

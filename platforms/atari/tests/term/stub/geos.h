@@ -13,6 +13,7 @@
 #define KEY_DELETE 29
 #define KEY_RIGHT 30
 #define __fastcall__
+struct menu { int dummy; };     /* (term.h declares geosMenu) */
 
 /* and POKEY's registers emu.c uses */
 extern unsigned char pokey_[16];

@@ -4,7 +4,8 @@
  *
  *   build/emu OUTDIR FILE...    each FILE in turn (in 255-byte reads, as term.c does); after each, the screen copy
  *                               to OUTDIR/nNN.scr: 24 rows of 80 glyphs and 80 attributes, then the cursor's row,
- *                               column and wrap_next. ADM=1 in the environment: ADM-3A, not VT100.
+ *                               column and wrap_next. ADM=1 in the environment: ADM-3A, not VT100; OPTS=lf_cr,
+ *                               strip,nowrap,flash,nobell: those options (term.h's opts_t) set
  *   build/emu --keypad          what each CX-85 key sends (keypad()), in VT100 numeric and application mode and
  *                               ADM-3A, the port values faked as the Altirra manual gives them
  */
@@ -20,8 +21,9 @@ unsigned scr_frames;
 const unsigned char vt_gfx[32] = {32, 6, 0, 128, 129, 130, 131, 7, 8, 132, 133, 3, 5, 17, 26, 19,
                                   15, 16, 20, 21, 25, 1, 4, 24, 23, 124, 9, 10, 11, 12, 13, 14};
 unsigned char srow[ROWS], cur_r, cur_c, cur_attr, wrap_next, kind, emul = E_VT100, cursor_off;
-unsigned char del_bs, skipping, skip_caret, sh_row, sh_from, sh_to, emu_gfx;
+unsigned char skipping, skip_caret, sh_row, sh_from, sh_to, emu_gfx, bell_len;
 unsigned bell_at, skip_at;
+opts_t opt = { OPTS_VERSION, 0, 0, 0, 0, 0, 0, 1, 0, 9, 10, 4 };     /* term.c's defaults */
 char name[40], line[64];
 
 void scr_putc(unsigned char g) { (void)g; }
@@ -30,6 +32,8 @@ void scr_scroll(void) {}
 void scr_rscroll(void) {}
 void sh_draw(void) {}
 void draw_cell(unsigned char r, unsigned char c, unsigned char inv) { (void)r; (void)c; (void)inv; }
+void cursor(unsigned char on) { (void)on; }
+void scr_color(unsigned char bg, unsigned char fg) { (void)bg; (void)fg; }
 unsigned char *chr_at(unsigned char r) { return SH_CHR + srow[r] * COLS; }
 unsigned char *atr_at(unsigned char r) { return SH_ATR + srow[r] * COLS; }
 
@@ -137,6 +141,13 @@ int main(int argc, char **argv)
     memset(SH_CHR, ' ', COLS * ROWS);
     if (getenv("ADM") && *getenv("ADM") == '1')
         emul = E_ADM3A;
+    if (getenv("OPTS")) {
+        const char *o = getenv("OPTS");
+        opt.lf_cr = strstr(o, "lf_cr") != 0;
+        opt.strip = strstr(o, "strip") != 0;
+        opt.wrap = strstr(o, "nowrap") == 0;
+        opt.bell = strstr(o, "flash") ? 1 : strstr(o, "nobell") ? 2 : 0;
+    }
     term_reset();
     for (a = 2; a < argc; ++a) {
         FILE *f = fopen(argv[a], "rb");

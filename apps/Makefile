@@ -42,6 +42,10 @@ $(BUILD)/fn_server: FORCE | $(BUILD)
 $(ICONS)/%.raw: icons/%.txt ../tools/mkicon.py | $(ICONS)
 	$(PYTHON) ../tools/mkicon.py raw $< $@
 
+# the prefs files' icons (common/prefs.c: FujiNet Prefs; term/opts.c: Terminal Prefs)
+$(ICONS)/%_icon.h: icons/%.txt ../tools/mkicon.py | $(ICONS)
+	$(PYTHON) ../tools/mkicon.py array $< $@ $*_icon
+
 # the Weather app's pictures
 $(ICONS)/wx.h: icons/wx.txt ../tools/mkicon.py | $(ICONS)
 	$(PYTHON) ../tools/mkicon.py c $< $@
@@ -51,7 +55,7 @@ $(BUILD)/fonts.cvt: $(GEOS_ATARI)/kernal/bswfont/bswfont.s ../tools/mkfont.py ..
                     ../server/geosnet/regional.py | $(BUILD)
 	$(PYTHON) ../tools/mkfont.py $< $@
 
-$(BUILD)/common.lib: $(LIBSRC) $(HEADERS) $(BUILD)/fn_server | $(BUILD)
+$(BUILD)/common.lib: $(LIBSRC) $(HEADERS) $(ICONS)/prefs_icon.h $(BUILD)/fn_server | $(BUILD)
 	mkdir -p $(BUILD)/lib
 	rm -f $@ $(BUILD)/lib/*.o
 	for f in $(LIBSRC); do $(CL65) $(CFLAGS) -c -o $(BUILD)/lib/$$(basename $$f).o $$f || exit 1; done
@@ -72,21 +76,23 @@ $(BUILD)/vtfont.s: term/font/vt.fnt ../tools/mkvtfont.py | $(BUILD)
 TERM_SRC = term/screen.c term/screen.s term/shadow.s $(BUILD)/vtfont.s
 
 # A VLIR program (term/term.h): record 1's files (and the password dialog, its own copy) and record 2's compiled
-# into OVERLAY1 and OVERLAY2; term.cfg puts the C stack in FREE_RAM. grc65 is run here, not by cl65, which would
+# into OVERLAY1 and OVERLAY2; term.cfg puts the C stack in FREE_RAM, and the program's C files' zeroed data
+# (--bss-name FARBSS: not the library's) after it. grc65 is run here, not by cl65, which would
 # write term/term.h over the program's own
-TERM_REC1 = term/conn.c common/password.c
+TERM_REC1 = term/conn.c term/opts.c common/password.c
 TERM_REC2 = term/emu.c term/vt.s
 term: $(BUILD)/term.cvt
 $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/screen.c term/screen.s term/screen.h term/shadow.s \
-                   $(TERM_REC1) $(TERM_REC2) $(BUILD)/vtfont.s $(ICONS)/term.raw $(COMMON) $(TRANSPORT) $(HEADERS) \
+                   $(TERM_REC1) $(TERM_REC2) $(BUILD)/vtfont.s $(ICONS)/term.raw $(ICONS)/termprefs_icon.h $(COMMON) \
+                   $(TRANSPORT) $(HEADERS) \
                    | $(BUILD)
 	grc65 -t $(TARGET) -o $(BUILD)/termres.h -s $(BUILD)/termres.s term/term.grc
 	mkdir -p $(BUILD)/term
-	for f in $(TERM_REC1); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY1 --rodata-name OVERLAY1 -c \
+	for f in $(TERM_REC1); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY1 --rodata-name OVERLAY1 --bss-name FARBSS -c \
 	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
-	for f in $(TERM_REC2); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY2 --rodata-name OVERLAY2 -c \
+	for f in $(TERM_REC2); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY2 --rodata-name OVERLAY2 --bss-name FARBSS -c \
 	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
-	$(CL65) $(CFLAGS) -I term -I $(BUILD) -C term/term.cfg -m $(BUILD)/term.map -Ln $(BUILD)/term.lbl -o $@ \
+	$(CL65) $(CFLAGS) -I term -I $(BUILD) -C term/term.cfg --bss-name FARBSS -m $(BUILD)/term.map -Ln $(BUILD)/term.lbl -o $@ \
 	    $(BUILD)/termres.s term/term.c $(TERM_SRC) $(BUILD)/term/*.o $(TRANSPORT) $(COMMON)
 	rm -f term/*.o common/*.o transport/*/*.o $(BUILD)/*.o
 

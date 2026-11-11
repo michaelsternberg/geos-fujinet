@@ -3,10 +3,12 @@
 ;
 ;   sh_ptrs                (asm) ptr3: the glyphs of the copy's row X, sreg: its attributes; A, Y changed
 ;   sh_draw()              cells sh_from..sh_to-1 of row sh_row drawn from the copy (C: set those first)
+;   da_pick                a desk accessory's item in the geos menu: GEOS gives the item's number in A, which C
+;                          doesn't see: it's put in da_item for term.c's da_run
 
         .include "zeropage.inc"
-        .import _srow, _scr_putc, _scr_row, _scr_col, _scr_attr
-        .export sh_ptrs, _sh_draw, _sh_row, _sh_from, _sh_to
+        .import _srow, _scr_putc, _scr_row, _scr_col, _scr_attr, _da_item, _da_run
+        .export sh_ptrs, _sh_draw, _sh_row, _sh_from, _sh_to, _da_pick
 
 SH_CHR  = $6000
 SH_ATR  = SH_CHR + 80 * 24
@@ -62,3 +64,8 @@ _sh_draw:
         iny
         bne @loop
 @done:  rts
+
+; void da_pick(void)
+_da_pick:
+        sta _da_item
+        jmp _da_run

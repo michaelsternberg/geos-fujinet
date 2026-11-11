@@ -3,6 +3,7 @@
 
     mkicon.py raw ART.txt OUT.raw          a 24x21 file icon (63 bytes) for grc65's `icon "OUT.raw"`
     mkicon.py c ART.txt OUT.h NAME...      C arrays of compacted bitmaps for BitmapUp, one per art block
+    mkicon.py array ART.txt OUT.h NAME     a 24x21 file icon as a C array (63 bytes), for a file a program saves
 
 An art file holds blocks: a line `= name` then the rows (all as wide, a multiple of 8 pixels).
 """
@@ -85,6 +86,18 @@ def main():
             for k in range(0, len(data), 16):
                 out.append("    " + ", ".join(f"0x{b:02x}" for b in data[k:k + 16]) + ",")
             out.append("};")
+        open(sys.argv[3], "w").write("\n".join(out) + "\n")
+    elif mode == "array":
+        name = sys.argv[4]
+        rows = next(iter(blocks.values()))
+        if len(rows) != 21 or len(rows[0]) != 24:
+            raise SystemExit(f"{art}: a file icon is 24x21, this is {len(rows[0])}x{len(rows)}")
+        data = to_bytes(rows)
+        out = ["/* made by tools/mkicon.py from " + art.split("/")[-1] + ": a file icon for the header block */",
+               f"static const unsigned char {name}[63] = {{"]
+        for k in range(0, 63, 15):
+            out.append("    " + ", ".join(f"0x{b:02x}" for b in data[k:k + 15]) + ",")
+        out.append("};")
         open(sys.argv[3], "w").write("\n".join(out) + "\n")
     else:
         raise SystemExit(__doc__)
