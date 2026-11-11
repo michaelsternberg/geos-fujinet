@@ -49,6 +49,19 @@
 #define PORTA (*(volatile unsigned char *)0xd300)
 #endif
 
+/* Built twice for the program (term.h): -DEMU_VT, record 2, VT100 only; -DEMU_ADM, record 4, ADM-3A only (their
+   public names given a prefix each: the Makefile). Neither (the PC test harness): both, chosen by emul. */
+#if defined(EMU_VT)
+#define VT 1
+#elif defined(EMU_ADM)
+#define VT 0
+#else
+#define VT (emul == E_VT100)
+#endif
+#if defined(EMU_VT) || defined(EMU_ADM)
+#pragma warn (unreachable-code, off)    /* (the other emulation's branches, dropped) */
+#endif
+
 /* vt.s */
 unsigned char __fastcall__ emu_text(const unsigned char *p, unsigned char n);
 extern unsigned char emu_gfx;
@@ -56,8 +69,13 @@ extern unsigned char emu_gfx;
 enum { S_GROUND, S_ESC, S_CSI, S_CHARSET, S_HASH, S_OSC, S_OSC_ESC, S_ESC_INTER,
        S_ROW, S_COL, S_ATTR_ON, S_ATTR_OFF, S_ADM_CSI };
 #define NPAR 8
-static unsigned char state, row, inter;
-static unsigned char par[NPAR], npar, priv;
+static unsigned char state;
+#ifndef EMU_VT
+static unsigned char row;                /* (ADM-3A: ESC = row col) */
+#endif
+#ifndef EMU_ADM
+static unsigned char inter, par[NPAR], npar, priv;  /* (VT100: an escape sequence) */
+#endif
 static unsigned char top, bot = ROWS - 1;       /* the scrolling region */
 static unsigned char origin, autowrap = 1, insert, newline_mode, ckm, kpam;
 static unsigned char g[2], gl;                  /* G0, G1: line drawing; which one's in use */
@@ -104,6 +122,7 @@ static void scroll_down(unsigned char t, unsigned char b)
     scr_rscroll();
 }
 
+#ifndef EMU_ADM
 /* rows t..b n rows up (or down): n rows at once, the display list rewritten once (screen.s's scr_count) */
 static void scroll_rows(unsigned char t, unsigned char b, unsigned char n, unsigned char down)
 {
@@ -143,6 +162,7 @@ static void scroll_rows(unsigned char t, unsigned char b, unsigned char n, unsig
     else
         scr_scroll();
 }
+#endif
 
 /* down a line: at the bottom of the scrolling region it scrolls */
 static void ind(void)
@@ -153,6 +173,7 @@ static void ind(void)
         ++cur_r;
 }
 
+#ifndef EMU_ADM
 static void ri(void)
 {
     if (cur_r == top)
@@ -160,6 +181,7 @@ static void ri(void)
     else if (cur_r)
         --cur_r;
 }
+#endif
 
 /* n characters at the cursor in (blanks) or out (the rest of the line moves) */
 static void ins_chars(unsigned char n)
@@ -174,6 +196,7 @@ static void ins_chars(unsigned char n)
     draw(cur_r, cur_c, COLS);
 }
 
+#ifndef EMU_ADM
 static void del_chars(unsigned char n)
 {
     unsigned char *p = chr_at(cur_r) + cur_c, *a = atr_at(cur_r) + cur_c, k = COLS - cur_c;
@@ -185,6 +208,7 @@ static void del_chars(unsigned char n)
     memset(a + k - n, 0, n);
     draw(cur_r, cur_c, COLS);
 }
+#endif
 
 /* a glyph (screen.s's font) at the cursor, the slow way: after the last column, in insert mode, from UTF-8 */
 static void put_glyph(unsigned char c)
@@ -251,6 +275,28 @@ static void set_gfx(void)
     emu_gfx = g[gl];
 }
 
+static void save_cursor(void)
+{
+    sv_r = cur_r; sv_c = cur_c; sv_attr = cur_attr;
+    sv_g0 = g[0]; sv_g1 = g[1]; sv_gl = gl; sv_origin = origin;
+}
+
+/* a terminal as it is when switched on (both emulations: what they share) */
+static void vt_reset(void)
+{
+    top = 0;
+    bot = ROWS - 1;
+    origin = insert = newline_mode = ckm = kpam = 0;
+    autowrap = opt.wrap;
+    g[0] = g[1] = gl = 0;
+    set_gfx();
+    cur_attr = 0;
+    cursor_off = 0;
+    memset(tabs, 0x80, sizeof(tabs));   /* every 8 columns */
+    save_cursor();
+}
+
+#ifndef EMU_VT
 /* ---------------------------------------------------------------- ADM-3A */
 
 static void adm_attr(unsigned char n, unsigned char on)
@@ -340,6 +386,9 @@ static void adm_byte(unsigned char c)
     state = S_GROUND;
 }
 
+#endif
+
+#ifndef EMU_ADM
 /* ---------------------------------------------------------------- UTF-8 (VT100) */
 
 /* A host with a UTF-8 locale sends UTF-8 whatever TERM says (apt's progress bar: U+2588...). A character is one cell,
@@ -469,31 +518,11 @@ static void cup(unsigned char r, unsigned char c)  /* 1-based */
     cur_c = c > COLS ? COLS - 1 : c - 1;
 }
 
-static void save_cursor(void)
-{
-    sv_r = cur_r; sv_c = cur_c; sv_attr = cur_attr;
-    sv_g0 = g[0]; sv_g1 = g[1]; sv_gl = gl; sv_origin = origin;
-}
-
 static void restore_cursor(void)
 {
     cur_r = sv_r; cur_c = sv_c; cur_attr = sv_attr;
     g[0] = sv_g0; g[1] = sv_g1; gl = sv_gl; origin = sv_origin;
     set_gfx();
-}
-
-static void vt_reset(void)
-{
-    top = 0;
-    bot = ROWS - 1;
-    origin = insert = newline_mode = ckm = kpam = 0;
-    autowrap = opt.wrap;
-    g[0] = g[1] = gl = 0;
-    set_gfx();
-    cur_attr = 0;
-    cursor_off = 0;
-    memset(tabs, 0x80, sizeof(tabs));   /* every 8 columns */
-    save_cursor();
 }
 
 static void sgr(void)
@@ -789,14 +818,22 @@ static void vt_byte(unsigned char c)
     }
 }
 
+#endif
+
 /* ---------------------------------------------------------------- both */
 
 void term_byte(unsigned char c)
 {
+#if defined(EMU_VT)
+    vt_byte(c);
+#elif defined(EMU_ADM)
+    adm_byte(c);
+#else
     if (emul == E_VT100)
         vt_byte(c);
     else
         adm_byte(c);
+#endif
 }
 
 void term_bytes(const unsigned char *p, unsigned char n)
@@ -865,7 +902,7 @@ static unsigned char out[3];
 /* an arrow: VT100 ESC [ x (ESC O x in cursor key mode), ADM-3A its control code */
 static unsigned char arrow(unsigned char x, unsigned char adm)
 {
-    if (emul != E_VT100) {
+    if (!VT) {
         out[0] = adm;
         return 1;
     }
@@ -908,7 +945,7 @@ void keypad(void)
         if (!k && POT3 > 100)
             k = KP_PF1;                 /* ESCAPE */
         if (k >= KP_PF1) {
-            if (emul == E_VT100) {
+            if (VT) {
                 out[0] = 27;
                 out[1] = 'O';
                 out[2] = 'P' + k - KP_PF1;
@@ -919,7 +956,7 @@ void keypad(void)
                     out[0] = 8;
                 tx(out, 1);
             }
-        } else if (emul == E_VT100 && kpam) {
+        } else if (VT && kpam) {
             out[0] = 27;
             out[1] = 'O';
             out[2] = kp_app[k];
@@ -992,7 +1029,7 @@ void key_send(unsigned char k)
     case KEY_F2:
     case KEY_F3:
     case KEY_F4:
-        if (emul != E_VT100)
+        if (!VT)
             return;
         out[0] = 27;
         out[1] = 'O';

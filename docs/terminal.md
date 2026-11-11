@@ -210,10 +210,10 @@ The README states this plainly.
 
 ## Program structure
 
-- The program is a cc65 GEOS VLIR application (`apps/term/`, `term/term.h`). Records 1 and 2 take turns in one 8K overlay area, $4000–$5FFF; `load()` in `term.c` reads one in with `OpenRecordFile`/`PointRecord`/`ReadRecord` on the program's own file.
+- The program is a cc65 GEOS VLIR application (`apps/term/`, `term/term.h`). Records 1 to 4 take turns in one 8K overlay area, $4000–$5FFF; `load()` in `term.c` reads one in with `OpenRecordFile`/`PointRecord`/`ReadRecord` on the program's own file.
   - **Record 0 (`term.c`, `shadow.s`):** the main loop, menus, the screen copy, the FujiNet calls (`common/`), `screen.s` and the font. It ends at about $3C10 and must stay below $4000.
   - **Record 1 (`conn.c`, `pb.c`, plus its own copy of `common/uilist.c`):** the connect dialog, the devicespec, the phone book's screen and file. (The password dialog, `common/password.c`, is the library's, in record 0.)
-  - **Record 2 (`emu.c`, `vt.s`):** the terminal (VT100 and ADM-3A) and the keys. It's in memory whenever the program is connected. 6K so far.
+  - **Records 2 and 4 (`emu.c`, `vt.s`):** the terminal and the keys, built twice: record 2 VT100 only (`-DEMU_VT`), record 4 ADM-3A only (`-DEMU_ADM`). The session's is in memory whenever the program is connected (`EMU_REC` in `term.c`). Their public names get a prefix each (`v_`, `a_`: the Makefile's `EMU_SYMS`) so that both link, and each record starts with a jump table (`emujump.s`, segments `JUMP2`/`JUMP4` in `term.cfg`); record 0 calls those addresses (`emucall.s`). The PC test harness builds `emu.c` with neither, both emulations chosen by `emul` as before.
   - **Memory:**
     - The C stack is in FREE_RAM, $7400–$77FF, after the display list (`term/term.cfg`, cc65's `geos-cbm.cfg` with the stack moved). That leaves $7900 for a printer driver.
     - Data (BSS) stays in record 0 even for code in records 1 and 2, so it survives the switches.
@@ -365,10 +365,10 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
     - others `?`, and `??` past U+FFFF (emoji: two columns to the host).
   - **Tested** with an apt-like progress line and a sample of each kind: the PC harness, and the Atari's screen copy compared with it.
 
-**Memory** (after the cleanup below):
-- Record 0 ends at $3D0F (limit $4000: **750 bytes left**).
-- Records 1, 2 and 3 have 8K each: record 1 (connecting, the phone book) uses 6.1K (1.9K left); record 2 (the terminal) 8.0K, **full** (212 bytes left); record 3 (the options and entry dialogs, the encryption) 6.6K (1.4K left).
-- FARBSS (the program's zeroed data) is 1,343 bytes of its 2K (700 left).
+**Memory** (after the cleanup below, the login prompts, help -> keys..., and ADM-3A in a record of its own):
+- Record 0 ends at $3DC5 (limit $4000: **570 bytes left**).
+- Records 1 to 4 have 8K each: record 1 (connecting, the phone book) 6.3K (1.7K left); record 2 (VT100) 7.0K (**1.0K left**, was 212 bytes with ADM-3A in it); record 3 (the dialogs, the encryption, help) 7.7K (280 bytes left); record 4 (ADM-3A) 3.4K (4.7K left).
+- FARBSS (the program's zeroed data) is 1,424 bytes of its 2K (620 left).
 
 **Cleanup** (after the phone book):
 - `common/fujinet.c` split: the FujiNet device's commands (`fujinet.c`), N1:'s (`net.c`) and HTTP (`http.c`) are modules of their own, so a program links only what it calls. The terminal calls only N1:, and record 0 lost 1.7K. `ui_wrap` went to `common/uiwrap.c` (News and Weather).
@@ -459,7 +459,7 @@ For users writing in a language beyond ASCII. Today UTF-8 letters lose their acc
 - [ ] **The colour keys** (OPTION+B, L, F, R) move into the options dialog, freeing OPTION+letters. The dialog already saves the colours.
 - **Without it:** the shell's tab completion: type up to the first accented letter, then TAB.
 - **Assumes a UTF-8 host,** the default on Linux for years. ISO 8859-2 hosts would need a setting; left out unless someone needs it.
-- **Memory:** record 2 is nearly full, so the UTF-8 mapping, the keys and the option go in a record of their own.
+- **Memory:** ADM-3A moved to its own record (4), leaving record 2 (VT100, where UTF-8 arrives and the keys are) 1K for the letters' mapping and keys; their glyphs go in the font (record 0), the option in the options dialog (record 3, 280 bytes left).
 
 ## File transfer module (after the phone book)
 

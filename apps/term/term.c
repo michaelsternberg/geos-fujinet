@@ -183,6 +183,9 @@ static void disk_error(unsigned char err, const char *what, const char *file)
 static char progname[17];
 static unsigned char loaded;
 
+/* the terminal's record: 2 VT100, 4 ADM-3A (term.h) */
+#define EMU_REC (emul == E_VT100 ? 2 : 4)
+
 static unsigned char load(unsigned char rec)
 {
     unsigned char err;
@@ -611,7 +614,7 @@ static void menuOptions(void)
                 ui_message("Couldn't save the options", "on the disk.");
         }
     }
-    if (online && load(2))
+    if (online && load(EMU_REC))
         term_opts(e != emul);
     back();
 }
@@ -645,7 +648,7 @@ static void menuSend(void)
     GotoFirstMenu();
     if (online && load(3)) {
         pb_send();
-        load(2);
+        load(EMU_REC);
     }
     back();
 }
@@ -657,7 +660,7 @@ static void menuKeys(void)
     if (load(3))
         keys_help();
     if (online)
-        load(2);
+        load(EMU_REC);
     back();
 }
 
@@ -736,7 +739,7 @@ static void do_action(void)
         ok = 0;
     }
     memset(url, 0, URL_SIZE);           /* a password in it */
-    if (ok && !load(2)) {               /* the terminal's record: without it no connection */
+    if (ok && !load(EMU_REC)) {               /* the terminal's record: without it no connection */
         n_close();
         ok = 0;
     }

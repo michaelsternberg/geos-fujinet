@@ -1,4 +1,4 @@
-; FujiNet Terminal (record 2): the fast path for what arrived (emu.c's term_bytes). Text is most of it: a run of
+; FujiNet Terminal (records 2 and 4: assembled for each, -D EMU_ADM for 4): the fast path for what arrived (emu.c's term_bytes). Text is most of it: a run of
 ; printable characters is put in the screen copy and drawn here, without C's call per character.
 ;
 ;   emu_text(p, n)   p[0..n-1] from the cursor on, while they're printable (32-126): into the screen copy (as
@@ -14,12 +14,22 @@
         .import _cur_r, _cur_c, _cur_attr, _wrap_next, _scr_row, _scr_col, _scr_attr, _scr_putc
         .import _vt_font, _vt_gfx, _scr_rowlo, _scr_rowhi
         .import sh_ptrs, popax
+; (the names emu.c has in each record: the Makefile's v_ and a_ prefixes)
+.ifdef EMU_ADM
+        .define _emu_text _a_emu_text
+        .define _emu_gfx _a_emu_gfx
+        .define OVERLAY "OVERLAY4"
+.else
+        .define _emu_text _v_emu_text
+        .define _emu_gfx _v_emu_gfx
+        .define OVERLAY "OVERLAY2"
+.endif
         .export _emu_text, _emu_gfx
 
 COLS    = 80
 GLYPHS  = 136                   ; screen.s's font: 8 planes of GLYPHS bytes, the glyph in both nibbles
 
-        .bss
+        .segment "FARBSS"               ; (the program's zeroed data: term.cfg)
 _emu_gfx:       .res 1          ; DEC line drawing for 95-126
 count:          .res 1
 took:           .res 1
@@ -29,7 +39,7 @@ inv2:           .res 1          ; $ff inverse
 ul2:            .res 1          ; $ff underline
 pair:           .res 8
 
-        .segment "OVERLAY2"
+        .segment OVERLAY
 
 ; the glyph for character A: C clear, A the glyph; C set: not printable (X changed)
 glyph:  cmp #32

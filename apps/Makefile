@@ -73,7 +73,7 @@ $(foreach a,$(APPS),$(eval $(call app,$(a))))
 $(BUILD)/vtfont.s: term/font/vt.fnt ../tools/mkvtfont.py | $(BUILD)
 	$(PYTHON) ../tools/mkvtfont.py $< $@
 
-TERM_SRC = term/screen.c term/screen.s term/shadow.s $(BUILD)/vtfont.s
+TERM_SRC = term/screen.c term/screen.s term/shadow.s term/emucall.s $(BUILD)/vtfont.s
 
 # A VLIR program (term/term.h): record 1's files (and the list's, its own copy), record 2's and record 3's compiled
 # into OVERLAY1, OVERLAY2 and OVERLAY3 (the password dialog is the library's, in record 0); term.cfg puts the C stack in FREE_RAM, and the program's C files' zeroed data
@@ -81,10 +81,15 @@ TERM_SRC = term/screen.c term/screen.s term/shadow.s $(BUILD)/vtfont.s
 # write term/term.h over the program's own
 TERM_REC1 = term/conn.c term/pb.c common/uilist.c
 TERM_REC3 = term/opts.c term/pbedit.c term/crypt.c term/help.c
-TERM_REC2 = term/emu.c term/vt.s
+# records 2 and 4: the terminal, emu.c and vt.s built twice, VT100 only and ADM-3A only, their public names prefixed
+# (v_, a_) so that both link; record 0 calls them through each record's jump table (term/emujump.s, emucall.s)
+TERM_REC2 = term/emu.c term/vt.s term/emujump.s
+EMU_SYMS  = term_byte term_bytes term_skipped term_opts term_reset keypad key_send emu_text emu_gfx
+EMU_VT    = -DEMU_VT $(foreach s,$(EMU_SYMS),-D$(s)=v_$(s))
+EMU_ADM   = -DEMU_ADM $(foreach s,$(EMU_SYMS),-D$(s)=a_$(s))
 term: $(BUILD)/term.cvt
 $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/screen.c term/screen.s term/screen.h term/shadow.s \
-                   $(TERM_REC1) $(TERM_REC2) $(TERM_REC3) $(BUILD)/vtfont.s $(ICONS)/term.raw $(ICONS)/termprefs_icon.h $(ICONS)/phonebook_icon.h $(COMMON) \
+                   term/emucall.s $(TERM_REC1) $(TERM_REC2) $(TERM_REC3) $(BUILD)/vtfont.s $(ICONS)/term.raw $(ICONS)/termprefs_icon.h $(ICONS)/phonebook_icon.h $(COMMON) \
                    $(TRANSPORT) $(HEADERS) \
                    | $(BUILD)
 	grc65 -t $(TARGET) -o $(BUILD)/termres.h -s $(BUILD)/termres.s term/term.grc
@@ -92,8 +97,14 @@ $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/scre
 	rm -f $(BUILD)/term/*.o
 	for f in $(TERM_REC1); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY1 --rodata-name OVERLAY1 --bss-name FARBSS -c \
 	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
-	for f in $(TERM_REC2); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY2 --rodata-name OVERLAY2 --bss-name FARBSS -c \
-	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
+	$(CL65) $(CFLAGS) -I term --code-name OVERLAY2 --rodata-name OVERLAY2 --bss-name FARBSS $(EMU_VT) -c \
+	    -o $(BUILD)/term/emu-vt.o term/emu.c
+	$(CL65) $(CFLAGS) -I term --code-name OVERLAY4 --rodata-name OVERLAY4 --bss-name FARBSS $(EMU_ADM) -c \
+	    -o $(BUILD)/term/emu-adm.o term/emu.c
+	$(CL65) -t $(TARGET) -c -o $(BUILD)/term/vt-vt.o term/vt.s
+	$(CL65) -t $(TARGET) --asm-define EMU_ADM -c -o $(BUILD)/term/vt-adm.o term/vt.s
+	$(CL65) -t $(TARGET) -c -o $(BUILD)/term/jump-vt.o term/emujump.s
+	$(CL65) -t $(TARGET) --asm-define EMU_ADM -c -o $(BUILD)/term/jump-adm.o term/emujump.s
 	for f in $(TERM_REC3); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY3 --rodata-name OVERLAY3 --bss-name FARBSS -c \
 	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
 	$(CL65) $(CFLAGS) -I term -I $(BUILD) -C term/term.cfg --bss-name FARBSS -m $(BUILD)/term.map -Ln $(BUILD)/term.lbl -o $@ \

@@ -5,9 +5,12 @@
  *             (its screen, its file)
  *   record 3  opts.c, pbedit.c, crypt.c: the options dialog and file, the desk accessories' names; the phone
  *             book's entry dialog, its saved passwords (the master password)
- *   record 2  emu.c, vt.s: the terminal (VT100, ADM-3A), what arrived; the keys
- * Records 1, 2 and 3 take turns in the same memory (the overlay area: term.grc's overlaysize, below $6000; the C
- * stack is in FREE_RAM, term.cfg). Record 2 is in while connected: term.c's load() brings them in. Only record 0's
+ *   record 2  emu.c, vt.s built for VT100: the terminal, what arrived; the keys
+ *   record 4  emu.c, vt.s built for ADM-3A (the same functions: record 0 calls them through the jump table at
+ *             the start of either, emujump.s and emucall.s)
+ * Records 1 to 4 take turns in the same memory (the overlay area: term.grc's overlaysize, below $6000; the C
+ * stack is in FREE_RAM, term.cfg). Record 2 or 4 (the session's emulation) is in while connected: term.c's load()
+ * brings them in. Only record 0's
  * code loads a record: code in an overlay that did would be overwritten under itself. The phone book's handlers
  * (record 1) ask record 0 with pb_action instead.
  */
@@ -181,7 +184,7 @@ unsigned char opts_save(void);
 void opts_load(void);
 void da_scan(void);
 
-/* record 2: what arrived; the emulation reset; what a key (GEOS's keyData) sends */
+/* record 2 or 4 (emucall.s): what arrived; the emulation reset; what a key (GEOS's keyData) sends */
 void term_bytes(const unsigned char *p, unsigned char n);
 void term_byte(unsigned char c);
 void term_reset(void);
