@@ -27,7 +27,7 @@ static unsigned blink_at;
 /* the options: the session's (opts.c reads the saved ones), and the defaults for new phone book entries */
 opts_t opt = { OPTS_VERSION, 0, 0, 0, 0, 0, 0, 1, 0, 9, 10, 4 };
 opts_t opt_def;
-unsigned char pb_active, pb_action, pb_sel;
+unsigned char pb_active, pb_action, pb_sel, sess_entry = 0xff, sess_opts;
 
 static unsigned char online;
 unsigned char kind, emul, skipping, bell_len, da_item;
@@ -79,7 +79,7 @@ static void status(void)
     if (online)
         strcat(strcat(strcat(strcpy(line, " FujiNet Terminal   "), name), "   "), emul == E_VT100 ? "VT100" : "ADM-3A");
     else
-        strcpy(line, " FujiNet Terminal   offline: RETURN connects");
+        strcpy(line, " FujiNet Terminal   offline: RETURN for the phone book");
     scr_attr = A_INVERSE;
     scr_row = STATUS_ROW;
     for (i = 0; i < COLS; ++i) {
@@ -137,10 +137,37 @@ static void clear_all(void)
 
 /* the connection */
 
+/* a new line for the terminal's own text (the whole screen scrolls: a session's scrolling region is over) */
+static void own_line(void)
+{
+    cur_c = wrap_next = 0;
+    if (cur_r == ROWS - 1)
+        scroll_up(0, ROWS - 1);
+    else
+        ++cur_r;
+}
+
+/* the session over: "--- disconnected from <name> ---" in inverse after the last of its output (not while GEOS has
+   the screen: a menu or dialog box, on the way to the phone book, which starts a new screen) */
 static void hangup(void)
 {
+    unsigned char c;
+    const char *p;
+
     n_close();
     online = 0;
+    if (!suspended) {
+        cursor(0);
+        if (cur_c || wrap_next)
+            own_line();
+        strcat(strcat(strcpy(line, "--- disconnected from "), name), " ---");
+        for (c = 0, p = line; *p && c < COLS; ++c, ++p) {
+            chr_at(cur_r)[c] = *p;
+            atr_at(cur_r)[c] = A_INVERSE;
+            draw_cell(cur_r, c, 0);
+        }
+        own_line();
+    }
     status();
 }
 
@@ -364,9 +391,37 @@ blink:
 
 /* keys */
 
+/* Too close (less than 3 steps apart), the text and the background (and GEOS's menus and dialog boxes, in the same
+   colours) can't be read: the text is moved 4 steps away then. The pointer (player 0, peach at start-up: lost on some
+   backgrounds) is the background's colour XOR $88: half the brightness range away from it, and the hue across the
+   colour wheel. */
+#define COLPM0 (*(volatile unsigned char *)0xd012)
+
+static unsigned char too_close(unsigned char a, unsigned char b)
+{
+    return (unsigned char)(a - b + 5) < 11;
+}
+
+/* a brightness stepped (by step, -2 or 2) past those too close to other's */
+void step_lum(unsigned char *v, unsigned char other, signed char step)
+{
+    do
+        *v = (*v + step) & 15;
+    while (too_close(*v, other));
+}
+
+/* the screen's colours, and the pointer's to go with them */
+void set_colors(unsigned char bg, unsigned char fg)
+{
+    scr_color(bg, fg);
+    COLPM0 = bg ^ 0x88;
+}
+
 void colors(void)
 {
-    scr_color(opt.hue << 4 | opt.bglum, opt.fglum);
+    if (too_close(opt.fglum, opt.bglum))
+        opt.fglum = (opt.bglum + 8) & 15;
+    set_colors(opt.hue << 4 | opt.bglum, opt.fglum);
 }
 
 /* the colour keys (OPTION+key: key | $80); 1 when it was one */
@@ -375,10 +430,10 @@ static unsigned char colorkey(unsigned char k)
     switch (k) {
     case 'b' | 0x80: opt.hue = (opt.hue + 1) & 15; break;
     case 'B' | 0x80: opt.hue = (opt.hue - 1) & 15; break;
-    case 'l' | 0x80: opt.bglum = (opt.bglum + 2) & 15; break;
-    case 'L' | 0x80: opt.bglum = (opt.bglum - 2) & 15; break;
-    case 'f' | 0x80: opt.fglum = (opt.fglum + 2) & 15; break;
-    case 'F' | 0x80: opt.fglum = (opt.fglum - 2) & 15; break;
+    case 'l' | 0x80: step_lum(&opt.bglum, opt.fglum, 2); break;
+    case 'L' | 0x80: step_lum(&opt.bglum, opt.fglum, -2); break;
+    case 'f' | 0x80: step_lum(&opt.fglum, opt.bglum, 2); break;
+    case 'F' | 0x80: step_lum(&opt.fglum, opt.bglum, -2); break;
     case 'r' | 0x80: opt.hue = 9; opt.bglum = 10; opt.fglum = 4; break;
     default: return 0;
     }
@@ -443,6 +498,7 @@ static void menuPhone(void);
 static void menuDisconnect(void);
 static void menuQuit(void);
 static void menuOptions(void);
+static void menuSend(void);
 
 /* its first item, then up to DA_MAX desk accessories (da_scan fills them in) */
 struct menu geosMenu = {
@@ -454,17 +510,20 @@ struct menu geosMenu = {
 };
 
 static struct menu fileMenu = {
-    { 0, 0, 0, 0 }, 3 | VERTICAL,
+    { 0, 0, 0, 0 }, 2 | VERTICAL,
     {
         { "phone book", MENU_ACTION, menuPhone },
-        { "disconnect", MENU_ACTION, menuDisconnect },
         { "quit", MENU_ACTION, menuQuit },
     }
 };
 
 static struct menu termMenu = {
-    { 0, 0, 0, 0 }, 1 | VERTICAL,
-    { { "options...", MENU_ACTION, menuOptions } }
+    { 0, 0, 0, 0 }, 3 | VERTICAL,
+    {
+        { "options...", MENU_ACTION, menuOptions },
+        { "send password", MENU_ACTION, menuSend },
+        { "disconnect", MENU_ACTION, menuDisconnect },
+    }
 };
 
 static struct menu mainMenu = {
@@ -498,16 +557,25 @@ static void menuInfo(void)
     back();
 }
 
-/* the options dialog (record 3) on the session's options: OK saves them as Terminal Prefs, the defaults for new
-   phone book entries; then the terminal's record back (another emulation resets it) */
+/* the options dialog (record 3) on the session's options: OK keeps them for its phone book entry (put there when
+   the phone book is read next), or, with no entry, saves them as Terminal Prefs, the defaults for new entries; then
+   the terminal's record back (another emulation resets it) */
 static void menuOptions(void)
 {
-    unsigned char e = emul;
+    unsigned char e = emul, entry = online && sess_entry != 0xff;
     GotoFirstMenu();
-    if (load(3) && opts_dialog(&opt, &emul, "Terminal options")) {
-        opt_def = opt;
-        if (opts_save())
-            ui_message("Couldn't save the options", "on the disk.");
+    if (entry)
+        strcat(strcpy(line, "Options for "), name);
+    else
+        strcpy(line, "Terminal options");
+    if (load(3) && opts_dialog(&opt, &emul, line)) {
+        if (entry) {
+            sess_opts = 1;
+        } else {
+            opt_def = opt;
+            if (opts_save())
+                ui_message("Couldn't save the options", "on the disk.");
+        }
     }
     if (online && load(2))
         term_opts(e != emul);
@@ -526,13 +594,28 @@ static void pb_enter(void)
         cursor(0);
         disconnect();
     }
+    set_colors(opt_def.hue << 4 | opt_def.bglum, opt_def.fglum);   /* the default colours before it's drawn */
     suspend();
     if (!load(1)) {
+        colors();
         resume();
         return;
     }
     pb_active = 1;
-    pb_show();
+    pb_show();                          /* (a session's changed options put in its entry first: opt kept till then) */
+    opt = opt_def;                      /* a session's gone */
+    colors();
+}
+
+/* the connection's saved password typed (record 3 opens it; then the terminal's record again) */
+static void menuSend(void)
+{
+    GotoFirstMenu();
+    if (online && load(3)) {
+        pb_send();
+        load(2);
+    }
+    back();
 }
 
 static void menuPhone(void)
@@ -548,10 +631,13 @@ static void quit(void)
         cursor(0);
         disconnect();
     }
+    if (sess_opts && load(1))           /* (the session's options into its entry: the phone book read, saved) */
+        pb_load();
     frames_off();
     if (!suspended)
         scr_close();
     scr_color(0x9a, 0x94);
+    COLPM0 = 0x3c;                      /* (GEOS's pointer colour) */
     EnterDeskTop();
 }
 
@@ -573,6 +659,17 @@ static void do_action(void)
             pb_redraw();
         return;
     }
+    if (a == PA_MASTER || a == PA_FORGET) {    /* record 3's (crypt.c), then the phone book saved, or read again */
+        ok = load(3) && (a == PA_MASTER ? pb_master() : pb_forget());
+        if (load(1)) {
+            if (pb_reload)
+                pb_load();
+            else if (ok)
+                pb_saved();
+            pb_reload = 0;
+        }
+        return;
+    }
     if (a == PA_OPTIONS) {
         if (load(3) && opts_dialog(&e->opts, &e->emul, e->name) && load(1) && pb_save())
             ui_message("Couldn't save the phone book", "on the disk.");
@@ -580,8 +677,14 @@ static void do_action(void)
         return;
     }
     login_state = 0;
+    sess_entry = a == PA_QUICK ? 0xff : pb_sel;
+    sess_opts = 0;
     if (a == PA_QUICK)
         opt = opt_def;
+    if (a == PA_CONNECT && e->pwmode == PW_SAVED && !(load(3) && pb_open(e, sess_plain))) {
+        load(1);                        /* (a saved password: record 3 opens it for pb_prepare) */
+        return;
+    }
     ok = load(1) && (a == PA_QUICK ? conn_ask() : pb_prepare());
     if (ok && n_open(url, N_READWRITE) != FN_OK) {
         ui_error("Couldn't connect.");

@@ -3,8 +3,8 @@
  *   record 0  term.c: the main loop, keys, menus, the screen copy, FujiNet (common/), screen.s
  *   record 1  conn.c, pb.c: connecting (the connect dialog, the devicespec, the password dialog), the phone book
  *             (its screen, the entry dialog, its file)
- *   record 3  opts.c, pbedit.c: the options dialog and file, the desk accessories' names; the phone book's entry
- *             dialog
+ *   record 3  opts.c, pbedit.c, crypt.c: the options dialog and file, the desk accessories' names; the phone
+ *             book's entry dialog, its saved passwords (the master password)
  *   record 2  emu.c, vt.s: the terminal (VT100, ADM-3A), what arrived; the keys
  * Records 1, 2 and 3 take turns in the same memory (the overlay area: term.grc's overlaysize, below $6000; the C
  * stack is in FREE_RAM, term.cfg). Record 2 is in while connected: term.c's load() brings them in. Only record 0's
@@ -65,14 +65,14 @@ enum { E_ADM3A, E_VT100 };              /* the emulations */
 /* the phone book: "Phone Book", a data file of a header and up to PB_MAX entries (pb.c). While its screen is up
    it's in the screen copy's memory (the terminal's screen starts again when a connection is made) */
 #define PB_MAX 23
-enum { PW_ASK, PW_NONE, PW_SAVED };     /* the password: asked when connecting, none, saved (encrypted: later) */
+enum { PW_ASK, PW_NONE, PW_SAVED };     /* the password: asked when connecting, none, saved (encrypted: crypt.c) */
 typedef struct {
     char name[17];
     unsigned char kind;                 /* K_CPM, K_TELNET, K_SSH, K_TCP, K_URL */
     char host[48];                      /* host[:port]; K_URL: the devicespec */
     char user[24];
     unsigned char pwmode;
-    unsigned char nonce[4];             /* (saved passwords: later) */
+    unsigned char nonce[4];             /* a saved password, encrypted (crypt.c) */
     unsigned char pw[32];
     unsigned char emul;
     unsigned char autologin;            /* telnet: answer login: and password: */
@@ -82,8 +82,9 @@ typedef struct {
 typedef struct {
     char magic[4];                      /* "FTPB" */
     unsigned char version, count;
-    unsigned char salt[16], check[8];   /* (the master password: later) */
-    unsigned char spare[160 - 30];
+    unsigned char salt[16], check[8];   /* the master password's (crypt.c) */
+    unsigned char master;               /* there is one */
+    unsigned char spare[160 - 31];
 } pb_head_t;
 #define PB_HEAD ((pb_head_t *)SH_CHR)
 #define PB_ENTRY(n) ((pb_entry_t *)(SH_CHR + 160 + (n) * 160))
@@ -92,10 +93,20 @@ typedef struct {
 #endif
 
 /* what the phone book asks record 0 to do (pb_action), for entry pb_sel */
-enum { PA_NONE, PA_CONNECT, PA_QUICK, PA_OPTIONS, PA_NEW, PA_EDIT, PA_QUIT };
+enum { PA_NONE, PA_CONNECT, PA_QUICK, PA_OPTIONS, PA_NEW, PA_EDIT, PA_MASTER, PA_FORGET, PA_QUIT };
+/* a password typed in the entry dialog, before it's sealed (record 3) */
+extern char pb_newpw[33];
+/* entry pb_sel's saved password, opened by record 3 for record 1's pb_prepare (which wipes it); the connection's,
+   still sealed, for "send password" (pb_send) */
+extern char sess_plain[33];
+extern unsigned char sess_saved, sess_nonce[4], sess_pw[32];
+extern unsigned char pb_reload;         /* (record 3 left the phone book half changed: record 1 reads it again) */
 
 /* record 0 */
 extern unsigned char pb_active;         /* the phone book's screen is up */
+/* the session's phone book entry (0xff: none, "connect to..."), and its options changed by the options dialog
+   meanwhile: put in the entry when the phone book is read next (pb_load) */
+extern unsigned char sess_entry, sess_opts;
 extern unsigned char pb_action, pb_sel;
 extern unsigned char login_state;       /* telnet auto-login: 1 waiting for login:, 2 for password:, 0 not */
 extern char login_user[24], login_pw[33];
@@ -117,6 +128,8 @@ unsigned char *atr_at(unsigned char r);
 void draw_cell(unsigned char r, unsigned char c, unsigned char inv);
 void cursor(unsigned char on);
 void colors(void);
+void set_colors(unsigned char bg, unsigned char fg);    /* (screen.s's scr_color, and the pointer's colour) */
+void step_lum(unsigned char *v, unsigned char other, signed char step);     /* (past those too close to other's) */
 extern struct menu geosMenu;            /* its items after the first: the desk accessories (da_scan) */
 void da_pick(void);                     /* (shadow.s: a desk accessory's menu item, its number in A) */
 extern unsigned char da_item;
@@ -140,12 +153,23 @@ void pb_key(unsigned char k);
 void pb_click(void);
 unsigned char pb_prepare(void);
 unsigned char pb_save(void);
+void pb_load(void);
 void pb_saved(void);                    /* pb_save, and a message if it failed */
 
 /* record 3: the options dialog for o and its emulation (*e), 1 if OK; Terminal Prefs written, read at start-up;
    the desk accessories found */
 unsigned char opts_dialog(opts_t *o, unsigned char *e, const char *title);
 unsigned char pb_edit(unsigned char new);       /* the entry dialog (pbedit.c): pb_sel's, or a new one */
+void choice_box(unsigned char top, unsigned char bot, unsigned left, unsigned right, const char *text);
+/* crypt.c: the key (kept until quit); opened, sealed; the master password set or forgotten (1: the phone book is
+   to be saved); the connection's saved password typed (tx) */
+extern unsigned char master_key[32], pb_have_key;
+unsigned char pb_unlock(void);
+unsigned char pb_open(const pb_entry_t *e, char *out);
+unsigned char pb_seal(pb_entry_t *e, const char *plain);
+unsigned char pb_master(void);
+unsigned char pb_forget(void);
+void pb_send(void);
 unsigned char opts_save(void);
 void opts_load(void);
 void da_scan(void);

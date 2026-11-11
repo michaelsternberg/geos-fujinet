@@ -23,22 +23,29 @@ const char *const pb_kinds[] = { "", "CP/M", "telnet", "SSH", "TCP", "devicespec
 
 /* ---------------------------------------------------------------- the file */
 
-static void pb_load(void)
+/* the file read (or a new phone book with CP/M); the options a session changed put in its entry, and saved */
+void pb_load(void)
 {
     pb_head_t *h = PB_HEAD;
 
-    if (!FindFile(PB_NAME) && !ReadFile(&dirEntryBuf.n_block, (char *)h, 160 * (PB_MAX + 1))
-        && !memcmp(h->magic, "FTPB", 4) && h->version == PB_VERSION && h->count <= PB_MAX)
-        return;
-    memset(h, 0, sizeof(*h));
-    memcpy(h->magic, "FTPB", 4);
-    h->version = PB_VERSION;
-    h->count = 1;
-    memset(PB_ENTRY(0), 0, sizeof(pb_entry_t));
-    PB_ENTRY(0)->kind = K_CPM;
-    PB_ENTRY(0)->emul = E_ADM3A;
-    PB_ENTRY(0)->opts = opt_def;
-    strcpy(PB_ENTRY(0)->name, "CP/M (RunCPM)");
+    if (FindFile(PB_NAME) || ReadFile(&dirEntryBuf.n_block, (char *)h, 160 * (PB_MAX + 1))
+        || memcmp(h->magic, "FTPB", 4) || h->version != PB_VERSION || h->count > PB_MAX) {
+        memset(h, 0, sizeof(*h));
+        memcpy(h->magic, "FTPB", 4);
+        h->version = PB_VERSION;
+        h->count = 1;
+        memset(PB_ENTRY(0), 0, sizeof(pb_entry_t));
+        PB_ENTRY(0)->kind = K_CPM;
+        PB_ENTRY(0)->emul = E_ADM3A;
+        PB_ENTRY(0)->opts = opt_def;
+        strcpy(PB_ENTRY(0)->name, "CP/M (RunCPM)");
+    }
+    if (sess_opts && sess_entry < h->count) {
+        PB_ENTRY(sess_entry)->opts = opt;
+        PB_ENTRY(sess_entry)->emul = emul;
+        pb_saved();
+    }
+    sess_opts = 0;
 }
 
 /* 0 written, or a GEOS error */
@@ -111,12 +118,16 @@ static void mEdit(void);
 static void mDelete(void);
 static void mOptions(void);
 static void mQuick(void);
+static void mMaster(void);
+static void mForget(void);
 static void mQuit(void);
 
 static struct menu fileMenu = {
-    { 0, 0, 0, 0 }, 2 | VERTICAL,
+    { 0, 0, 0, 0 }, 4 | VERTICAL,
     {
         { "connect to...", MENU_ACTION, mQuick },
+        { "master password...", MENU_ACTION, mMaster },
+        { "forget saved passwords", MENU_ACTION, mForget },
         { "quit", MENU_ACTION, mQuit },
     }
 };
@@ -253,6 +264,19 @@ static void mQuick(void)
     pb_action = PA_QUICK;
 }
 
+/* (record 3's: crypt.c) */
+static void mMaster(void)
+{
+    GotoFirstMenu();
+    pb_action = PA_MASTER;
+}
+
+static void mForget(void)
+{
+    GotoFirstMenu();
+    pb_action = PA_FORGET;
+}
+
 static void mQuit(void)
 {
     GotoFirstMenu();
@@ -261,18 +285,29 @@ static void mQuit(void)
 
 /* ---------------------------------------------------------------- connecting */
 
-/* entry pb_sel made ready: url, name, kind, emul and opt; telnet's auto-login; 0 cancelled */
+char pb_newpw[33], sess_plain[33];
+unsigned char sess_saved, sess_nonce[4], sess_pw[32], pb_reload;
+
+/* entry pb_sel made ready: url, name, kind, emul and opt; telnet's auto-login; 0 cancelled. A saved password was
+   opened by record 3 into sess_plain (wiped here), and is kept sealed for "send password". */
 unsigned char pb_prepare(void)
 {
     pb_entry_t *e = PB_ENTRY(pb_sel);
+    unsigned char ok;
 
     strcpy(name, e->name);
     emul = e->emul;
     opt = e->opts;
     login_state = 0;
+    sess_saved = 0;
+    if (e->pwmode == PW_SAVED) {
+        sess_saved = 1;
+        memcpy(sess_nonce, e->nonce, 4);
+        memcpy(sess_pw, e->pw, 32);
+    }
     if (e->kind == K_TELNET && e->autologin) {
         strcpy(login_user, e->user);
-        login_pw[0] = 0;
+        strcpy(login_pw, sess_plain);
         if (e->pwmode == PW_ASK) {
             strcat(strcat(strcpy(line, "Password for "), e->user[0] ? e->user : e->host), ":");
             if (!ui_ask_password(line, login_pw, sizeof(login_pw) - 1))
@@ -280,5 +315,7 @@ unsigned char pb_prepare(void)
         }
         login_state = 1;
     }
-    return make_url(e->kind, e->host, e->user, e->pwmode == PW_NONE ? "" : 0);
+    ok = make_url(e->kind, e->host, e->user, e->pwmode == PW_NONE ? "" : e->pwmode == PW_SAVED ? sess_plain : 0);
+    memset(sess_plain, 0, sizeof(sess_plain));
+    return ok;
 }

@@ -191,10 +191,10 @@ There's no "saved in plain text" mode.
 - **Master password:** asked once per program run and kept only in memory (cleared on quit). It is never stored.
 - **Salt:** 16 random bytes made once when the master password is set (`RANDOM_NUMBER` $D3 called several times). They're stored in the phone book's header record.
 - **Key:**
-  - K = SHA-256(salt ‖ master password), then K = SHA-256(K ‖ salt) repeated 1000 times.
-  - The 1000 rounds take roughly 1000 SIO round trips, a few seconds, done once per run. They slow down guessing on a PC only a little; their real purpose is to keep a simple dictionary list from being free.
+  - K = SHA-256(salt ‖ master password), then K = SHA-256(K ‖ salt) repeated 100 times.
+  - Each round is three SIO commands (hash input, compute, output), so 100 rounds take about 5 seconds, once per run; 1000 would be close to a minute. They slow down guessing on a PC only a little; their real purpose is to keep a simple dictionary list from being free.
 - **Check value:** SHA-256(K ‖ "check"), first 8 bytes, stored in the header. A wrong master password is caught before any entry is decrypted.
-- **Per entry:** a 4-byte random nonce N, and the ciphertext C = P XOR (SHA-256(K ‖ N ‖ 0) ‖ SHA-256(K ‖ N ‖ 1)), for a password P of up to 63 bytes.
+- **Per entry:** a 4-byte random nonce N, and the ciphertext C = P XOR SHA-256(K ‖ N), for a password P of up to 31 characters (0s after it, 32 bytes).
   - A new nonce is made every time the password is saved, so a key stream is never reused.
 - **Changing the master password** re-encrypts every saved entry. **Forgetting it** means resetting: the saved passwords are wiped, the entries kept.
 
@@ -365,9 +365,9 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
   - **Tested** with an apt-like progress line and a sample of each kind: the PC harness, and the Atari's screen copy compared with it.
 
 **Memory:**
-- Record 0 ends at about $3C10 (limit $4000: about 1K left).
-- Records 1, 2 and 3 have 8K each: record 1 (connecting, the phone book) uses 6.7K; record 2 (the terminal) 8.0K, **full** (212 bytes left); record 3 (the options and entry dialogs) 3.6K.
-- FARBSS (the program's zeroed data) is 1K of its 2K.
+- Record 0 ends at $3F21 (limit $4000: **about 220 bytes left**).
+- Records 1, 2 and 3 have 8K each: record 1 (connecting, the phone book) uses 7.0K; record 2 (the terminal) 8.0K, **full** (212 bytes left); record 3 (the options and entry dialogs, the encryption) 7.1K.
+- FARBSS (the program's zeroed data) is 2,023 bytes of its 2K: **full**.
 
 **GEOS dialogs and the C stack:** a C function that ends a dialog box with `RstrFrmDialogue` never returns, so its locals stay on the C stack. The password dialog's key handler left its key there, and the caller then read its saved `keyVector` one byte off ($A00D: CR and $A0). Its key is static now (`common/password.c`).
 
@@ -379,17 +379,25 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
 
 - [x] **Stage A:** the phone book without saved passwords.
   - **The screen:** it comes first, and comes back with RETURN when offline, or file → phone book (it asks to disconnect first).
+    - It's in the default colours (Terminal Prefs': GEOS's light blue unless changed), not the last session's.
     - A list (name, type, host; the Store's look); a double click or RETURN connects.
     - Menus: entry → connect, new…, edit…, delete, options…; file → connect to… (the typed dialog), quit.
   - **The file "Phone Book":** a 160-byte header and up to **23** entries of 160 bytes (term.h's `pb_entry_t`), read into the screen copy's memory while its screen is up.
     - Not 64: the screen copy (3840 bytes) is the only free RAM big enough. The terminal's screen starts again when a connection is made.
     - CP/M is the first entry, made when there's no file; it can be edited, not deleted.
   - **The entry dialog** (record 3, `pbedit.c`):
-    - fields: name, type (clicked round), host[:port] or devicespec, user;
-    - password: asked when connecting, or none (an SSH key);
-    - telnet auto-login.
+    - fields: name, type, host[:port] or devicespec, user;
+    - password: asked when connecting, none (an SSH key), or saved;
+    - for telnet only: "Log in automatically (at login: and password:)".
+    - Type and Password are choices: boxes with an arrow at the right, clicked to go round (`choice_box` in `opts.c`). The options dialog's choices look the same.
+    - Frames are drawn after their text: a GEOS string paints its characters' whole cells, over a frame.
     - TAB and the arrows move between text fields; RETURN is OK.
-  - **Each entry has its own options** (entry → options…: the options dialog, titled with the entry's name). New entries start with Terminal Prefs. The options dialog while connected still sets the session's, saved as Terminal Prefs.
+  - **Each entry has its own options**, set from the phone book (entry → options…) or while connected (terminal → options…, titled "Options for <name>").
+    - While connected, OK changes the session's options at once and keeps them for its entry. The phone book isn't in memory then (it shares the screen copy), so they're put in the entry when it's read next: going back to it, or before quitting.
+    - A "connect to…" session has no entry: its options are saved as Terminal Prefs, the defaults for new entries.
+  - **The options dialog has the colours too:** Colour (GTIA's 16 hues by name), Background and Text (brightness 0–7). The screen shows them as they're clicked; Cancel puts back what was there; "reset" on the Colour row sets the colours the terminal starts with (light blue, brightness 5 and 2). The OPTION keys are still shortcuts in the terminal (OPTION+R resets).
+    - The text and the background are never less than 3 brightness steps apart: the keys and the dialog skip what would be too close, and `colors()` moves the text 4 steps away from a background too close to it (an old file's colours). Otherwise the text, and GEOS's menus and dialogs in the same colours, couldn't be read.
+    - The pointer (player 0, peach from the kernal: lost on some backgrounds) is the background's colour XOR $88: half the brightness range away from it (always 8 steps) and the hue across the colour wheel. `set_colors` sets it with the screen's colours, the options dialog's live colours too. GEOS's colour comes back on quitting.
   - **Telnet auto-login:** "ogin:" is answered with the user and CR, then "assword:" with the password (asked when connecting) and CR. With no password, it stops after the user. It gives up after 20 seconds.
   - **Records:** record 1 has the phone book (`pb.c`, its own copy of `common/uilist.c`); record 3 the entry dialog with the options dialog. Code in an overlay never loads another record (it would be overwritten under itself): the phone book's menu items and keys leave `pb_action` for record 0's `poll`, which connects, opens a dialog in record 3, or quits.
   - **Memory:** cc65's printf (about 1.2K) is gone from record 0. `sprintf` was used for the status line, devicespecs and messages, now `strcpy`/`strcat`/`utoa`, in `common/ui.c` too.
@@ -403,7 +411,28 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
     - quick connect to CP/M;
     - quit.
   - **Fixed on the way:** a single click connected. GEOS calls `otherPressVec` for the button going down and coming up, and the list took the second for a double click.
-- [ ] **Stage B:** the master password and saved, encrypted passwords (mode 2), a masked password field in the entry dialog, and the send menu's "password".
+- [x] **When a session ends,** its screen stays.
+  - "--- disconnected from <name> ---" in inverse goes on its own line after the last of its output; the terminal writes it locally (`hangup` in `term.c`).
+  - The status line says "offline: RETURN for the phone book".
+  - The next connection starts a new screen.
+  - The name stays "phone book": more fun than "connections", and what a terminal of the time would have said.
+- [x] **Stage B:** saved passwords, encrypted with a master password (mode 2; `crypt.c` in record 3, as in "Passwords" above, with the changes noted there).
+  - **The entry dialog:** Password cycles through asked when connecting / none / saved. Saved shows a field of `*`s, or "(saved)" when one is kept and nothing new is typed. A password typed there is sealed on OK; the master password is asked for, or set first if there isn't one.
+  - **The phone book's file menu:**
+    - master password… sets or changes it, asked twice; changing it opens each saved password with the old key and seals it with the new;
+    - forget saved passwords wipes them, and the master password; the entries are kept, asking again.
+  - **Connecting** to an entry with a saved password asks for the master password the first time in a run. A wrong one is caught by the check value. The key stays in memory until quit.
+  - **terminal → send password** types the connection's saved password, kept sealed while connected.
+  - **Records:** record 3 has the encryption and a password dialog of its own (`common/password.c` compiled again as `ui_ask_password3`). Record 0 runs the steps: a saved password is opened in record 3, then the connection is made from record 1.
+  - **Tested** in atari800 + FujiNet-PC:
+    - a master password set (100 rounds: 102 hash inputs, 4.6 s);
+    - a password saved in a telnet entry, and auto-login with it (no prompt: the key in memory);
+    - the next run: a wrong master password refused, the right one connected;
+    - send password;
+    - the master password changed;
+    - forget.
+
+    **Independent check:** a Python script, from the disk image's salt and the master password alone, gets the same check value and decrypts the saved password, before and after the change.
 
 ## Language module: accented letters (planned)
 
