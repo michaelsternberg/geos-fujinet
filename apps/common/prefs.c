@@ -6,7 +6,9 @@
 #include <geos.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "prefs.h"
+#include "datafile.h"
 #include "prefs_icon.h"            /* (build/icons: icons/prefs.txt) */
 
 prefs_t prefs;
@@ -113,21 +115,13 @@ unsigned char prefs_save(void)
 
     for (i = 0; i < NENTRIES; ++i)
         len += sprintf(buf + len, "%s=%s\r", entries[i].key, entries[i].val);
-    DeleteFile(fname);
-    memset(&hdr, 0, sizeof(hdr));
-    hdr.n_block.track = (unsigned)fname & 0xff;
-    hdr.n_block.sector = (unsigned)fname >> 8;
-    hdr.icon_desc[0] = 0x83;
-    hdr.icon_desc[1] = 21;
-    hdr.icon_desc[2] = 63 | 0x80;
-    memcpy(hdr.icon_pic, prefs_icon, sizeof(hdr.icon_pic));
-    hdr.dostype = 0x83;
-    hdr.type = DATA;
-    hdr.structure = SEQUENTIAL;
-    hdr.load_address = (unsigned)buf;
-    hdr.end_address = (unsigned)buf + len;
-    strcpy(hdr.class_name, "FujiNet Prefs V1.0");
-    return SaveFile(0, &hdr);
+    i = save_data(fname, "FujiNet Prefs V1.0", prefs_icon, buf, len, &hdr);
+    if (i) {                            /* (a disk mounted read-only in FujiNet, a full disk...) */
+        strcpy(buf, "Couldn't save FujiNet Prefs: disk error ");
+        utoa(i, buf + strlen(buf), 10);
+        DlgBoxOk(buf, "(Mounted read-only in FujiNet?)");
+    }
+    return i;
 }
 
 static char query[96];

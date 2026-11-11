@@ -95,6 +95,9 @@ fi
 done) > "$WORK/fujinet.log" 2>&1 &
 FN=$!
 done_emu() {
+    # (not set -e here: pgrep finding nothing, or a kill of what has gone, ended the script before the prefs were
+    # kept and the disks named)
+    set +e
     # FujiNet-PC can hang on its way out (after a CP/M session: NetworkProtocolCPM's destructor waits for RunCPM),
     # keeping its ports: KILL whatever is left after a few seconds
     fnpids=$(pgrep -P $FN)

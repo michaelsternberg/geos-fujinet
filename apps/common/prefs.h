@@ -28,7 +28,7 @@ extern prefs_t prefs;
 
 /* read the file (or the defaults: US, the build's server), returns 1 if there was a file */
 unsigned char prefs_load(void);
-/* write it, returns 0 on success (a GEOS error otherwise) */
+/* write it, returns 0 on success (a GEOS error otherwise, and a message has said so) */
 unsigned char prefs_save(void);
 /* a region's preset for all units and formats */
 void prefs_region(const char *region);
