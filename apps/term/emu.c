@@ -34,7 +34,7 @@
 
 #include <geos.h>
 #include <string.h>
-#include <stdio.h>
+#include <stdlib.h>
 #include "fujinet.h"
 #include "screen.h"
 #include "term.h"
@@ -633,7 +633,9 @@ static void csi(unsigned char f)
         if (par[0] == 5) {
             reply("\x1b[0n");
         } else if (par[0] == 6) {
-            sprintf(line, "\x1b[%u;%uR", cur_r - (origin ? top : 0) + 1, cur_c + 1);
+            strcpy(line, "\x1b[");
+            strcat(utoa(cur_r - (origin ? top : 0) + 1, line + 2, 10), ";");
+            strcat(utoa(cur_c + 1, line + strlen(line), 10), "R");
             reply(line);
         }
         break;

@@ -9,7 +9,7 @@
 
 #include <geos.h>
 #include <string.h>
-#include <stdio.h>
+#include <stdlib.h>
 #include "fujinet.h"
 #include "ui.h"
 #include "screen.h"
@@ -24,15 +24,17 @@ unsigned char srow[ROWS];
 unsigned char cur_r, cur_c, cur_attr, wrap_next;
 static unsigned char cursor_shown, suspended;
 static unsigned blink_at;
-/* the options' defaults (opts.c reads the saved ones) */
+/* the options: the session's (opts.c reads the saved ones), and the defaults for new phone book entries */
 opts_t opt = { OPTS_VERSION, 0, 0, 0, 0, 0, 0, 1, 0, 9, 10, 4 };
+opts_t opt_def;
+unsigned char pb_active, pb_action, pb_sel;
 
 static unsigned char online;
 unsigned char kind, emul, skipping, bell_len, da_item;
 unsigned bell_at, skip_at;
 unsigned char skip_caret;
 char name[40];
-char line[64];
+char line[80];
 
 static void suspend(void);
 static void resume(void);
@@ -75,7 +77,7 @@ static void status(void)
     const char *s = line;
 
     if (online)
-        sprintf(line, " FujiNet Terminal   %s   %s", name, emul == E_VT100 ? "VT100" : "ADM-3A");
+        strcat(strcat(strcat(strcpy(line, " FujiNet Terminal   "), name), "   "), emul == E_VT100 ? "VT100" : "ADM-3A");
     else
         strcpy(line, " FujiNet Terminal   offline: RETURN connects");
     scr_attr = A_INVERSE;
@@ -160,36 +162,13 @@ static unsigned char load(unsigned char rec)
         err = ReadRecord(OVERLAY_ADDR, (unsigned)OVERLAY_SIZE);
     CloseRecordFile();
     if (err) {
-        sprintf(line, "Disk error %d reading", err);
+        strcpy(line, "Disk error ");
+        strcat(utoa(err, line + 11, 10), " reading");
         ui_message(line, progname);
         return 0;
     }
     loaded = rec;
     return 1;
-}
-
-/* (with GEOS's screen) */
-static void connect(void)
-{
-    unsigned char ok;
-
-    ok = load(1) && conn_ask();
-    if (ok) {
-        if (online)
-            hangup();
-        if (n_open(url, N_READWRITE) != FN_OK) {
-            ui_error("Couldn't connect.");
-            ok = 0;
-        }
-    }
-    memset(url, 0, URL_SIZE);           /* a password in it */
-    /* the terminal's record back in: without it no connection */
-    if (ok && load(2)) {
-        term_reset();
-        online = 1;
-    } else if (ok) {
-        n_close();
-    }
 }
 
 /* CP/M's prompt on the cursor's line ("A0>", "B>"...): how many characters were typed after it, 0xff if it isn't
@@ -239,7 +218,7 @@ static void disconnect(void)
    arrived on every pass of the main loop: during an SIO transfer the keyboard isn't scanned (SioIdle switches it on
    again), so a key pressed and let go within one would be lost. While data comes it's read at once again; while the
    line is quiet only every POLL_FRAMES frames; a key goes at once, its echo comes with the next of those. */
-#define TXMAX 32
+#define TXMAX 40                        /* (a password and its CR: auto-login) */
 #define POLL_FRAMES 3
 static unsigned char txbuf[TXMAX], txlen, streaming;
 static unsigned poll_at;
@@ -253,6 +232,46 @@ void tx(const unsigned char *p, unsigned char n)
     }
 }
 
+/* telnet auto-login (a phone book entry's): "ogin:" answered with the user, then "assword:" with the password
+   (none: done after the user), each with a CR; given up after 20 seconds */
+unsigned char login_state;
+char login_user[24], login_pw[33];
+static unsigned char login_i;
+static unsigned login_at;
+
+static void login_done(void)
+{
+    login_state = 0;
+    memset(login_pw, 0, sizeof(login_pw));
+}
+
+static void login_scan(const unsigned char *p, unsigned char n)
+{
+    static const char *const prompt[2] = { "ogin:", "assword:" };
+    const char *s = prompt[login_state - 1], *a;
+
+    while (n--) {
+        if (*p++ != s[login_i]) {
+            login_i = p[-1] == s[0];
+            continue;
+        }
+        if (s[++login_i])
+            continue;
+        login_i = 0;
+        a = login_state == 1 ? login_user : login_pw;
+        tx((const unsigned char *)a, strlen(a));
+        tx((const unsigned char *)"\r", 1);
+        if (login_state == 2 || !login_pw[0]) {
+            login_done();
+            return;
+        }
+        login_state = 2;
+        s = prompt[1];
+    }
+}
+
+static void do_action(void);
+
 static void poll(void)
 {
     unsigned waiting;
@@ -263,8 +282,14 @@ static void poll(void)
         bell_at = 0;
         colors();
     }
+    if (pb_action) {                    /* the phone book asked for something */
+        do_action();
+        return;
+    }
     if (suspended)
         return;
+    if (login_state && scr_frames - login_at > 1000)
+        login_done();
     if (online) {
         keypad();                       /* a CX-85 */
         if (txlen) {
@@ -292,6 +317,8 @@ static void poll(void)
                 return;
             }
             streaming = 1;
+            if (login_state)
+                login_scan(RXBUF, n);
             cursor(0);
             i = 0;
             if (skipping) {             /* OPTION+C: thrown away, up to the host's echo of the ^C ("^C") */
@@ -361,10 +388,16 @@ static unsigned char colorkey(unsigned char k)
 
 static void open_menu(void);
 
+static void pb_enter(void);
+
 static void key(void)
 {
     unsigned char k = keyData;
 
+    if (pb_active) {
+        pb_key(k);
+        return;
+    }
     if (suspended) {                    /* the menu is up: ESC or HELP again closes it */
         if (k == KEY_LARROW || k == KEY_BPS || k == ('m' | 0x80))
             resume();
@@ -377,11 +410,8 @@ static void key(void)
     if (colorkey(k))
         return;
     if (!online) {
-        if (k == CR) {
-            suspend();
-            connect();
-            resume();
-        }
+        if (k == CR)
+            pb_enter();
         return;
     }
     key_send(k);
@@ -409,7 +439,7 @@ static void resume(void)
 }
 
 static void menuInfo(void);
-static void menuConnect(void);
+static void menuPhone(void);
 static void menuDisconnect(void);
 static void menuQuit(void);
 static void menuOptions(void);
@@ -426,7 +456,7 @@ struct menu geosMenu = {
 static struct menu fileMenu = {
     { 0, 0, 0, 0 }, 3 | VERTICAL,
     {
-        { "connect...", MENU_ACTION, menuConnect },
+        { "phone book", MENU_ACTION, menuPhone },
         { "disconnect", MENU_ACTION, menuDisconnect },
         { "quit", MENU_ACTION, menuQuit },
     }
@@ -452,29 +482,127 @@ static void open_menu(void)
     ui_menu(&mainMenu);
 }
 
+/* after a menu item or dialog box: the phone book's screen again, or the terminal's */
+void back(void)
+{
+    if (!pb_active)
+        resume();
+    else if (load(1))
+        pb_redraw();
+}
+
 static void menuInfo(void)
 {
     GotoFirstMenu();
     ui_about("FujiNet Terminal " VERSION, "Font from Ice-T by Itay Chamiel");
-    resume();
+    back();
 }
 
-static void menuConnect(void)
-{
-    GotoFirstMenu();
-    connect();
-    resume();
-}
-
-/* the options dialog (record 1), then the terminal's record back: another emulation resets it */
+/* the options dialog (record 3) on the session's options: OK saves them as Terminal Prefs, the defaults for new
+   phone book entries; then the terminal's record back (another emulation resets it) */
 static void menuOptions(void)
 {
     unsigned char e = emul;
     GotoFirstMenu();
-    if (load(1))
-        opts_dialog();
+    if (load(3) && opts_dialog(&opt, &emul, "Terminal options")) {
+        opt_def = opt;
+        if (opts_save())
+            ui_message("Couldn't save the options", "on the disk.");
+    }
     if (online && load(2))
         term_opts(e != emul);
+    back();
+}
+
+/* the phone book's screen (asked first when connected: the connection ends) */
+static void pb_enter(void)
+{
+    if (online) {
+        if (DlgBoxYesNo("Disconnect for", "the phone book?") != YES) {
+            back();
+            return;
+        }
+        resume();
+        cursor(0);
+        disconnect();
+    }
+    suspend();
+    if (!load(1)) {
+        resume();
+        return;
+    }
+    pb_active = 1;
+    pb_show();
+}
+
+static void menuPhone(void)
+{
+    GotoFirstMenu();
+    pb_enter();
+}
+
+static void quit(void)
+{
+    if (online) {
+        resume();
+        cursor(0);
+        disconnect();
+    }
+    frames_off();
+    if (!suspended)
+        scr_close();
+    scr_color(0x9a, 0x94);
+    EnterDeskTop();
+}
+
+/* what the phone book asked for (record 1's code can't load another record itself): connect to entry pb_sel or to
+   what's typed, entry pb_sel's options, quit. Connected, the terminal's screen starts again (the phone book was
+   in its copy's memory). */
+static void do_action(void)
+{
+    unsigned char a = pb_action, ok;
+    pb_entry_t *e = PB_ENTRY(pb_sel);
+
+    pb_action = PA_NONE;
+    if (a == PA_QUIT)
+        quit();
+    if (a == PA_NEW || a == PA_EDIT) {  /* the entry dialog (record 3), then the phone book saved, its list again */
+        if (load(3) && pb_edit(a == PA_NEW) && load(1))
+            pb_saved();
+        if (load(1))
+            pb_redraw();
+        return;
+    }
+    if (a == PA_OPTIONS) {
+        if (load(3) && opts_dialog(&e->opts, &e->emul, e->name) && load(1) && pb_save())
+            ui_message("Couldn't save the phone book", "on the disk.");
+        load(1);
+        return;
+    }
+    login_state = 0;
+    if (a == PA_QUICK)
+        opt = opt_def;
+    ok = load(1) && (a == PA_QUICK ? conn_ask() : pb_prepare());
+    if (ok && n_open(url, N_READWRITE) != FN_OK) {
+        ui_error("Couldn't connect.");
+        ok = 0;
+    }
+    memset(url, 0, URL_SIZE);           /* a password in it */
+    if (ok && !load(2)) {               /* the terminal's record: without it no connection */
+        n_close();
+        ok = 0;
+    }
+    if (!ok) {
+        login_done();
+        load(1);
+        return;
+    }
+    pb_active = 0;
+    online = 1;
+    login_at = scr_frames;
+    term_reset();
+    clear_all();
+    colors();
     resume();
 }
 
@@ -489,10 +617,11 @@ void da_run(void)
     err = GetFile(0, DA_NAMES + (da_item - 1) * 17, 0, 0, 0);
     frames_on();
     if (err) {
-        sprintf(line, "Disk error %d", err);
+        strcpy(line, "Disk error ");
+        utoa(err, line + 11, 10);
         ui_message(line, DA_NAMES + (da_item - 1) * 17);
     }
-    resume();
+    back();
 }
 
 static void menuDisconnect(void)
@@ -507,18 +636,16 @@ static void menuDisconnect(void)
 static void menuQuit(void)
 {
     GotoFirstMenu();
-    resume();
-    cursor(0);
-    disconnect();
-    frames_off();
-    scr_close();
-    scr_color(0x9a, 0x94);
-    EnterDeskTop();
+    quit();
 }
 
 /* a click: on the status line it opens the menu; anywhere while the menu is up (not on it) closes it */
 static void click(void)
 {
+    if (pb_active) {
+        pb_click();
+        return;
+    }
     if (mouseData & 0x80)
         return;
     if (suspended)
@@ -540,10 +667,11 @@ void main(int argc, char *argv[])
         ui_error("FujiNet Terminal can't start.");
         EnterDeskTop();
     }
-    if (load(1)) {          /* the saved options, the desk accessories */
+    if (load(3)) {          /* the saved options, the desk accessories */
         opts_load();
         da_scan();
     }
+    opt_def = opt;
     colors();
     scr_clear();            /* (rows in screen order) */
     clear_all();
@@ -553,5 +681,6 @@ void main(int argc, char *argv[])
     appMain = poll;
     keyVector = key;
     otherPressVec = click;
+    pb_enter();             /* the phone book first */
     MainLoop();     /* GEOS runs the terminal from here on (returning from main would leave to DeskTop) */
 }

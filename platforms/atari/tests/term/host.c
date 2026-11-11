@@ -24,8 +24,13 @@ unsigned char srow[ROWS], cur_r, cur_c, cur_attr, wrap_next, kind, emul = E_VT10
 unsigned char skipping, skip_caret, sh_row, sh_from, sh_to, emu_gfx, bell_len;
 unsigned bell_at, skip_at;
 opts_t opt = { OPTS_VERSION, 0, 0, 0, 0, 0, 0, 1, 0, 9, 10, 4 };     /* term.c's defaults */
-char name[40], line[64];
+char name[40], line[80];
 
+char *utoa(unsigned v, char *s, int radix)
+{
+    sprintf(s, radix == 16 ? "%x" : "%u", v);
+    return s;
+}
 void scr_putc(unsigned char g) { (void)g; }
 void scr_clrrow(unsigned char r) { (void)r; }
 void scr_scroll(void) {}

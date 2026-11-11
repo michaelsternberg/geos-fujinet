@@ -1,0 +1,284 @@
+/*
+ * FujiNet Terminal, record 1: the phone book. (See term.h.)
+ *
+ * Its screen is a GEOS window with a list of the entries (name, type, host), the menu bar on: entry -> connect,
+ * new..., edit..., delete, options...; file -> connect to... (typed, as before), quit. The entry dialog is record
+ * 3's (pbedit.c). A double click or RETURN
+ * connects. The file "Phone Book" is read into the screen copy's memory (PB_HEAD, PB_ENTRY) while the screen is up,
+ * and written whole when an entry changes. The first entry, CP/M, is there from the start and can't be deleted.
+ *
+ * What needs another record (connecting, the options dialog, quitting) is left in pb_action for record 0.
+ */
+
+#include <geos.h>
+#include <string.h>
+#include "fujinet.h"
+#include "term.h"
+
+#define PB_NAME "Phone Book"
+#define PB_CLASS "FujiTerm Book V1.0"
+#define PB_VERSION 1
+
+const char *const pb_kinds[] = { "", "CP/M", "telnet", "SSH", "TCP", "devicespec" };
+
+/* ---------------------------------------------------------------- the file */
+
+static void pb_load(void)
+{
+    pb_head_t *h = PB_HEAD;
+
+    if (!FindFile(PB_NAME) && !ReadFile(&dirEntryBuf.n_block, (char *)h, 160 * (PB_MAX + 1))
+        && !memcmp(h->magic, "FTPB", 4) && h->version == PB_VERSION && h->count <= PB_MAX)
+        return;
+    memset(h, 0, sizeof(*h));
+    memcpy(h->magic, "FTPB", 4);
+    h->version = PB_VERSION;
+    h->count = 1;
+    memset(PB_ENTRY(0), 0, sizeof(pb_entry_t));
+    PB_ENTRY(0)->kind = K_CPM;
+    PB_ENTRY(0)->emul = E_ADM3A;
+    PB_ENTRY(0)->opts = opt_def;
+    strcpy(PB_ENTRY(0)->name, "CP/M (RunCPM)");
+}
+
+/* 0 written, or a GEOS error */
+unsigned char pb_save(void)
+{
+    struct fileheader *hdr = (struct fileheader *)RXBUF;   /* (free: the phone book ends before it) */
+    static const char name[] = PB_NAME;
+
+    DeleteFile(name);
+    memset(hdr, 0, sizeof(*hdr));
+    hdr->n_block.track = (unsigned)name & 0xff;
+    hdr->n_block.sector = (unsigned)name >> 8;
+    hdr->icon_desc[0] = 0x83;
+    hdr->icon_desc[1] = 21;
+    hdr->icon_desc[2] = 63 | 0x80;
+    hdr->dostype = 0x83;
+    hdr->type = DATA;
+    hdr->structure = SEQUENTIAL;
+    hdr->load_address = (unsigned)PB_HEAD;
+    hdr->end_address = (unsigned)PB_HEAD + 160 * (PB_HEAD->count + 1);
+    strcpy(hdr->class_name, PB_CLASS);
+    return SaveFile(0, hdr);
+}
+
+void pb_saved(void)
+{
+    if (pb_save())
+        ui_message("Couldn't save the phone book", "on the disk.");
+}
+
+/* ---------------------------------------------------------------- the screen */
+
+static struct window win = { 18, 194, 4, 315 };
+static struct window area;
+static ui_list list;
+
+#define COL_TYPE 120                    /* the columns: name, type, host */
+#define COL_HOST 176
+
+static void row(unsigned char n, unsigned char y, unsigned left, unsigned right)
+{
+    pb_entry_t *e = PB_ENTRY(n);
+    ui_text_fit(e->name, y, left, COL_TYPE - left - 4);
+    ui_text_fit(pb_kinds[e->kind], y, COL_TYPE, COL_HOST - COL_TYPE - 4);
+    if (e->kind == K_SSH && e->user[0]) {
+        strcat(strcat(strcpy(line, e->user), "@"), e->host);
+        ui_text_fit(line, y, COL_HOST, right - COL_HOST);
+    } else {
+        ui_text_fit(e->kind == K_CPM ? "FujiNet" : e->host, y, COL_HOST, right - COL_HOST);
+    }
+}
+
+static void picked(unsigned char n)
+{
+    if (n != 0xff)
+        pb_sel = n;
+}
+
+static void opened(unsigned char n)
+{
+    if (n == 0xff)
+        return;
+    pb_sel = n;
+    pb_action = PA_CONNECT;
+}
+
+static void mConnect(void);
+static void mNew(void);
+static void mEdit(void);
+static void mDelete(void);
+static void mOptions(void);
+static void mQuick(void);
+static void mQuit(void);
+
+static struct menu fileMenu = {
+    { 0, 0, 0, 0 }, 2 | VERTICAL,
+    {
+        { "connect to...", MENU_ACTION, mQuick },
+        { "quit", MENU_ACTION, mQuit },
+    }
+};
+
+static struct menu entryMenu = {
+    { 0, 0, 0, 0 }, 5 | VERTICAL,
+    {
+        { "connect", MENU_ACTION, mConnect },
+        { "new...", MENU_ACTION, mNew },
+        { "edit...", MENU_ACTION, mEdit },
+        { "delete", MENU_ACTION, mDelete },
+        { "options...", MENU_ACTION, mOptions },
+    }
+};
+
+static struct menu mainMenu = {
+    { 0, UI_MENU_H - 1, 0, 0 }, 3 | HORIZONTAL,
+    {
+        { "geos", SUB_MENU, &geosMenu },
+        { "file", SUB_MENU, &fileMenu },
+        { "entry", SUB_MENU, &entryMenu },
+    }
+};
+
+void pb_redraw(void)
+{
+    UseSystemFont();
+    ui_rect(0, UI_MENU_H, 0, 319);      /* (the menu bar's row: the terminal's text was there) */
+    SetPattern(0);
+    Rectangle();
+    ui_background();
+    ui_window(&win, "FujiNet Terminal - Phone Book");
+    PutString(CBOLDON, 0, 0);
+    ui_text("Name", win.top + 22, area.left + 2);
+    ui_text("Type", win.top + 22, COL_TYPE);
+    ui_text("Host", win.top + 22, COL_HOST);
+    PutString(CPLAINTEXT, 0, 0);
+    HorizontalLine(0xff, area.top - 2, area.left, area.right);
+    list.count = PB_HEAD->count;
+    if (pb_sel >= list.count)
+        pb_sel = 0;
+    list.sel = pb_sel;
+    ui_list_draw(&list);
+    ui_status(&win, "Double click or RETURN connects");
+    ui_menu(&mainMenu);
+    MouseUp();
+}
+
+void pb_show(void)
+{
+    area.top = win.top + 27;
+    area.bot = win.bot - 14;
+    area.left = win.left + 4;
+    area.right = win.right - 4;
+    ui_list_init(&list, &area);
+    list.draw = row;
+    list.picked = picked;
+    list.opened = opened;
+    pb_load();
+    pb_redraw();
+}
+
+void pb_key(unsigned char k)
+{
+    if (k == CR) {
+        if (list.sel != 0xff) {
+            pb_sel = list.sel;
+            pb_action = PA_CONNECT;
+        }
+        return;
+    }
+    ui_list_key(&list, k);
+    if (list.sel != 0xff)
+        pb_sel = list.sel;
+}
+
+void pb_click(void)
+{
+    if (mouseData & 0x80)               /* (the button let go: not another click) */
+        return;
+    ui_list_click(&list);
+}
+
+/* ---------------------------------------------------------------- the menu */
+
+static void mConnect(void)
+{
+    GotoFirstMenu();
+    if (PB_HEAD->count)
+        pb_action = PA_CONNECT;
+}
+
+/* (the entry dialog is record 3's: pbedit.c) */
+static void mNew(void)
+{
+    GotoFirstMenu();
+    if (PB_HEAD->count >= PB_MAX)
+        ui_message("The phone book is full.", "");
+    else
+        pb_action = PA_NEW;
+}
+
+static void mEdit(void)
+{
+    GotoFirstMenu();
+    pb_action = PA_EDIT;
+}
+
+static void mDelete(void)
+{
+    unsigned char n = PB_HEAD->count;
+    GotoFirstMenu();
+    if (!pb_sel) {
+        ui_message("CP/M stays in the phone book", "(edit it instead).");
+        return;
+    }
+    if (DlgBoxYesNo("Delete this entry?", PB_ENTRY(pb_sel)->name) != YES)
+        return;
+    memmove(PB_ENTRY(pb_sel), PB_ENTRY(pb_sel + 1), (n - pb_sel - 1) * 160);
+    PB_HEAD->count = n - 1;
+    pb_saved();
+    pb_redraw();
+}
+
+static void mOptions(void)
+{
+    GotoFirstMenu();
+    pb_action = PA_OPTIONS;
+}
+
+static void mQuick(void)
+{
+    GotoFirstMenu();
+    pb_action = PA_QUICK;
+}
+
+static void mQuit(void)
+{
+    GotoFirstMenu();
+    pb_action = PA_QUIT;
+}
+
+/* ---------------------------------------------------------------- connecting */
+
+/* entry pb_sel made ready: url, name, kind, emul and opt; telnet's auto-login; 0 cancelled */
+unsigned char pb_prepare(void)
+{
+    pb_entry_t *e = PB_ENTRY(pb_sel);
+
+    strcpy(name, e->name);
+    emul = e->emul;
+    opt = e->opts;
+    login_state = 0;
+    if (e->kind == K_TELNET && e->autologin) {
+        strcpy(login_user, e->user);
+        login_pw[0] = 0;
+        if (e->pwmode == PW_ASK) {
+            strcat(strcat(strcpy(line, "Password for "), e->user[0] ? e->user : e->host), ":");
+            if (!ui_ask_password(line, login_pw, sizeof(login_pw) - 1))
+                return 0;
+        }
+        login_state = 1;
+    }
+    return make_url(e->kind, e->host, e->user, e->pwmode == PW_NONE ? "" : 0);
+}

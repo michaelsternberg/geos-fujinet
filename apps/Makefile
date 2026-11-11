@@ -75,15 +75,16 @@ $(BUILD)/vtfont.s: term/font/vt.fnt ../tools/mkvtfont.py | $(BUILD)
 
 TERM_SRC = term/screen.c term/screen.s term/shadow.s $(BUILD)/vtfont.s
 
-# A VLIR program (term/term.h): record 1's files (and the password dialog, its own copy) and record 2's compiled
-# into OVERLAY1 and OVERLAY2; term.cfg puts the C stack in FREE_RAM, and the program's C files' zeroed data
+# A VLIR program (term/term.h): record 1's files (and the password dialog's and the list's, their own copies),
+# record 2's and record 3's compiled into OVERLAY1, OVERLAY2 and OVERLAY3; term.cfg puts the C stack in FREE_RAM, and the program's C files' zeroed data
 # (--bss-name FARBSS: not the library's) after it. grc65 is run here, not by cl65, which would
 # write term/term.h over the program's own
-TERM_REC1 = term/conn.c term/opts.c common/password.c
+TERM_REC1 = term/conn.c term/pb.c common/password.c common/uilist.c
+TERM_REC3 = term/opts.c term/pbedit.c
 TERM_REC2 = term/emu.c term/vt.s
 term: $(BUILD)/term.cvt
 $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/screen.c term/screen.s term/screen.h term/shadow.s \
-                   $(TERM_REC1) $(TERM_REC2) $(BUILD)/vtfont.s $(ICONS)/term.raw $(ICONS)/termprefs_icon.h $(COMMON) \
+                   $(TERM_REC1) $(TERM_REC2) $(TERM_REC3) $(BUILD)/vtfont.s $(ICONS)/term.raw $(ICONS)/termprefs_icon.h $(COMMON) \
                    $(TRANSPORT) $(HEADERS) \
                    | $(BUILD)
 	grc65 -t $(TARGET) -o $(BUILD)/termres.h -s $(BUILD)/termres.s term/term.grc
@@ -91,6 +92,8 @@ $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/scre
 	for f in $(TERM_REC1); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY1 --rodata-name OVERLAY1 --bss-name FARBSS -c \
 	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
 	for f in $(TERM_REC2); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY2 --rodata-name OVERLAY2 --bss-name FARBSS -c \
+	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
+	for f in $(TERM_REC3); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY3 --rodata-name OVERLAY3 --bss-name FARBSS -c \
 	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
 	$(CL65) $(CFLAGS) -I term -I $(BUILD) -C term/term.cfg --bss-name FARBSS -m $(BUILD)/term.map -Ln $(BUILD)/term.lbl -o $@ \
 	    $(BUILD)/termres.s term/term.c $(TERM_SRC) $(BUILD)/term/*.o $(TRANSPORT) $(COMMON)

@@ -8,8 +8,8 @@ icon "build/icons/term.raw"
 structure VLIR
 }
 
-; records 1 and 2 (term.h) in the overlay area, just below $6000
+; records 1, 2 and 3 (term.h) in the overlay area, just below $6000
 MEMORY {
 overlaysize 0x2000
-overlaynums 1 2
+overlaynums 1 2 3
 }

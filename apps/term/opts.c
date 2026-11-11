@@ -1,9 +1,9 @@
 /*
- * FujiNet Terminal, record 1: the options dialog, the settings file ("Terminal Prefs"), and the desk accessories
+ * FujiNet Terminal, record 3: the options dialog, the settings file ("Terminal Prefs"), and the desk accessories
  * for the geos menu. (See term.h.)
  *
- * The options are term.h's opt (record 0): the emulation comes from the connection (CP/M ADM-3A, the others VT100)
- * and is switched here for this connection only; the rest, and the colours (OPTION+B, L, F, R), are saved by OK.
+ * The dialog edits an opts_t and an emulation: the session's (term.h's opt and emul: OK saves them as Terminal
+ * Prefs, the defaults for new phone book entries) or a phone book entry's (saved with the phone book).
  */
 
 #include <geos.h>
@@ -28,6 +28,7 @@
 
 static opts_t w;                        /* the options as the dialog has them */
 static unsigned char w_emul;
+static const char *title;
 static struct window r;
 
 static void optDraw(void);
@@ -113,13 +114,15 @@ static void optDraw(void)
     unsigned char i, y;
 
     UseSystemFont();
-    PutString(CBOLDON "Terminal options" CPLAINTEXT, TOP + 12, LEFT + 16);
+    PutString(CBOLDON, TOP + 12, LEFT + 16);
+    PutString((char *)title, TOP + 12, LEFT + 16);
+    PutString(CPLAINTEXT, TOP + 12, LEFT + 16);
     for (i = 0; i < NROWS; ++i) {
         y = ROW0 + i * ROW_H;
         PutString((char *)labels[i], y + 7, i < NVALUED ? BOX_X : BOX_X + 12);
         drawRow(i);
     }
-    PutString("OK saves these, and the colours (OPTION keys).", ROW0 + NROWS * ROW_H + 9, BOX_X);
+    PutString("OK saves these, and the colours (OPTION keys).", ROW0 + NROWS * ROW_H + 9, BOX_X);   /* (opt's) */
 }
 
 /* a click on a row: its value goes round, its box is checked or not */
@@ -180,20 +183,19 @@ void opts_load(void)
         opt = *in;
 }
 
-/* 1: OK (the options changed, and were saved) */
-unsigned char opts_dialog(void)
+/* 1: OK (*o and *e changed: the caller saves them). The colours become the session's as they are now. */
+unsigned char opts_dialog(opts_t *o, unsigned char *e, const char *t)
 {
-    w = opt;
-    w_emul = emul;
+    w = *o;
+    w_emul = *e;
+    title = t;
     if (DoDlgBox(&optDialog) != OK)
         return 0;
-    w.hue = opt.hue;                    /* (the colours as they are now) */
+    w.hue = opt.hue;
     w.bglum = opt.bglum;
     w.fglum = opt.fglum;
-    opt = w;
-    emul = w_emul;
-    if (opts_save())
-        ui_message("Couldn't save the options", "on the disk.");
+    *o = w;
+    *e = w_emul;
     return 1;
 }
 

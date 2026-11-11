@@ -25,3 +25,6 @@ extern unsigned char pokey_[16];
 extern unsigned char trig1_, porta_;
 #define TRIG1 trig1_
 #define PORTA porta_
+
+/* cc65 has it, glibc not */
+char *utoa(unsigned v, char *s, int radix);

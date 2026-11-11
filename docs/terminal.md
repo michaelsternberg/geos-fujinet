@@ -210,7 +210,7 @@ The README states this plainly.
 ## Program structure
 
 - The program is a cc65 GEOS VLIR application (`apps/term/`, `term/term.h`). Records 1 and 2 take turns in one 8K overlay area, $4000–$5FFF; `load()` in `term.c` reads one in with `OpenRecordFile`/`PointRecord`/`ReadRecord` on the program's own file.
-  - **Record 0 (`term.c`, `shadow.s`):** the main loop, menus, the screen copy, the FujiNet calls (`common/`), `screen.s` and the font. It ends at $3D7E and must stay below $4000.
+  - **Record 0 (`term.c`, `shadow.s`):** the main loop, menus, the screen copy, the FujiNet calls (`common/`), `screen.s` and the font. It ends at about $3C10 and must stay below $4000.
   - **Record 1 (`conn.c`, plus its own copy of `common/password.c`):** the connect dialog, the devicespec, the password dialog. The phone book screen, the edit dialog and the password encryption go here. 1.9K so far.
   - **Record 2 (`emu.c`, `vt.s`):** the terminal (VT100 and ADM-3A) and the keys. It's in memory whenever the program is connected. 6K so far.
   - **Memory:**
@@ -365,8 +365,8 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
   - **Tested** with an apt-like progress line and a sample of each kind: the PC harness, and the Atari's screen copy compared with it.
 
 **Memory:**
-- Record 0 ends at $3D7E (limit $4000: about 640 bytes left).
-- Records 1 and 2 have 8K each: record 1 uses 3.6K; record 2 7.9K, **nearly full** (another emulation feature of any size: a record 3).
+- Record 0 ends at about $3C10 (limit $4000: about 1K left).
+- Records 1, 2 and 3 have 8K each: record 1 (connecting, the phone book) uses 6.7K; record 2 (the terminal) 8.0K, **full** (212 bytes left); record 3 (the options and entry dialogs) 3.6K.
 - FARBSS (the program's zeroed data) is 1K of its 2K.
 
 **GEOS dialogs and the C stack:** a C function that ends a dialog box with `RstrFrmDialogue` never returns, so its locals stay on the C stack. The password dialog's key handler left its key there, and the caller then read its saved `keyVector` one byte off ($A00D: CR and $A0). Its key is static now (`common/password.c`).
@@ -377,12 +377,33 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
 
 ## Phone book module
 
-- [ ] The file format, the built-in CP/M entry.
-- [ ] The list screen, new / edit / delete.
-- [ ] The edit dialog with the masked password and "show password".
-- [ ] Ask-when-connecting passwords.
-- [ ] Telnet auto-login.
-- [ ] The master password and encrypted passwords (mode 2).
+- [x] **Stage A:** the phone book without saved passwords.
+  - **The screen:** it comes first, and comes back with RETURN when offline, or file → phone book (it asks to disconnect first).
+    - A list (name, type, host; the Store's look); a double click or RETURN connects.
+    - Menus: entry → connect, new…, edit…, delete, options…; file → connect to… (the typed dialog), quit.
+  - **The file "Phone Book":** a 160-byte header and up to **23** entries of 160 bytes (term.h's `pb_entry_t`), read into the screen copy's memory while its screen is up.
+    - Not 64: the screen copy (3840 bytes) is the only free RAM big enough. The terminal's screen starts again when a connection is made.
+    - CP/M is the first entry, made when there's no file; it can be edited, not deleted.
+  - **The entry dialog** (record 3, `pbedit.c`):
+    - fields: name, type (clicked round), host[:port] or devicespec, user;
+    - password: asked when connecting, or none (an SSH key);
+    - telnet auto-login.
+    - TAB and the arrows move between text fields; RETURN is OK.
+  - **Each entry has its own options** (entry → options…: the options dialog, titled with the entry's name). New entries start with Terminal Prefs. The options dialog while connected still sets the session's, saved as Terminal Prefs.
+  - **Telnet auto-login:** "ogin:" is answered with the user and CR, then "assword:" with the password (asked when connecting) and CR. With no password, it stops after the user. It gives up after 20 seconds.
+  - **Records:** record 1 has the phone book (`pb.c`, its own copy of `common/uilist.c`); record 3 the entry dialog with the options dialog. Code in an overlay never loads another record (it would be overwritten under itself): the phone book's menu items and keys leave `pb_action` for record 0's `poll`, which connects, opens a dialog in record 3, or quits.
+  - **Memory:** cc65's printf (about 1.2K) is gone from record 0. `sprintf` was used for the status line, devicespecs and messages, now `strcpy`/`strcat`/`utoa`, in `common/ui.c` too.
+  - **Tested** in atari800 + FujiNet-PC:
+    - a new telnet entry with auto-login against a test login server (it got the user and password);
+    - an SSH entry with the key;
+    - the phone book read back from the disk;
+    - back to it with a disconnect;
+    - delete;
+    - CP/M's options saved in its entry;
+    - quick connect to CP/M;
+    - quit.
+  - **Fixed on the way:** a single click connected. GEOS calls `otherPressVec` for the button going down and coming up, and the list took the second for a double click.
+- [ ] **Stage B:** the master password and saved, encrypted passwords (mode 2), a masked password field in the entry dialog, and the send menu's "password".
 
 ## Language module: accented letters (planned)
 

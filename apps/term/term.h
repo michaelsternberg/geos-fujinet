@@ -1,11 +1,15 @@
 /*
  * FujiNet Terminal: what its parts share. A VLIR program (docs/terminal.md, "Program structure"):
  *   record 0  term.c: the main loop, keys, menus, the screen copy, FujiNet (common/), screen.s
- *   record 1  conn.c, opts.c: connecting (the connect dialog, the devicespec, the password dialog), the options
- *             dialog and file, the desk accessories' names; the phone book later
+ *   record 1  conn.c, pb.c: connecting (the connect dialog, the devicespec, the password dialog), the phone book
+ *             (its screen, the entry dialog, its file)
+ *   record 3  opts.c, pbedit.c: the options dialog and file, the desk accessories' names; the phone book's entry
+ *             dialog
  *   record 2  emu.c, vt.s: the terminal (VT100, ADM-3A), what arrived; the keys
- * Records 1 and 2 take turns in the same memory (the overlay area: term.grc's overlaysize, below $6000; the C
- * stack is in FREE_RAM, term.cfg). Record 2 is in while connected: term.c's load() brings them in.
+ * Records 1, 2 and 3 take turns in the same memory (the overlay area: term.grc's overlaysize, below $6000; the C
+ * stack is in FREE_RAM, term.cfg). Record 2 is in while connected: term.c's load() brings them in. Only record 0's
+ * code loads a record: code in an overlay that did would be overwritten under itself. The phone book's handlers
+ * (record 1) ask record 0 with pb_action instead.
  */
 
 #ifndef TERM_H
@@ -58,11 +62,48 @@ typedef struct {
 enum { K_NONE, K_CPM, K_TELNET, K_SSH, K_TCP, K_URL };
 enum { E_ADM3A, E_VT100 };              /* the emulations */
 
+/* the phone book: "Phone Book", a data file of a header and up to PB_MAX entries (pb.c). While its screen is up
+   it's in the screen copy's memory (the terminal's screen starts again when a connection is made) */
+#define PB_MAX 23
+enum { PW_ASK, PW_NONE, PW_SAVED };     /* the password: asked when connecting, none, saved (encrypted: later) */
+typedef struct {
+    char name[17];
+    unsigned char kind;                 /* K_CPM, K_TELNET, K_SSH, K_TCP, K_URL */
+    char host[48];                      /* host[:port]; K_URL: the devicespec */
+    char user[24];
+    unsigned char pwmode;
+    unsigned char nonce[4];             /* (saved passwords: later) */
+    unsigned char pw[32];
+    unsigned char emul;
+    unsigned char autologin;            /* telnet: answer login: and password: */
+    opts_t opts;                        /* this entry's options (the colours too) */
+    unsigned char spare[19];
+} pb_entry_t;                           /* 160 bytes */
+typedef struct {
+    char magic[4];                      /* "FTPB" */
+    unsigned char version, count;
+    unsigned char salt[16], check[8];   /* (the master password: later) */
+    unsigned char spare[160 - 30];
+} pb_head_t;
+#define PB_HEAD ((pb_head_t *)SH_CHR)
+#define PB_ENTRY(n) ((pb_entry_t *)(SH_CHR + 160 + (n) * 160))
+#if 160 * (PB_MAX + 1) > COLS * ROWS * 2
+#error the phone book runs past the screen copy
+#endif
+
+/* what the phone book asks record 0 to do (pb_action), for entry pb_sel */
+enum { PA_NONE, PA_CONNECT, PA_QUICK, PA_OPTIONS, PA_NEW, PA_EDIT, PA_QUIT };
+
 /* record 0 */
+extern unsigned char pb_active;         /* the phone book's screen is up */
+extern unsigned char pb_action, pb_sel;
+extern unsigned char login_state;       /* telnet auto-login: 1 waiting for login:, 2 for password:, 0 not */
+extern char login_user[24], login_pw[33];
+void back(void);                        /* after a menu item or dialog: the phone book's screen or the terminal's */
 extern unsigned char srow[ROWS];
 extern unsigned char cur_r, cur_c, cur_attr, wrap_next;
 extern unsigned char kind, emul;
-extern opts_t opt;
+extern opts_t opt, opt_def;              /* the session's options; the defaults (Terminal Prefs) */
 extern unsigned bell_at;                /* the bell started (scr_frames | 1), 0 none */
 extern unsigned char bell_len;          /* for how many frames */
 extern unsigned char skipping;          /* OPTION+C: what arrives is thrown away until the line is quiet */
@@ -70,7 +111,7 @@ extern unsigned skip_at;                /* (scr_frames when something last arriv
 extern unsigned char skip_caret;        /* (the last byte thrown away was a ^) */
 extern unsigned char cursor_off;        /* the terminal hid the cursor */
 extern char name[40];                   /* for the status line */
-extern char line[64];
+extern char line[80];
 unsigned char *chr_at(unsigned char r);
 unsigned char *atr_at(unsigned char r);
 void draw_cell(unsigned char r, unsigned char c, unsigned char inv);
@@ -89,8 +130,23 @@ void sh_draw(void);
 /* record 1: what was typed in the connect dialog made into url and name (kind too); 0 nothing to connect to (a
    message said why, or it was cancelled) */
 unsigned char conn_ask(void);
-/* the options dialog, 1 if OK (saved); the file read at start-up; the desk accessories found */
-unsigned char opts_dialog(void);
+/* a connection's devicespec into url (a password asked for if pw is 0 and it's SSH); 0 cancelled */
+unsigned char make_url(unsigned char k, const char *host, const char *user, const char *pw);
+/* the phone book: its screen (the file read), drawn again, its keys and clicks; entry pb_sel made ready to connect
+   (url, name, kind, emul, opt; the password asked for), 0 cancelled; the file written (0 OK) */
+void pb_show(void);
+void pb_redraw(void);
+void pb_key(unsigned char k);
+void pb_click(void);
+unsigned char pb_prepare(void);
+unsigned char pb_save(void);
+void pb_saved(void);                    /* pb_save, and a message if it failed */
+
+/* record 3: the options dialog for o and its emulation (*e), 1 if OK; Terminal Prefs written, read at start-up;
+   the desk accessories found */
+unsigned char opts_dialog(opts_t *o, unsigned char *e, const char *title);
+unsigned char pb_edit(unsigned char new);       /* the entry dialog (pbedit.c): pb_sel's, or a new one */
+unsigned char opts_save(void);
 void opts_load(void);
 void da_scan(void);
 

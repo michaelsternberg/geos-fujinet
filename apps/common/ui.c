@@ -4,6 +4,7 @@
 
 #include <geos.h>
 #include <string.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include "ui.h"
 #include "fujinet.h"
@@ -199,7 +200,9 @@ void ui_error(const char *what)
         strcpy(errline, "FujiNet refused the command.");
         break;
     default:
-        sprintf(errline, "FujiNet error %u.", fn_error);
+        strcpy(errline, "FujiNet error ");      /* (not sprintf: a program needn't carry printf for this) */
+        utoa(fn_error, errline + 14, 10);
+        strcat(errline, ".");
     }
     DlgBoxOk((char *)what, errline);
 }
@@ -212,7 +215,9 @@ void ui_message(const char *l1, const char *l2)
 void ui_about(const char *name, const char *l2)
 {
     static char l1[40];
-    sprintf(l1, CBOLDON "%s" CPLAINTEXT, name);
+    strcpy(l1, CBOLDON);
+    strcat(l1, name);
+    strcat(l1, CPLAINTEXT);
     DlgBoxOk(l1, (char *)l2);
 }
 
