@@ -80,7 +80,7 @@ TERM_SRC = term/screen.c term/screen.s term/shadow.s $(BUILD)/vtfont.s
 # (--bss-name FARBSS: not the library's) after it. grc65 is run here, not by cl65, which would
 # write term/term.h over the program's own
 TERM_REC1 = term/conn.c term/pb.c common/uilist.c
-TERM_REC3 = term/opts.c term/pbedit.c term/crypt.c
+TERM_REC3 = term/opts.c term/pbedit.c term/crypt.c term/help.c
 TERM_REC2 = term/emu.c term/vt.s
 term: $(BUILD)/term.cvt
 $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/screen.c term/screen.s term/screen.h term/shadow.s \
