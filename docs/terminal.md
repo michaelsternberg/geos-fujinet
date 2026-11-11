@@ -422,6 +422,7 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
   - **Fixed on the way:** a single click connected. GEOS calls `otherPressVec` for the button going down and coming up, and the list took the second for a double click.
 - [x] **When a session ends,** its screen stays.
   - "--- disconnected from <name> ---" in inverse goes on its own line after the last of its output; the terminal writes it locally (`hangup` in `term.c`).
+  - **Passing trouble doesn't end a session** (after two unexplained SSH disconnects while typing fast, 2026-11-11): an SIO command that still fails after the driver's retries (writing the keys, N:'s status, reading) or N:'s status with an error while it's still connected counts as trouble; 3 polls in a row of it end the session, and one that goes right clears it. Keys that couldn't be written are kept for the next poll. The host closing the connection ends it at once, as before. When it was trouble, the marker says which code: "--- disconnected from <name> (error N) ---" (138 timeout, 139 NAK, 144 FujiNet's error; others are N:'s own status codes).
   - The status line says "offline: RETURN for the phone book".
   - The next connection starts a new screen.
   - The name stays "phone book": more fun than "connections", and what a terminal of the time would have said.

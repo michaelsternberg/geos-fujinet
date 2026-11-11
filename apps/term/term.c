@@ -147,10 +147,18 @@ static void own_line(void)
         ++cur_r;
 }
 
-/* the session over: "--- disconnected from <name> ---" in inverse after the last of its output (not while GEOS has
-   the screen: a menu or dialog box, on the way to the phone book, which starts a new screen) */
+/* Trouble talking to FujiNet (an SIO command that failed after the driver's retries, or N:'s status with an error
+   while it's still connected): a few polls in a row of it before the session is taken for over, so that a passing
+   glitch doesn't end it. why: the last one's code, shown in the marker (0: the host closed the connection). */
+#define TROUBLE_MAX 3
+static unsigned char trouble, why;
+
+/* the session over: "--- disconnected from <name> ---" in inverse after the last of its output, "(error N)" in it
+   when it wasn't the host that closed it (not while GEOS has the screen: a menu or dialog box, on the way to the
+   phone book, which starts a new screen) */
 static void hangup(void)
 {
+    static char num[4];
     unsigned char c;
     const char *p;
 
@@ -160,7 +168,10 @@ static void hangup(void)
         cursor(0);
         if (cur_c || wrap_next)
             own_line();
-        strcat(strcat(strcpy(line, "--- disconnected from "), name), " ---");
+        strcat(strcpy(line, "--- disconnected from "), name);
+        if (why)
+            strcat(strcat(strcat(line, " (error "), utoa(why, num, 10)), ")");
+        strcat(line, " ---");
         for (c = 0, p = line; *p && c < COLS; ++c, ++p) {
             chr_at(cur_r)[c] = *p;
             atr_at(cur_r)[c] = A_INVERSE;
@@ -233,6 +244,7 @@ static void disconnect(void)
 
     if (!online)
         return;
+    why = 0;                            /* (ended here: no error in the marker) */
     resume();                           /* (on the terminal's screen: what CP/M says, the marker) */
     cursor(0);
     n = kind == K_CPM ? cpm_typed() : 0xff;
@@ -317,6 +329,13 @@ static void login_scan(const unsigned char *p, unsigned char n)
 
 static void do_action(void);
 
+static void trouble_with(unsigned char code)
+{
+    why = code;
+    if (++trouble >= TROUBLE_MAX)
+        hangup();
+}
+
 static void poll(void)
 {
     unsigned waiting;
@@ -341,7 +360,8 @@ static void poll(void)
             n = txlen;
             txlen = 0;
             if (n_write(txbuf, n) != FN_OK) {
-                hangup();
+                txlen = n;              /* (kept: sent at the next poll) */
+                trouble_with(fn_error);
                 return;
             }
         }
@@ -350,15 +370,16 @@ static void poll(void)
         poll_at = scr_frames;
         streaming = 0;
         if (n_status(&waiting, &connected, &err) != FN_OK) {
-            hangup();
+            trouble_with(fn_error);
             return;
         }
         if (waiting) {
             n = waiting > RXMAX ? RXMAX : waiting;
             if (n_read(RXBUF, n) != FN_OK) {
-                hangup();
+                trouble_with(fn_error);
                 return;
             }
+            trouble = 0;
             streaming = 1;
             if (login_state)
                 login_scan(RXBUF, n);
@@ -391,10 +412,16 @@ static void poll(void)
             skipping = 0;
             term_skipped();
         }
-        if (!connected || (err > 1 && err != N_EOF)) {
+        if (!connected) {               /* the host closed it */
+            why = 0;
             hangup();
             return;
         }
+        if (err > 1 && err != N_EOF) {
+            trouble_with(err);
+            return;
+        }
+        trouble = 0;
     }
 blink:
     if (scr_frames - blink_at >= 20) {
@@ -750,6 +777,7 @@ static void do_action(void)
     }
     pb_active = 0;
     online = 1;
+    trouble = why = 0;
     login_at = scr_frames;
     term_reset();
     clear_all();
