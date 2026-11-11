@@ -42,7 +42,7 @@ $(BUILD)/fn_server: FORCE | $(BUILD)
 $(ICONS)/%.raw: icons/%.txt ../tools/mkicon.py | $(ICONS)
 	$(PYTHON) ../tools/mkicon.py raw $< $@
 
-# the prefs files' icons (common/prefs.c: FujiNet Prefs; term/opts.c: Terminal Prefs)
+# the data files' icons (common/prefs.c: FujiNet Prefs; term/opts.c: Terminal Prefs; term/pb.c: Phone Book)
 $(ICONS)/%_icon.h: icons/%.txt ../tools/mkicon.py | $(ICONS)
 	$(PYTHON) ../tools/mkicon.py array $< $@ $*_icon
 
@@ -84,7 +84,7 @@ TERM_REC3 = term/opts.c term/pbedit.c term/crypt.c
 TERM_REC2 = term/emu.c term/vt.s
 term: $(BUILD)/term.cvt
 $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/screen.c term/screen.s term/screen.h term/shadow.s \
-                   $(TERM_REC1) $(TERM_REC2) $(TERM_REC3) $(BUILD)/vtfont.s $(ICONS)/term.raw $(ICONS)/termprefs_icon.h $(COMMON) \
+                   $(TERM_REC1) $(TERM_REC2) $(TERM_REC3) $(BUILD)/vtfont.s $(ICONS)/term.raw $(ICONS)/termprefs_icon.h $(ICONS)/phonebook_icon.h $(COMMON) \
                    $(TRANSPORT) $(HEADERS) \
                    | $(BUILD)
 	grc65 -t $(TARGET) -o $(BUILD)/termres.h -s $(BUILD)/termres.s term/term.grc
