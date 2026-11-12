@@ -20,7 +20,13 @@ Uses: a program in development (cc65 builds into the folder: make, then open dri
 build, nothing copied or remounted; what it saves on drive B lands in the folder), and moving GEOS files between
 a PC and the Atari (a C64 .cvt from the web onto the Atari, a geoWrite document off it).
 
-Only .cvt files count, at most 144 of them (DESK TOP's limit), and they have to fit the volume (126 tracks: 8000K).
+Plain files too (anything not .cvt, not hidden): on the GEOS disk as data files ("FujiTerm File", the class the
+FujiNet Terminal gives a download), so a PC's file can be sent from the Atari; and a file of that class, or a
+non-GEOS one, saved on the GEOS disk is written to the folder as it is, under its own name (GAME.XEX, not
+GAME.XEX.cvt), so a download is usable on the PC. FujiNet sees the folder's plain files too, beside the image: an
+.ATR to mount, an .XEX to boot, from its CONFIG.
+
+At most 144 files (DESK TOP's limit), and they have to fit the volume (126 tracks: 8000K).
 Don't change a file on both sides at once: the folder's version is only read in when GEOS isn't writing.
 TNFS: https://github.com/FujiNetWIFI/fujinet-firmware/blob/master/lib/TNFSlib/tnfs-protocol.md (version 1.2).
 """
@@ -54,6 +60,54 @@ S_IFDIR, S_IFREG = 0o040000, 0o100000
 
 TRASH = ".geos-trash"
 UNSAFE = set('/\\:*?"<>|')
+
+# a plain file on the GEOS disk: a data file of the FujiNet Terminal's download class, with its icon (a page with an
+# arrow: apps/icons/download.txt)
+PLAIN_CLASS = b"FujiTerm File V1.0"
+PLAIN_ICON = bytes([
+    0x3f, 0xff, 0x00, 0x20, 0x01, 0x80, 0x20, 0x01, 0x40, 0x20, 0xe1, 0x20, 0x20, 0xe1, 0x10, 0x20, 0xe1, 0xf8, 0x20,
+    0xe0, 0x08, 0x20, 0xe0, 0x08, 0x20, 0xe0, 0x08, 0x27, 0xff, 0x08, 0x23, 0xfe, 0x08, 0x21, 0xfc, 0x08, 0x20, 0xf8,
+    0x08, 0x20, 0x70, 0x08, 0x20, 0x20, 0x08, 0x20, 0x00, 0x08, 0x27, 0xff, 0x88, 0x27, 0xff, 0x88, 0x20, 0x00, 0x08,
+    0x20, 0x00, 0x08, 0x3f, 0xff, 0xf8])
+DATA, SEQUENTIAL = 3, 0
+
+
+def plain_cvt(name, data, mtime):
+    """A plain file as a GEOS data file (a .cvt), named name (16 characters at most)."""
+    t = time.localtime(mtime)
+    e = bytearray(254)
+    e[0] = 0x83
+    e[3:19] = name.encode("latin-1")[:16].ljust(16, b"\xa0")
+    e[21], e[22] = SEQUENTIAL, DATA
+    e[23:28] = bytes([t.tm_year % 100, t.tm_mon, t.tm_mday, t.tm_hour, t.tm_min])
+    e[28:30] = ((len(data) + 253) // 254 + 1).to_bytes(2, "little")
+    e[30:58] = b"SEQ formatted GEOS file V1.0"
+    h = bytearray(254)                          # the header block, without its link
+    h[0:3] = bytes([3, 21, 0x80 | 63])
+    h[3:66] = PLAIN_ICON
+    h[66], h[67], h[68] = 0x83, DATA, SEQUENTIAL
+    h[75:75 + len(PLAIN_CLASS)] = PLAIN_CLASS
+    note = b"A plain file (not GEOS's): in the folder on the PC as it is."
+    h[158:158 + len(note)] = note
+    return bytes(e) + bytes(h) + data
+
+
+def is_plain(cvt):
+    """A GEOS file that's written to the folder as it is: sequential, and not GEOS's (no type), or the FujiNet
+    Terminal's download or its XMODEM LOG (a transfer that failed: to be looked at on the PC). Its data then, else
+    None."""
+    entry, header, kind, data = geosimg.parse_cvt(cvt)
+    if kind != "SEQ":
+        return None
+    cls = bytes(header[75:75 + 13])
+    if entry[22] == 0 or cls in (b"FujiTerm File", b"FujiTerm Log "):
+        return data
+    return None
+
+
+def plain_name(fn):
+    """A file in the folder: a plain one (not a .cvt, not hidden)."""
+    return not fn.startswith(".") and not fn.lower().endswith(".cvt")
 
 
 def entry_norm(cvt):
@@ -91,11 +145,11 @@ class Disk:
         self.build()
 
     def scan(self):
-        """The folder's .cvt files with their size and time: (name, size, mtime) sorted."""
+        """The folder's files, .cvt and plain, with their size and time: (name, size, mtime) sorted."""
         out = []
         for fn in os.listdir(self.folder):
             p = os.path.join(self.folder, fn)
-            if fn.lower().endswith(".cvt") and os.path.isfile(p):
+            if not fn.startswith(".") and os.path.isfile(p):
                 st = os.stat(p)
                 out.append((fn, st.st_size, st.st_mtime_ns))
         return sorted(out, key=lambda f: f[0].lower())
@@ -118,8 +172,11 @@ class Disk:
                 skipped.append(f"{fn} (DESK TOP shows 144 files)")
                 continue
             try:
-                with open(os.path.join(self.folder, fn), "rb") as f:
+                p = os.path.join(self.folder, fn)
+                with open(p, "rb") as f:
                     cvt = f.read()
+                if plain_name(fn):          # (a plain file: as a data file, its name cut to 16 characters)
+                    cvt = plain_cvt(fn[:16], cvt, os.stat(p).st_mtime)
                 name, blocks = vol.add_cvt(cvt)
                 known[name] = (entry_norm(vol.to_cvt(name)), fn)
                 added.append(f"{name} ({blocks})")
@@ -178,9 +235,15 @@ class Disk:
                 old = self.known.get(name)
                 if old and old[0] == norm:
                     continue
-                fn = old[1] if old else self.new_file_name(name)
+                data = is_plain(cvt)
+                if old:                     # (where it was: a plain file stays one, a .cvt stays one)
+                    fn = old[1]
+                    if fn.lower().endswith(".cvt"):
+                        data = None
+                else:
+                    fn = self.new_file_name(name, data is not None)
                 with open(os.path.join(self.folder, fn), "wb") as f:
-                    f.write(cvt)
+                    f.write(cvt if data is None else data)
                 self.known[name] = (norm, fn)
                 saved.append(f"{name} -> {fn}")
             for name in [n for n in self.known if n not in names]:
@@ -195,13 +258,25 @@ class Disk:
             self.log(f"deleted on the Atari, moved to {TRASH}/: {x}")
         return True
 
-    def new_file_name(self, name):
+    def new_file_name(self, name, plain=False):
         base = safe_name(name)
         taken = {fn.lower() for fn in os.listdir(self.folder)} | {fn.lower() for _, fn in self.known.values()}
+        if plain:                           # GAME.XEX, GAME (2).XEX
+            stem, ext = os.path.splitext(base)
+            fn, n = base, 2
+            while fn.lower() in taken or fn.lower().endswith(".cvt"):
+                fn, n = f"{stem} ({n}){ext}", n + 1
+            return fn
         fn, n = base + ".cvt", 2
         while fn.lower() in taken:
             fn, n = f"{base} ({n}).cvt", n + 1
         return fn
+
+    def plain_files(self):
+        """The folder's plain files, as FujiNet sees them beside the image."""
+        with self.lock:
+            files = self.files or []
+        return [fn for fn, _, _ in files if plain_name(fn)]
 
     def trash(self, fn):
         src = os.path.join(self.folder, fn)
@@ -240,7 +315,7 @@ class Disk:
 
 class Session:
     def __init__(self):
-        self.files = {}         # handle: position
+        self.files = {}         # handle: [None (the image) or a plain file's path, position]
         self.dirs = {}          # handle: (entries, position)
         self.last = None        # (sequence, command, reply): a retry gets the same reply again
         self.next = 1
@@ -255,28 +330,38 @@ class Session:
 
 
 class Server:
-    """TNFS over UDP: one root folder with the disk image in it."""
+    """TNFS over UDP: one root folder with the disk image in it, and the folder's plain files."""
 
     def __init__(self, disk, log=print, verbose=False):
         self.disk, self.log, self.verbose = disk, log, verbose
         self.sessions = {}
         self.next_id = random.randrange(1, 0x10000)
 
-    # --- the virtual file system: "/" and "/<NAME>.ATR" ---
+    # --- the virtual file system: "/", "/<NAME>.ATR" and the folder's plain files ---
 
     def lookup(self, path):
+        """"dir", "file" (the image), a plain file's path, or None"""
         p = path.strip("/")
         if p == "":
             return "dir"
         if p.upper() == self.disk.filename:
             return "file"
+        for fn in self.disk.plain_files():
+            if fn.lower() == p.lower():
+                return os.path.join(self.disk.folder, fn)
         return None
 
     def entries(self, pattern=""):
-        name = self.disk.filename
-        if pattern and not fnmatch.fnmatch(name.lower(), pattern.lower()):
-            return []
-        return [name]
+        names = [self.disk.filename] + [fn for fn in self.disk.plain_files() if fn.upper() != self.disk.filename]
+        return [n for n in names if not pattern or fnmatch.fnmatch(n.lower(), pattern.lower())]
+
+    def size(self, target):
+        """(size, mtime) of the image (None) or a plain file"""
+        if target is None:
+            with self.disk.lock:
+                return len(self.disk.image), self.disk.mtime
+        st = os.stat(target)
+        return st.st_size, int(st.st_mtime)
 
     # --- requests ---
 
@@ -354,8 +439,11 @@ class Server:
                 return bytes([EOF])
             out = b""
             for name in names[pos:]:
-                with disk.lock:
-                    size, mtime = len(disk.image), disk.mtime
+                kind = self.lookup(name)
+                try:
+                    size, mtime = self.size(None if kind == "file" else kind)
+                except (OSError, TypeError):
+                    size, mtime = 0, 0
                 out += struct.pack("<BIII", 0, size, mtime, mtime) + name.encode("latin-1") + b"\0"
             d[1] = len(names)
             return struct.pack("<BBBH", OK, len(names) - pos, DIRSTATUS_EOF, pos) + out
@@ -375,8 +463,13 @@ class Server:
             kind = self.lookup(path)
             if kind is None:
                 return bytes([ENOENT])
-            with disk.lock:
-                size, mtime = (len(disk.image), disk.mtime) if kind == "file" else (0, disk.mtime)
+            if kind == "dir":
+                size, mtime = 0, disk.mtime
+            else:
+                try:
+                    size, mtime = self.size(None if kind == "file" else kind)
+                except OSError:
+                    return bytes([ENOENT])
             mode = (S_IFDIR | 0o555) if kind == "dir" else (S_IFREG | 0o444)
             return struct.pack("<BHHHIIII", OK, mode, 0, 0, size, mtime, mtime, mtime) + b"\0\0"
         if cmd == OPEN:
@@ -389,41 +482,62 @@ class Server:
             h = s.handle(s.files)
             if h is None:
                 return bytes([EINVAL])
-            s.files[h] = 0
-            self.log(f"open {disk.filename}")
+            s.files[h] = [None if kind == "file" else kind, 0]
+            self.log(f"open {disk.filename if kind == 'file' else os.path.basename(kind)}")
             return bytes([OK, h])
         if cmd == READ:
             h, want = b[0], struct.unpack_from("<H", b, 1)[0]
             if h not in s.files:
                 return bytes([EBADF])
-            pos = s.files[h]
-            with disk.lock:
-                chunk = disk.image[pos:pos + min(want, MAX_READ)]
+            target, pos = s.files[h]
+            if target is None:
+                with disk.lock:
+                    chunk = disk.image[pos:pos + min(want, MAX_READ)]
+            else:
+                try:
+                    with open(target, "rb") as f:
+                        f.seek(pos)
+                        chunk = f.read(min(want, MAX_READ))
+                except OSError:
+                    return bytes([ENOENT])
             if not chunk:
                 return bytes([EOF])
-            s.files[h] = pos + len(chunk)
+            s.files[h][1] = pos + len(chunk)
             return struct.pack("<BH", OK, len(chunk)) + chunk
         if cmd == WRITE:
             h, n = b[0], struct.unpack_from("<H", b, 1)[0]
             if h not in s.files:
                 return bytes([EBADF])
             data = b[3:3 + n]
-            done = disk.write(s.files[h], data)
+            target, pos = s.files[h]
+            if target is None:
+                done = disk.write(pos, data)
+            elif not disk.writable:
+                done = None
+            else:                           # (FujiNet writing to a mounted .ATR of the folder's)
+                try:
+                    with open(target, "r+b") as f:
+                        f.seek(pos)
+                        done = f.write(data)
+                except OSError:
+                    done = None
             if done is None:
                 return bytes([EROFS])
-            s.files[h] += done
+            s.files[h][1] += done
             return struct.pack("<BH", OK, done)
         if cmd == LSEEK:
             h, how, off = b[0], b[1], struct.unpack_from("<i", b, 2)[0]
             if h not in s.files:
                 return bytes([EBADF])
-            with disk.lock:
-                size = len(disk.image)
-            base = {0: 0, 1: s.files[h], 2: size}.get(how)
+            try:
+                size = self.size(s.files[h][0])[0]
+            except OSError:
+                return bytes([ENOENT])
+            base = {0: 0, 1: s.files[h][1], 2: size}.get(how)
             if base is None or base + off < 0:
                 return bytes([EINVAL])
-            s.files[h] = base + off
-            return struct.pack("<BI", OK, s.files[h])
+            s.files[h][1] = base + off
+            return struct.pack("<BI", OK, s.files[h][1])
         if cmd == CLOSE:
             return bytes([OK if s.files.pop(b[0], None) is not None else EBADF])
         if cmd in (SIZE, FREE):

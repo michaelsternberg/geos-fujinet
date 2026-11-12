@@ -207,6 +207,68 @@ class TnfsdTest(unittest.TestCase):
         self.assertEqual(self.disk.serial, serial)
         self.assertFalse(self.disk.dirty)
 
+    # --- plain files ---
+
+    def download(self, name, data):
+        """a file as the FujiNet Terminal saves a download: a data file of its class"""
+        return tnfsd.plain_cvt(name, data, time.time())
+
+    def test_plain_file_on_the_geos_disk(self):
+        data = bytes(range(256)) * 3 + b"end"
+        write(os.path.join(self.dir, "GAME.XEX"), data)
+        self.disk.build()
+        vol = self.disk.volume()
+        entry, header, kind, got = geosimg.parse_cvt(vol.to_cvt("GAME.XEX"))
+        self.assertEqual((kind, got, entry[22]), ("SEQ", data, tnfsd.DATA))
+        self.assertEqual(bytes(header[75:93]), tnfsd.PLAIN_CLASS)
+        self.assertEqual(vol.check(), [])
+        self.assertTrue(self.disk.write_back())             # (unchanged: nothing written)
+        self.assertEqual(read(os.path.join(self.dir, "GAME.XEX")), data)
+
+    def test_long_plain_name_is_cut(self):
+        write(os.path.join(self.dir, "A VERY LONG FILE NAME.ATR"), b"x" * 10)
+        self.disk.build()
+        self.assertIsNotNone(self.disk.volume().find("A VERY LONG FILE"))
+
+    def test_download_saved_as_a_plain_file(self):
+        data = b"\x96\x02" + bytes(500)                   # (an .ATR's start)
+        self.geos_writes(lambda v: v.add_cvt(self.download("DEMO.ATR", data)))
+        self.assertTrue(self.disk.write_back())
+        self.assertIn("DEMO.ATR", os.listdir(self.dir))
+        self.assertNotIn("DEMO.ATR.cvt", os.listdir(self.dir))
+        self.assertEqual(read(os.path.join(self.dir, "DEMO.ATR")), data)
+
+    def test_plain_file_deleted_on_geos(self):
+        write(os.path.join(self.dir, "GAME.XEX"), b"abc")
+        self.disk.build()
+        self.geos_writes(lambda v: v.delete("GAME.XEX"))
+        self.assertTrue(self.disk.write_back())
+        self.assertNotIn("GAME.XEX", os.listdir(self.dir))
+        self.assertIn("GAME.XEX", os.listdir(os.path.join(self.dir, tnfsd.TRASH)))
+
+    def test_fujinet_sees_plain_files(self):
+        data = b"\x96\x02" + bytes(range(256)) * 4
+        write(os.path.join(self.dir, "Disk.atr"), data)
+        self.disk.build()
+        self.c.mount()
+        r = self.c.call(tnfsd.OPENDIR, b"/\0")
+        h, names = r[1], []
+        while True:
+            r = self.c.call(tnfsd.READDIR, bytes([h]))
+            if r[0] != 0:
+                break
+            names.append(r[1:].split(b"\0")[0].decode())
+        self.assertEqual(names, ["BUILD.ATR", "Disk.atr"])  # (not the .cvt files: they're on the image)
+        r = self.c.call(tnfsd.STAT, b"/DISK.ATR\0")
+        self.assertEqual(struct.unpack_from("<I", r, 7)[0], len(data))
+        err, fh = self.c.open("/Disk.atr")
+        self.assertEqual(err, 0)
+        self.assertEqual(self.c.read_at(fh, 300, 100), data[300:400])
+        self.c.call(tnfsd.LSEEK, struct.pack("<BBi", fh, 0, 16))     # FujiNet writing to it, mounted
+        r = self.c.call(tnfsd.WRITE, struct.pack("<BH", fh, 3) + b"XYZ")
+        self.assertEqual(r[0], 0)
+        self.assertEqual(read(os.path.join(self.dir, "Disk.atr"))[16:19], b"XYZ")
+
     def test_rebuild_on_change(self):
         hdr = self.header(self.disk.image)
         serial = struct.unpack_from("<H", hdr, geosimg.OFF_BIG_SERIAL)[0]

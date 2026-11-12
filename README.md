@@ -109,6 +109,17 @@ What for:
 - **Moving GEOS files between a PC and the Atari**: put `.cvt` files (from a C64 GEOS archive, say) into the folder
   and copy them from drive B to drive A on DESK TOP; copy files from drive A to drive B (a geoWrite document) and
   they appear in the folder as `.cvt`.
+- **Plain files, both ways**: a GEOS file carries more than its data (an icon, a type, a description, and for a
+  program or document several parts), which a PC's folder can't hold, so on the PC it's packed in a Convert file,
+  `.cvt`, the C64 GEOS world's way of putting one on the internet. A file that's only data doesn't need that:
+  - **A download is the file itself**: what the FujiNet Terminal saves on drive B (an `.XEX`, an `.ATR`, a text
+    file from a BBS) is written to the folder as it is, under its own name, `GAME.XEX`, not `GAME.XEX.cvt`. So is
+    the terminal's XMODEM LOG, and any non-GEOS file.
+  - **The folder's plain files are on drive B**: anything in the folder that isn't a `.cvt` (and isn't hidden)
+    shows on drive B as a data file, its name cut to 16 characters: the terminal can send it to a BBS.
+  - **FujiNet sees them too**: besides `BUILD.ATR`, FujiNet's CONFIG lists the folder's plain files: mount a
+    downloaded `.ATR` in a drive, or boot an `.XEX`, straight from the folder.
+  A file downloaded before this (2026-11-12) stays a `.cvt`; GEOS programs and documents always are.
 
 Setting it up once, on FujiNet's web page (or FujiNet's CONFIG on the Atari): add a host slot of type TNFS with
 your computer's address (`localhost` for FujiNet-PC on the same computer), and mount `BUILD.ATR` from it in D2:,
@@ -124,8 +135,9 @@ Limits:
 
 - Don't change the same file on both sides at once: the folder's changes are read in only when GEOS isn't writing,
   and GEOS's are written out only when the disk is consistent; if both changed, the last one written wins.
-- Only `.cvt` files count, at most 144 (DESK TOP's limit) and 8000K; files that don't fit or aren't GEOS files are
-  left out and named in geos-tnfsd's output.
+- At most 144 files (DESK TOP's limit) and 8000K, `.cvt` and plain ones together; files that don't fit, or `.cvt`s
+  that aren't GEOS files, are left out and named in geos-tnfsd's output. Two plain files whose names agree in their
+  first 16 characters: the second is left out.
 - The image has the size of the FUJINET disk (126 tracks; `--tracks` for a GEOS built with another `BIG_TRACKS`).
 - FujiNet keeps the last 512 bytes it read of an image: if drive B still shows the old files right after a build,
   open drive A and then drive B again.
