@@ -3,7 +3,7 @@
  *
  * Name, type (clicked round: CP/M, telnet, SSH, TCP, devicespec), host[:port] (or the devicespec), user, the
  * password (asked when connecting, none: an SSH key, or saved: typed in a field shown as *s, encrypted with the
- * master password: crypt.c), and, for telnet, logging in automatically and the prompts it answers (the name's,
+ * master password: crypt.c), and, for telnet and TCP, logging in automatically and the prompts it answers (the name's,
  * the password's: their ends, 8 characters; a longer one typed keeps its last 8). Type and Password are choices
  * in boxes with an arrow, clicked to go round. TAB and the arrows go between the text fields, RETURN is OK.
  */
@@ -51,6 +51,12 @@ static const dlgBoxStr edDialog = {
 static const char *const labels[NROWS] = { "Name", "Type", "Host", "User", "Password", "", "", "" };
 static const char *const pwmodes[] = { "asked when connecting", "none (or the SSH key)", "saved" };
 
+/* telnet or TCP: logging in automatically (the prompts' text watched for, as typed; SSH logs in itself) */
+static unsigned char loginKind(void)
+{
+    return ed.kind == K_TELNET || ed.kind == K_TCP;
+}
+
 static char *text(unsigned char f)
 {
     return f == F_NAME ? ed.name : f == F_HOST ? ed.host : f == F_USER ? ed.user : f == F_PWTEXT ? pb_newpw
@@ -66,7 +72,7 @@ static unsigned char textMax(unsigned char f)
 static unsigned char isText(unsigned char f)
 {
     return f == F_NAME || f == F_HOST || f == F_USER || (f == F_PWTEXT && ed.pwmode == PW_SAVED)
-        || (f >= F_PUSER && ed.kind == K_TELNET);
+        || (f >= F_PUSER && loginKind());
 }
 
 /* the next text field (dir 1) or the one before (dir 0xff) */
@@ -92,7 +98,7 @@ static void field(unsigned char f)
         ui_rect(y - 2, y + 9, LEFT + 10, FRIGHT);
         SetPattern(0);
         Rectangle();
-        if (ed.kind == K_TELNET) {
+        if (loginKind()) {
             PutString("User", y + 7, LEFT + 24);
             PutString("Password", y + 7, PU_R + 14);
             field(F_PPW);
@@ -134,7 +140,7 @@ static void field(unsigned char f)
     ui_rect(y - 2, y + 9, f == F_LOGIN ? LEFT + 10 : FX, FRIGHT);   /* (empty: a password not saved, not telnet) */
     SetPattern(0);
     Rectangle();
-    if (f == F_LOGIN && ed.kind == K_TELNET) {
+    if (f == F_LOGIN && loginKind()) {
         ui_checkbox(y, LEFT + 12, ed.autologin);
         PutString("Log in automatically, when these arrive:", y + 7, LEFT + 24);
     }
@@ -218,8 +224,9 @@ static void edClick(void)
     case F_TYPE:
         if (++ed.kind > K_URL)
             ed.kind = K_CPM;
-        ed.emul = ed.kind == K_CPM ? E_ADM3A : E_VT100;
-        if (active >= F_PUSER)          /* (telnet's only, as the row) */
+        if (ed.kind <= K_TELNET)        /* (into CP/M: ADM-3A; out of it: VT100; between the others, as it was) */
+            ed.emul = ed.kind == K_CPM ? E_ADM3A : E_VT100;
+        if (active >= F_PUSER)          /* (telnet's and TCP's only, as the row) */
             activate(F_NAME);
         field(F_LOGIN);
         field(F_PUSER);
@@ -232,7 +239,7 @@ static void edClick(void)
         field(F_PWTEXT);
         break;
     case F_LOGIN:
-        if (ed.kind == K_TELNET)
+        if (loginKind())
             ed.autologin ^= 1;
         break;
     }

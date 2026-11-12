@@ -32,12 +32,12 @@ static const row_t rows[] = {
     { "  Czech: SELECT+2, ;", "e with caron, u with ring" },
     { "Sending", 0 },
     { "OPTION+C", "^C, skipping what's left" },
-    { "CTRL+arrows", "the arrow keys" },
     { "CTRL+1 to 4", "PF1 to PF4 (VT100)" },
     { "CTRL+RETURN", "LF" },
     { "SHIFT+DELETE", "the other of DEL and BS" },
     { "The terminal", 0 },
     { "HELP or OPTION+M", "the menu" },
+    { "OPTION+up, down", "phone book: move the entry" },
 };
 #define NROWS (sizeof(rows) / sizeof(rows[0]))
 

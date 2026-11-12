@@ -4,7 +4,8 @@
  * Its screen is a GEOS window with a list of the entries (name, type, host), the menu bar on: entry -> connect,
  * new..., edit..., delete, options...; file -> connect to... (typed, as before), quit. The entry dialog is record
  * 3's (pbedit.c). A double click or RETURN
- * connects. The file "Phone Book" is read into the screen copy's memory (PB_HEAD, PB_ENTRY) while the screen is up,
+ * connects. The selected entry moves up or down with the arrows at the bottom right ("Move entry:") or OPTION+up,
+ * OPTION+down (CP/M stays first). The file "Phone Book" is read into the screen copy's memory (PB_HEAD, PB_ENTRY) while the screen is up,
  * and written whole when an entry changes. The first entry, CP/M, is there from the start and can't be deleted.
  *
  * What needs another record (connecting, the options dialog, quitting) is left in pb_action for record 0.
@@ -71,6 +72,11 @@ static ui_list list;
 
 #define COL_TYPE 120                    /* the columns: name, type, host */
 #define COL_HOST 176
+/* the bottom line: what connects at the left, "Move entry:" and its two arrows at the right */
+#define MOVE_X 216
+#define UP_X 280                        /* (a card's edge: the arrows are a bitmap) */
+#define DOWN_X 296
+#define ARROW_W 12
 
 static void row(unsigned char n, unsigned char y, unsigned left, unsigned right)
 {
@@ -149,6 +155,40 @@ static struct menu mainMenu = {
     }
 };
 
+/* the arrows: a framed box with a triangle up, one with a triangle down (one bitmap, 4 cards by 9 lines) */
+static const unsigned char arrowPic[] = {
+    0xa4, 0xff, 0xf0, 0xff, 0xf0, 0x80, 0x10, 0x80, 0x10, 0x86, 0x10, 0x80, 0x10, 0x8f, 0x10, 0xbf, 0xd0, 0x9f, 0x90,
+    0x9f, 0x90, 0xbf, 0xd0, 0x8f, 0x10, 0x80, 0x10, 0x86, 0x10, 0x80, 0x10, 0x80, 0x10, 0xff, 0xf0, 0xff, 0xf0
+};
+static struct iconpic arrows = { (char *)arrowPic, UP_X / 8, 194 - 10, 4, 9 };     /* (win.bot - 10) */
+
+/* the selected entry one up or down (KEY_UP, KEY_DOWN), and saved: CP/M, the first, neither moves nor is passed.
+   The list's own key moves its selection after it (scrolling if it must), then its rows are drawn again. */
+static unsigned char ma, mb;
+
+static void move(unsigned char k)
+{
+    pb_entry_t *p, *q;
+
+    ma = pb_sel;
+    mb = k == KEY_UP ? ma - 1 : ma + 1;
+    if (!ma || !mb || mb >= PB_HEAD->count)
+        return;
+    p = PB_ENTRY(ma);
+    q = PB_ENTRY(mb);
+    memcpy(RXBUF, p, 160);              /* (RXBUF: free while the phone book is up, as for saving) */
+    memcpy(p, q, 160);
+    memcpy(q, RXBUF, 160);
+    if (sess_entry == ma)               /* (the session's entry, where its options go) */
+        sess_entry = mb;
+    else if (sess_entry == mb)
+        sess_entry = ma;
+    ui_list_key(&list, k);
+    pb_sel = list.sel;
+    ui_list_draw(&list);
+    pb_saved();
+}
+
 void pb_redraw(void)
 {
     UseSystemFont();
@@ -168,7 +208,10 @@ void pb_redraw(void)
         pb_sel = 0;
     list.sel = pb_sel;
     ui_list_draw(&list);
-    ui_status(&win, "Double click or RETURN connects");
+    ui_status(&win, "");
+    ui_text("Double click or RETURN connects", win.bot - 3, win.left + 8);
+    ui_text("Move entry:", win.bot - 3, MOVE_X);
+    BitmapUp(&arrows);
     ui_menu(&mainMenu);
     MouseUp();
 }
@@ -189,6 +232,10 @@ void pb_show(void)
 
 void pb_key(unsigned char k)
 {
+    if (k == (KEY_UP | 0x80) || k == (KEY_DOWN | 0x80)) {      /* OPTION+up, OPTION+down */
+        move(k & 0x7f);
+        return;
+    }
     if (k == CR) {
         if (list.sel != 0xff) {
             pb_sel = list.sel;
@@ -205,6 +252,13 @@ void pb_click(void)
 {
     if (mouseData & 0x80)               /* (the button let go: not another click) */
         return;
+    if (mouseYPos >= win.bot - 10 && mouseYPos <= win.bot - 2) {
+        if (mouseXPos >= UP_X && mouseXPos < UP_X + ARROW_W)
+            move(KEY_UP);
+        else if (mouseXPos >= DOWN_X && mouseXPos < DOWN_X + ARROW_W)
+            move(KEY_DOWN);
+        return;
+    }
     ui_list_click(&list);
 }
 
@@ -292,7 +346,7 @@ static void mQuit(void)
 char pb_newpw[33], sess_plain[33];
 unsigned char sess_saved, sess_nonce[4], sess_pw[32], pb_reload;
 
-/* entry pb_sel made ready: url, name, kind, emul and opt; telnet's auto-login; 0 cancelled. A saved password was
+/* entry pb_sel made ready: url, name, kind, emul and opt; telnet's and TCP's auto-login; 0 cancelled. A saved password was
    opened by record 3 into sess_plain (wiped here), and is kept sealed for "send password". */
 unsigned char pb_prepare(void)
 {
@@ -309,7 +363,7 @@ unsigned char pb_prepare(void)
         memcpy(sess_nonce, e->nonce, 4);
         memcpy(sess_pw, e->pw, 32);
     }
-    if (e->kind == K_TELNET && e->autologin) {
+    if ((e->kind == K_TELNET || e->kind == K_TCP) && e->autologin) {
         strcpy(login_user, e->user);
         strcpy(login_pw, sess_plain);
         strcpy(login_prompt[0], e->prompt[0][0] ? e->prompt[0] : "ogin:");

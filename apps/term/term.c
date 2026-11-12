@@ -323,9 +323,9 @@ void tx(const unsigned char *p, unsigned char n)
     }
 }
 
-/* telnet auto-login (a phone book entry's): its first prompt ("ogin:") answered with the user, then its second
-   ("assword:") with the password (none: done after the user), each with a CR; upper or lower case alike; given up
-   after 20 seconds */
+/* telnet and TCP auto-login (a phone book entry's): its first prompt ("ogin:") answered with the user, then its
+   second ("assword:") with the password (none: done after the user), each with a CR (ATASCII: its EOL, $9B);
+   upper or lower case alike; given up after 20 seconds */
 unsigned char login_state;
 char login_user[24], login_pw[33], login_prompt[2][9];
 static unsigned char login_i;
@@ -358,7 +358,7 @@ static void login_scan(const unsigned char *p, unsigned char n)
         login_i = 0;
         a = login_state == 1 ? login_user : login_pw;
         tx((const unsigned char *)a, strlen(a));
-        tx((const unsigned char *)"\r", 1);
+        tx((const unsigned char *)(emul == E_ATASCII ? "\x9b" : "\r"), 1);
         if (login_state == 2 || !login_pw[0]) {
             login_done();
             return;
