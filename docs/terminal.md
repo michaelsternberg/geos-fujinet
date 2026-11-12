@@ -45,7 +45,12 @@ The SSH key can be set up with FujiNet's own `N:SSH.KEYGEN://` and `N:SSH.COPYID
 
 The SSH protocol reports EOF as `connected = 0` with error 136.
 
-**Interrupt status:** FujiNet's PROCEED line could signal waiting data instead of polling. Check whether atari800 and NetSIO pass PROCEED through; until then, poll.
+**PROCEED instead of polling** (2026-11-11): FujiNet pulses SIO's PROCEED line while N: has something to read (`NDevice::poll_interrupt`: data waiting, the connection gone, an error), in windows of twice its interrupt rate, from 5 ms after the computer last asked for N:'s status. The terminal sets that rate to 20 ms when it connects (N:'s `Z`, `NET_SET_INT_RATE`; FujiNet-PC's default is 20, an ESP32 FujiNet's 100).
+- **The kernal** (geos-atari, `kernal/irq/irq.s`): PROCEED is the PIA's CA1. Its interrupt, when a program enables it (PACTL bit 0: $3D; GEOS leaves $3C), is acknowledged (PORTA read) and sets a byte to $FF (`sioProceed`, $87ED); the SIO call area says where (version 3: the address at $905C, `drv/sio-call.inc`). Before, the IRQ handler took only POKEY's and BRK, and a PIA interrupt would have come back for ever. Nothing else in GEOS uses PROCEED, and with the interrupt off the hook never runs: disks are untouched.
+- **The terminal** (record 0, `term.c`): with a version 3 SIO call it enables CA1 while connected (off on hang-up, quit, and around a desk accessory), and asks N: for its status only when the byte is set (cleared first), or once a second anyway (`SLOW_FRAMES`); while data comes it reads on at once, as before. Without (an older kernal): every 3 frames, as before.
+- **The difference:** a quiet line had 17 STATUS commands a second, each an SIO transfer with the keyboard's interrupt off; now about one. Something arriving is still noticed within a frame or two of FujiNet's pulse.
+- **Lost edges:** the SIO driver turns interrupts off during a transfer, and GEOS's joystick driver reads PORTA every frame (which clears CA1's flag), so a pulse during a transfer can go unseen; FujiNet pulses again while there's something to read, and the one-second poll is there anyway.
+- **Tested** in atari800 + FujiNet-PC (atari800 7.2.1 passes NetSIO's PROCEED to its PIA's CA1): a server's line sent after 8 quiet seconds was asked for 60 ms later (the next fallback poll would have been a second later), and its closing the connection 45 ms later; 7 STATUS commands in 7 quiet seconds (polled: about 115). atari800 takes CA1's active edge from PACTL bit 0 rather than bit 1, and FujiNet-PC's NetSIO names the levels the other way round; with pulses either edge serves.
 
 ## Screen
 
@@ -490,5 +495,4 @@ BBS file sections: XMODEM-CRC, 1K-XMODEM and YMODEM (batch, with the file's name
 - Text downloads as geoWrite documents.
 - IBM PC graphics characters (Ice-T's `vtibm.fnt`) for ANSI BBSes; ANSI colour mapped to inverse or ignored.
 - SSH key setup from the menu (`SSH.KEYGEN` / `SSH.COPYID`).
-- PROCEED-line interrupts instead of polling.
 - Option B password storage in FujiNet app keys.

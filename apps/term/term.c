@@ -157,6 +157,25 @@ static void own_line(void)
 #define TROUBLE_MAX 3
 static unsigned char trouble, why;
 
+/* SIO's PROCEED line: FujiNet pulses it while N: has something to read (data, the connection gone, an error). With
+   a kernal that takes its interrupt (the SIO call's version 3: the address of the byte it sets, at $905c;
+   geos-atari's kernal/irq/irq.s) the terminal asks N: for its status only when it's been set, and once a second
+   anyway; it enables the interrupt (the PIA's CA1: PACTL bit 0) while connected. Without: every POLL_FRAMES. */
+#define PACTL (*(volatile unsigned char *)0xd302)
+#define PACTL_GEOS 0x3c                 /* (GEOS's: no interrupts, PORTA as I/O, the cassette motor off) */
+#define NET_SET_INT_RATE 'Z'            /* (how often FujiNet pulses PROCEED: ms) */
+#define INT_RATE 20
+static unsigned char *proceed;          /* the kernal's PROCEED byte; 0: polled */
+
+/* the interrupt on (and the byte set: N: asked at once) or off */
+static void proceed_on(unsigned char on)
+{
+    if (!proceed)
+        return;
+    *proceed = 0xff;
+    PACTL = PACTL_GEOS | on;
+}
+
 /* the session over: "--- disconnected from <name> ---" in inverse after the last of its output, "(error N)" in it
    when it wasn't the host that closed it (not while GEOS has the screen: a menu or dialog box, on the way to the
    phone book, which starts a new screen) */
@@ -168,6 +187,7 @@ static void hangup(void)
 
     n_close();
     online = 0;
+    proceed_on(0);
     if (!suspended) {
         cursor(0);
         if (cur_c || wrap_next)
@@ -271,9 +291,11 @@ static void disconnect(void)
 /* Keys typed, sent together at the next poll: one SIO write for several keys. And FujiNet isn't asked about what
    arrived on every pass of the main loop: during an SIO transfer the keyboard isn't scanned (SioIdle switches it on
    again), so a key pressed and let go within one would be lost. While data comes it's read at once again; while the
-   line is quiet only every POLL_FRAMES frames; a key goes at once, its echo comes with the next of those. */
+   line is quiet only when PROCEED says there's something (and every SLOW_FRAMES), or without it every POLL_FRAMES
+   frames; a key goes at once, its echo comes with the next of those. */
 #define TXMAX 40                        /* (a password and its CR: auto-login) */
 #define POLL_FRAMES 3
+#define SLOW_FRAMES 50
 static unsigned char txbuf[TXMAX], txlen, streaming;
 static unsigned poll_at;
 
@@ -369,10 +391,13 @@ static void poll(void)
                 return;
             }
         }
-        if (!streaming && scr_frames - poll_at < POLL_FRAMES)
+        if (!streaming && (proceed ? !*proceed && scr_frames - poll_at < SLOW_FRAMES
+                                   : scr_frames - poll_at < POLL_FRAMES))
             goto blink;
         poll_at = scr_frames;
         streaming = 0;
+        if (proceed)
+            *proceed = 0;               /* (cleared before asking: what comes after sets it again) */
         if (n_status(&waiting, &connected, &err) != FN_OK) {
             trouble_with(fn_error);
             return;
@@ -711,6 +736,7 @@ static void quit(void)
     if (sess_opts && load(1))           /* (the session's options into its entry: the phone book read, saved) */
         pb_load();
     frames_off();
+    proceed_on(0);
     if (!suspended)
         scr_close();
     scr_color(0x9a, 0x94);
@@ -794,6 +820,10 @@ static void do_action(void)
     pb_active = 0;
     online = 1;
     trouble = why = 0;
+    if (proceed) {                      /* PROCEED: often enough for typing, then its interrupt */
+        fn_cmd(FN_DEV_NET, NET_SET_INT_RATE, FN_NONE, 0, 0, INT_RATE, 0, 5);
+        proceed_on(1);
+    }
     login_at = scr_frames;
     term_reset();
     clear_all();
@@ -809,7 +839,9 @@ void da_run(void)
     unsigned char err;
     GotoFirstMenu();
     frames_off();
+    proceed_on(0);                      /* (the desk accessory runs GEOS's way) */
     err = GetFile(0, DA_NAMES + (da_item - 1) * 17, 0, 0, 0);
+    proceed_on(online);
     frames_on();
     if (err)
         disk_error(err, "", DA_NAMES + (da_item - 1) * 17);
@@ -852,6 +884,8 @@ void main(int argc, char *argv[])
     memset(_FARBSS_RUN__, 0, (unsigned)_FARBSS_SIZE__);
     (void)argc;
     strncpy(progname, argv[0], sizeof(progname) - 1);
+    if (fn_present() && *(unsigned char *)0x9052 >= 3)  /* the SIO call's version: 3, PROCEED's byte */
+        proceed = *(unsigned char **)0x905c;
     if (!fn_present()) {
         fn_error = FN_NODRIVER;
         ui_error("FujiNet Terminal can't start.");
