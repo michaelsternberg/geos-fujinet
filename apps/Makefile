@@ -27,7 +27,7 @@ APPS      = fconfig wifi news weather store
 # apps/common as a library: a program gets only the modules it uses (the list, the prefs, the fonts, the Text Scrap,
 # the password dialog...). memset.s is linked as it is: cc65's GEOS memset is GEOS's FillRam, which takes memset's
 # arguments wrongly (a wrong destination, a byte left on the C stack), and this one must win over it
-LIBSRC    = common/fujinet.c common/net.c common/http.c common/ui.c common/uiwrap.c common/uilist.c common/prefs.c common/font.c common/scrap.c \
+LIBSRC    = common/fujinet.c common/net.c common/http.c common/ui.c common/uiwin.c common/uiwrap.c common/uilist.c common/prefs.c common/font.c common/scrap.c \
             common/password.c common/datafile.c common/disk.s
 COMMON    = $(BUILD)/common.lib common/memset.s
 HEADERS   = $(wildcard common/*.h transport/$(PLATFORM)/*.h)
@@ -79,11 +79,12 @@ $(BUILD)/vtlang.h: term/font/lang.txt ../tools/mkvtlang.py | $(BUILD)
 
 TERM_SRC = term/screen.c term/screen.s term/shadow.s term/emucall.s $(BUILD)/vtfont.s
 
-# A VLIR program (term/term.h): record 1's files (and the list's, its own copy), record 2's and record 3's compiled
+# A VLIR program (term/term.h): record 1's files (and the list's and the window's, its own copies: only the phone
+# book has them, so they aren't in the resident part), record 2's and record 3's compiled
 # into OVERLAY1, OVERLAY2 and OVERLAY3 (the password dialog is the library's, in record 0); term.cfg puts the C stack in FREE_RAM, and the program's C files' zeroed data
 # (--bss-name FARBSS: not the library's) after it. grc65 is run here, not by cl65, which would
 # write term/term.h over the program's own
-TERM_REC1 = term/conn.c term/pb.c common/uilist.c
+TERM_REC1 = term/conn.c term/pb.c common/uilist.c common/uiwin.c
 TERM_REC3 = term/opts.c term/pbedit.c term/crypt.c term/help.c
 TERM_REC5 = term/lang.c
 # records 2 and 4: the terminal, emu.c and vt.s built twice, VT100 only and ADM-3A only, their public names prefixed

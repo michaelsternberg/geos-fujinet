@@ -1,5 +1,8 @@
 /*
- * FujiNet for GEOS: shared screen pieces (see ui.h)
+ * FujiNet for GEOS: shared screen pieces (see ui.h): GEOS's drawing window, a checkbox, the text's font and widths,
+ * messages, menus. A window (its background, frame and title, its text and status line) and the text dialog are
+ * uiwin.c's: a program that hasn't got one doesn't link them, and the FujiNet Terminal has them in one record of its
+ * own (record 1, not in its resident part).
  */
 
 #include <geos.h>
@@ -8,7 +11,6 @@
 #include "ui.h"
 #include "fujinet.h"
 
-#define BG_PATTERN 2    /* DeskTop's background */
 
 static struct window r;
 unsigned ui_width(const char *s);
@@ -36,44 +38,6 @@ void ui_checkbox(unsigned char y, unsigned x, unsigned char on)
     }
 }
 
-void ui_background(void)
-{
-    SetPattern(BG_PATTERN);
-    rect(UI_MENU_H + 1, 199, 0, 319);
-    Rectangle();
-}
-
-void ui_clear(struct window *w)
-{
-    SetPattern(0);
-    rect(w->top + 13, w->bot - 1, w->left + 1, w->right - 1);
-    Rectangle();
-}
-
-unsigned char ui_window(struct window *w, const char *title)
-{
-    unsigned width;
-
-    SetPattern(0);
-    rect(w->top, w->bot, w->left, w->right);
-    Rectangle();
-    FrameRectangle(0xff);
-    /* title bar: horizontal lines as DeskTop's windows, the title on white */
-    SetPattern(9);
-    rect(w->top + 2, w->top + 10, w->left + 2, w->right - 2);
-    Rectangle();
-    rect(w->top + 12, w->top + 12, w->left, w->right);
-    FrameRectangle(0xff);
-    width = ui_width(title) + strlen(title) + 16;     /* bold: a pixel more per character */
-    SetPattern(0);
-    rect(w->top + 2, w->top + 10, (w->left + w->right - width) / 2, (w->left + w->right + width) / 2);
-    Rectangle();
-    PutString(CBOLDON, 0, 0);
-    ui_text(title, w->top + 9, (w->left + w->right - width) / 2 + 8);
-    PutString(CPLAINTEXT, 0, 0);
-    return w->top + 13 + 9;
-}
-
 /* the font for text: the system font, or one an app gives (its ASCII the same, more characters from 128) */
 static struct fontdesc *textFont;
 
@@ -91,12 +55,6 @@ void ui_use_font(void)
         UseSystemFont();
 }
 
-void ui_text(const char *s, unsigned char y, unsigned x)
-{
-    ui_use_font();
-    PutString((char *)s, y, x);
-}
-
 /* width of a character in the system font, bold one pixel wider; style codes have none */
 unsigned char ui_bold;
 
@@ -110,51 +68,6 @@ unsigned char ui_char_width(char c)
         return 0;
     }
     return GetCharWidth(c) + ui_bold;
-}
-
-void ui_text_fit(const char *s, unsigned char y, unsigned x, unsigned width)
-{
-    static char buf[81];
-    unsigned w = 0, dots;
-    unsigned char n = 0;
-
-    ui_use_font();
-    ui_bold = 0;
-    while (s[n] && n < 76) {
-        w += ui_char_width(s[n]);
-        if (w > width)
-            break;
-        buf[n] = s[n];
-        ++n;
-    }
-    if (s[n] && n < 76) {
-        /* cut: make room for the dots */
-        dots = 3 * ui_char_width('.');
-        while (n && w + dots > width) {
-            --n;
-            w -= ui_char_width(s[n]);
-        }
-        buf[n++] = '.';
-        buf[n++] = '.';
-        buf[n++] = '.';
-    }
-    buf[n++] = PLAINTEXT;
-    buf[n] = 0;
-    PutString(buf, y, x);
-}
-
-void ui_status(struct window *w, const char *s)
-{
-    unsigned width = 0;
-    const char *p;
-
-    SetPattern(0);
-    rect(w->bot - 11, w->bot - 1, w->left + 1, w->right - 1);
-    Rectangle();
-    ui_use_font();
-    for (p = s; *p; ++p)
-        width += GetCharWidth(*p);
-    PutString((char *)s, w->bot - 3, (w->left + w->right - width) / 2);
 }
 
 static char errline[40];
@@ -191,11 +104,6 @@ void ui_about(const char *name, const char *l2)
     strcat(l1, name);
     strcat(l1, CPLAINTEXT);
     DlgBoxOk(l1, (char *)l2);
-}
-
-unsigned char ui_ask(const char *prompt, char *buf, unsigned char len)
-{
-    return DlgBoxGetString(buf, len, (char *)prompt, "") != CANCEL;
 }
 
 /* menus */
