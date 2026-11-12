@@ -75,15 +75,11 @@ void cursor(unsigned char on)
     draw_cell(cur_r, cur_c, on ? (opt.cur_ul ? A_UNDERLINE : A_INVERSE) : 0);
 }
 
-static void status(void)
+/* s on the status line, the menu's key at its right */
+void status_text(const char *s)
 {
     unsigned char i;
-    const char *s = line;
 
-    if (online)
-        strcat(strcat(strcat(strcpy(line, " FujiNet Terminal   "), name), "   "), emul == E_VT100 ? "VT100" : "ADM-3A");
-    else
-        strcpy(line, " FujiNet Terminal   offline: RETURN for the phone book");
     scr_attr = A_INVERSE;
     scr_row = STATUS_ROW;
     for (i = 0; i < COLS; ++i) {
@@ -94,6 +90,15 @@ static void status(void)
             scr_putc(*s ? *s++ : ' ');
         }
     }
+}
+
+static void status(void)
+{
+    if (online)
+        strcat(strcat(strcat(strcpy(line, " FujiNet Terminal   "), name), "   "), emul == E_VT100 ? "VT100" : "ADM-3A");
+    else
+        strcpy(line, " FujiNet Terminal   offline: RETURN for the phone book");
+    status_text(line);
 }
 
 static void redraw(void)
@@ -565,6 +570,7 @@ static void menuQuit(void);
 static void menuOptions(void);
 static void menuSend(void);
 static void menuKeys(void);
+static void menuRecv(void);
 static void __fastcall__ menuLang(unsigned char n);
 
 /* its first item, then up to DA_MAX desk accessories (da_scan fills them in) */
@@ -595,10 +601,11 @@ struct menu langMenu = {
 };
 
 static struct menu termMenu = {
-    { 0, 0, 0, 0 }, 4 | VERTICAL,
+    { 0, 0, 0, 0 }, 5 | VERTICAL,
     {
         { "options...", MENU_ACTION, menuOptions },
         { "language", SUB_MENU, &langMenu },
+        { "receive file (XMODEM)...", MENU_ACTION, menuRecv },
         { "send password", MENU_ACTION, menuSend },
         { "disconnect", MENU_ACTION, menuDisconnect },
     }
@@ -713,6 +720,16 @@ static void __fastcall__ menuLang(unsigned char n)
     pb_action = PA_LANG;
 }
 
+/* receive file: done from the main loop (do_action, PA_RECV), the menus closed */
+static void menuRecv(void)
+{
+    GotoFirstMenu();
+    if (online)
+        pb_action = PA_RECV;
+    else
+        back();
+}
+
 /* the keys (record 3's dialog; then the terminal's record again) */
 static void menuKeys(void)
 {
@@ -771,6 +788,20 @@ static void do_action(void)
                 pb_saved();
             pb_reload = 0;
         }
+        return;
+    }
+    if (a == PA_RECV) {                 /* XMODEM (record 6, in place of the terminal's): its name asked, the file
+                                           received, what came of it said; then the terminal's record again */
+        if (load(6) && xm_ask()) {
+            resume();
+            ok = xm_receive();
+            suspend();                  /* (what came of it is in line: the status line is drawn again later) */
+            ui_message(line, ok ? "" : "Nothing was saved.");
+        }
+        if (proceed)
+            *proceed = 0xff;            /* (N: asked at once) */
+        load(EMU_REC);
+        back();
         return;
     }
     if (a == PA_LANG) {                 /* kept in Terminal Prefs, its letters loaded (record 5); the screen again */

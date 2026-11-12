@@ -7,6 +7,7 @@
  *             book's entry dialog, its saved passwords (the master password)
  *   record 2  emu.c, vt.s built for VT100: the terminal, what arrived; the keys
  *   record 5  lang.c: Terminal Prefs, the user's language's letters
+ *   record 6  xfer.c: a file received by XMODEM (in place of the terminal's record meanwhile)
  *   record 4  emu.c, vt.s built for ADM-3A (the same functions: record 0 calls them through the jump table at
  *             the start of either, emujump.s and emucall.s)
  * Records 1 to 4 take turns in the same memory (the overlay area: term.grc's overlaysize, below $6000; the C
@@ -100,7 +101,8 @@ typedef char pb_entry_is_160_bytes[sizeof(pb_entry_t) == 160 ? 1 : -1];
 #endif
 
 /* what the phone book asks record 0 to do (pb_action), for entry pb_sel */
-enum { PA_NONE, PA_CONNECT, PA_QUICK, PA_OPTIONS, PA_NEW, PA_EDIT, PA_MASTER, PA_FORGET, PA_KEYS, PA_LANG, PA_QUIT };
+enum { PA_NONE, PA_CONNECT, PA_QUICK, PA_OPTIONS, PA_NEW, PA_EDIT, PA_MASTER, PA_FORGET, PA_KEYS, PA_LANG, PA_RECV,
+       PA_QUIT };
 /* a password typed in the entry dialog, before it's sealed (record 3) */
 extern char pb_newpw[33];
 /* entry pb_sel's saved password, opened by record 3 for record 1's pb_prepare (which wipes it); the connection's,
@@ -119,6 +121,7 @@ extern unsigned char login_state;       /* telnet auto-login: 1 waiting for logi
 extern char login_user[24], login_pw[33];
 extern char login_prompt[2][9];         /* what's answered (pb_prepare: the entry's, or the defaults) */
 void back(void);                        /* after a menu item or dialog: the phone book's screen or the terminal's */
+void status_text(const char *s);        /* s on the terminal's status line */
 extern unsigned char srow[ROWS];
 extern unsigned char cur_r, cur_c, cur_attr, wrap_next;
 extern unsigned char kind, emul;
@@ -202,6 +205,11 @@ unsigned char opts_save(void);
 void opts_load(void);
 void lang_load(void);
 void lang_set(unsigned char n);
+
+/* record 6 (xfer.c): a file received by XMODEM: its name asked (0 cancelled); received and saved on the program's
+   drive, the terminal's screen up (its status line showing how it goes): 1 saved, 0 not; what came of it in line */
+unsigned char xm_ask(void);
+unsigned char xm_receive(void);
 
 /* record 2 or 4 (emucall.s): what arrived; the emulation reset; what a key (GEOS's keyData) sends */
 void term_bytes(const unsigned char *p, unsigned char n);
