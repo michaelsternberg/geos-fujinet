@@ -9,6 +9,8 @@
 
 Everything but the packages is plain 7-bit ASCII text, one record per line (\\n), fields separated by |.
 Upstream answers are cached by URL; requests are logged without client addresses or query strings (no places).
+When an upstream source fails, the last answer it gave for that URL is served if it's under STALE old (a forecast
+says when it was made: "updated ..."), and the failure is logged (its error, never the URL: it has places in it).
 """
 
 import http.server
@@ -25,14 +27,25 @@ from .packages import Packages
 from .text import record
 
 USER_AGENT = "geosnet/1.0 (GEOS FujiNet apps server)"
+STALE = 6 * 3600        # seconds: how old an answer can be and still be served when its source fails
+
+
+def log(text):
+    print(f"{time.strftime('%d/%b/%Y %H:%M:%S')} {text}", flush=True)
+
+
+def why(e):
+    """an exception, briefly, for the log"""
+    return f"{type(e).__name__}: {getattr(e, 'reason', None) or e}"
 
 
 class Cache:
-    """URL -> body, for a while, so that many Ataris don't fetch the same feed again and again."""
+    """URL -> body, for a while, so that many Ataris don't fetch the same feed again and again. An answer is kept
+    after it's due to be fetched again: if fetching fails, it's served instead while it's under `stale` old."""
 
-    def __init__(self, ttl=600, size=500):
-        self.ttl, self.size = ttl, size
-        self.data = {}
+    def __init__(self, ttl=600, size=500, stale=STALE):
+        self.ttl, self.size, self.stale = ttl, size, stale
+        self.data = {}          # key: (when to fetch it again, value, when it was fetched)
         self.lock = threading.Lock()
 
     def get(self, key, make, ttl=None):
@@ -41,12 +54,18 @@ class Cache:
             hit = self.data.get(key)
             if hit and hit[0] > now:
                 return hit[1]
-        value = make()
+        try:
+            value = make()
+        except Exception as e:
+            if hit and now - hit[2] <= self.stale:
+                log(f"upstream failed ({why(e)}): an answer {int(now - hit[2]) // 60} min old served instead")
+                return hit[1]
+            raise
         with self.lock:
             if len(self.data) >= self.size:
                 for k in sorted(self.data, key=lambda k: self.data[k][0])[:self.size // 4]:
                     del self.data[k]
-            self.data[key] = (now + (ttl or self.ttl), value)
+            self.data[key] = (now + (ttl or self.ttl), value, now)
         return value
 
 
@@ -129,7 +148,8 @@ class Service:
                 return 404, "text/plain", (record("ERR", "Unknown request") + "\n").encode()
         except ValueError:
             return 400, "text/plain", (record("ERR", "Bad request") + "\n").encode()
-        except Exception:      # an upstream feed or API failed
+        except Exception as e:      # an upstream feed or API failed, with nothing recent enough cached
+            log(f"{path}: upstream failed ({why(e)}), nothing cached to serve instead")
             return 502, "text/plain", (record("ERR", "The source didn't answer, try later") + "\n").encode()
         # ASCII, or GEOS-1's codes 128-255 (charset.py) when the app asked for them
         return 200, "text/plain; charset=iso-8859-1", body.encode("latin-1", "replace")

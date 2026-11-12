@@ -359,6 +359,22 @@ class TestService(unittest.TestCase):
         self.assertEqual(st, 502)
         self.assertTrue(body.startswith(b"ERR|"))
 
+    def test_stale_answer_when_upstream_fails(self):
+        q = "lat=48.853&lon=2.349&name=Paris&region=eu"
+        st, _, fresh = self.svc.handle("/v1/weather", q)
+        self.assertEqual(st, 200)
+
+        def broken(url):
+            raise OSError("down")
+        self.svc.raw_fetch = broken
+        cache = self.svc.cache
+        for k, (due, value, fetched) in list(cache.data.items()):      # due again, 10 minutes old
+            cache.data[k] = (due - 600, value, fetched - 600)
+        self.assertEqual(self.svc.handle("/v1/weather", q), (st, _, fresh))
+        for k, (due, value, fetched) in list(cache.data.items()):      # older than STALE: not served
+            cache.data[k] = (due, value, fetched - app.STALE)
+        self.assertEqual(self.svc.handle("/v1/weather", q)[0], 502)
+
 
 if __name__ == "__main__":
     unittest.main()
