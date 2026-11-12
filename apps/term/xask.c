@@ -228,7 +228,8 @@ unsigned char xm_ask(unsigned char send)
             SetDevice(other);
         OpenDisk();
     }
-    if ((r == OK || r == OPEN) && xm_name[0])
+    /* OK; RETURN in the name (GEOS ends the dialog with DBGETSTRING for it: it was taken for Cancel) */
+    if ((r == OK || r == DBGETSTRING) && xm_name[0])
         ok = check();
     xm_drive = curDrive;
     if (curDrive != home) {             /* (the program's drive: its records) */
