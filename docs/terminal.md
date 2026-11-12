@@ -153,7 +153,7 @@ A GEOS menu bar is drawn over the status line and the top of the screen while it
   - strip the 8th bit;
   - colours (opens a small dialog doing the same as the OPTION keys).
 - **send:** BREAK (telnet `IAC BRK`), the stored password, CTRL+C.
-- **help:** keys... (the phone book's menu has it too): a dialog of the keys the terminal adds (`term/help.c`, record 3). Its rows are a table: the characters the keyboard lacks (`` { } ` ~ ``), the user's language (SELECT+letter), what's sent (OPTION+C, CTRL+arrows, CTRL+1–4, CTRL+RETURN, SHIFT+DELETE), the menu (HELP/OPTION+M). The language's letters can't be listed there: GEOS's system font hasn't got them.
+- **help:** keys... (the phone book's menu has it too): a dialog of the keys the terminal adds (`term/help.c`, record 3). Its rows are a table: the characters the keyboard lacks (`` { } ` ~ ``), the user's language (SELECT+letter, and in words the keys that aren't the letter's own: Polish SELECT+x for ź, Czech SELECT+2 and ; for ě and ů), what's sent (OPTION+C, CTRL+arrows, CTRL+1–4, CTRL+RETURN, SHIFT+DELETE), the menu (HELP/OPTION+M). The language's letters can't be listed there: GEOS's system font hasn't got them.
 
 ## Phone book
 

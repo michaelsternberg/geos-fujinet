@@ -8,7 +8,7 @@
 #include "term.h"
 
 #define TOP 8
-#define BOT 183
+#define BOT 191                         /* (17 rows) */
 #define LEFT 24
 #define RIGHT 295
 #define ROW0 (TOP + 24)                 /* the first row's top */
@@ -26,8 +26,10 @@ static const row_t rows[] = {
     { "OPTION+]  (or CTRL+0)", "}" },
     { "OPTION+'  (or CTRL+7)", "`" },
     { "OPTION+^", "~" },
-    { "Your language (FujiNet Prefs)", 0 },
-    { "SELECT+letter", "its letters (SHIFT: capitals)" },
+    { "Your language (file -> language)", 0 },
+    { "SELECT+letter", "its letter (SHIFT: capital)" },
+    { "  Polish: SELECT+x", "z with acute (z: dot)" },     /* (the keys not the letter's own) */
+    { "  Czech: SELECT+2, ;", "e with caron, u with ring" },
     { "Sending", 0 },
     { "OPTION+C", "^C, skipping what's left" },
     { "CTRL+arrows", "the arrow keys" },
