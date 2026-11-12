@@ -105,6 +105,8 @@ void ui_list_scroll(ui_list *l, signed char by)
 
 static void select(ui_list *l, unsigned char n)
 {
+    unsigned char top = l->top;
+
     if (l->sel != 0xff && l->sel >= l->top && l->sel < l->top + l->rows) {
         row_rect(l, l->sel - l->top);
         InvertRectangle();
@@ -115,8 +117,10 @@ static void select(ui_list *l, unsigned char n)
             ui_list_scroll(l, n - l->top);
         else if (n >= l->top + l->rows)
             ui_list_scroll(l, n - l->top - l->rows + 1);
-        row_rect(l, n - l->top);
-        InvertRectangle();
+        if (l->top == top) {            /* (scrolled: drawn again, the selection inverted already) */
+            row_rect(l, n - l->top);
+            InvertRectangle();
+        }
     }
     if (l->picked)
         l->picked(n);

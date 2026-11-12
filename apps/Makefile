@@ -89,7 +89,10 @@ TERM_REC1 = term/conn.c term/pb.c common/uilist.c common/uiwin.c
 TERM_REC3 = term/opts.c term/pbedit.c term/crypt.c term/help.c
 TERM_REC5 = term/lang.c
 TERM_REC6 = term/xfer.c term/xfer.s
-TERM_REC8 = term/xask.c
+TERM_REC8 = term/xask.c common/uilist.c
+# record 8's own copy of the list (the phone book's is record 1's), its names changed so that both link
+XLIST     = -Dui_list_init=x_list_init -Dui_list_draw=x_list_draw -Dui_list_scroll=x_list_scroll \
+            -Dui_list_click=x_list_click -Dui_list_key=x_list_key -Dui_text_fit=x_text_fit
 # records 2 and 4: the terminal, emu.c and vt.s built twice, VT100 only and ADM-3A only, their public names prefixed
 # (v_, a_) so that both link; record 0 calls them through each record's jump table (term/emujump.s, emucall.s)
 TERM_REC2 = term/emu.c term/vt.s term/emujump.s
@@ -120,8 +123,10 @@ $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/scre
 	$(CL65) $(CFLAGS) -I term --code-name OVERLAY6 --rodata-name OVERLAY6 --bss-name FARBSS -c \
 	    -o $(BUILD)/term/xfer.c.o term/xfer.c
 	$(CL65) -t $(TARGET) -c -o $(BUILD)/term/xfer.s.o term/xfer.s
-	$(CL65) $(CFLAGS) -I term --code-name OVERLAY8 --rodata-name OVERLAY8 --bss-name FARBSS -c \
+	$(CL65) $(CFLAGS) -I term --code-name OVERLAY8 --rodata-name OVERLAY8 --bss-name FARBSS $(XLIST) -c \
 	    -o $(BUILD)/term/xask.c.o term/xask.c
+	$(CL65) $(CFLAGS) --code-name OVERLAY8 --rodata-name OVERLAY8 --bss-name FARBSS $(XLIST) -c \
+	    -o $(BUILD)/term/xlist.c.o common/uilist.c
 	$(CL65) -t $(TARGET) -c -o $(BUILD)/term/jump-vt.o term/emujump.s
 	$(CL65) -t $(TARGET) --asm-define EMU_ADM -c -o $(BUILD)/term/jump-adm.o term/emujump.s
 	$(CL65) $(CFLAGS) -I term --code-name OVERLAY7 --rodata-name OVERLAY7 --bss-name FARBSS $(EMU_ATA) -c \
