@@ -44,6 +44,7 @@ def main():
     p.add_argument("--instance", type=int, default=8)
     p.add_argument("--keep", help="keep the disk, screens and logs here")
     p.add_argument("--extra", nargs="*", default=[], help="more .cvt files for the disk")
+    p.add_argument("--disk2", help="a big GEOS disk (.atr) in D2:, GEOS's drive B (written back)")
     p.add_argument("--click", nargs="*", default=[], help="SECONDS:X,Y, a mouse click for GEOS at that point")
     p.add_argument("--mem", action="store_true", help="save the memory at each time too")
     p.add_argument("--printer", action="store_true", help="FujiNet-PC's printer an Epson 80, its PDF to the work dir")
@@ -96,7 +97,7 @@ def main():
                     time.sleep(2)
     shots = emushot.run(disk, args.at, os.path.join(work, "screen"), fujinet=True, hsio=args.hsio,
                         instance=args.instance, extra_cmds=extra, dump_mem=args.mem, timeout=int(max(args.at)) * 3 + 120,
-                        fn_ini=fn_ini, before_stop=fetch)
+                        fn_ini=fn_ini, before_stop=fetch, disk2=args.disk2)
     for s in shots:
         print(s)
     if not args.keep:

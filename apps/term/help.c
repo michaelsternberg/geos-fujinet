@@ -26,6 +26,8 @@ static const row_t rows[] = {
     { "OPTION+]  (or CTRL+0)", "}" },
     { "OPTION+'  (or CTRL+7)", "`" },
     { "OPTION+^", "~" },
+    { "Your language (FujiNet Prefs)", 0 },
+    { "SELECT+letter", "its letters (SHIFT: capitals)" },
     { "Sending", 0 },
     { "OPTION+C", "^C, skipping what's left" },
     { "CTRL+arrows", "the arrow keys" },
@@ -34,9 +36,6 @@ static const row_t rows[] = {
     { "SHIFT+DELETE", "the other of DEL and BS" },
     { "The terminal", 0 },
     { "HELP or OPTION+M", "the menu" },
-    { "OPTION+B, L, F", "colour, background, text" },
-    { "  (with SHIFT)", "the other way" },
-    { "OPTION+R", "the default colours" },
 };
 #define NROWS (sizeof(rows) / sizeof(rows[0]))
 

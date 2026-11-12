@@ -3,9 +3,10 @@
  *   record 0  term.c: the main loop, keys, menus, the screen copy, FujiNet (common/), screen.s
  *   record 1  conn.c, pb.c: connecting (the connect dialog, the devicespec), the phone book
  *             (its screen, its file)
- *   record 3  opts.c, pbedit.c, crypt.c: the options dialog and file, the desk accessories' names; the phone
+ *   record 3  opts.c, pbedit.c, crypt.c: the options dialog, the desk accessories' names; the phone
  *             book's entry dialog, its saved passwords (the master password)
  *   record 2  emu.c, vt.s built for VT100: the terminal, what arrived; the keys
+ *   record 5  lang.c: Terminal Prefs, the user's language's letters
  *   record 4  emu.c, vt.s built for ADM-3A (the same functions: record 0 calls them through the jump table at
  *             the start of either, emujump.s and emucall.s)
  * Records 1 to 4 take turns in the same memory (the overlay area: term.grc's overlaysize, below $6000; the C
@@ -99,7 +100,7 @@ typedef char pb_entry_is_160_bytes[sizeof(pb_entry_t) == 160 ? 1 : -1];
 #endif
 
 /* what the phone book asks record 0 to do (pb_action), for entry pb_sel */
-enum { PA_NONE, PA_CONNECT, PA_QUICK, PA_OPTIONS, PA_NEW, PA_EDIT, PA_MASTER, PA_FORGET, PA_KEYS, PA_QUIT };
+enum { PA_NONE, PA_CONNECT, PA_QUICK, PA_OPTIONS, PA_NEW, PA_EDIT, PA_MASTER, PA_FORGET, PA_KEYS, PA_LANG, PA_QUIT };
 /* a password typed in the entry dialog, before it's sealed (record 3) */
 extern char pb_newpw[33];
 /* entry pb_sel's saved password, opened by record 3 for record 1's pb_prepare (which wipes it); the connection's,
@@ -139,6 +140,19 @@ void show_colors(const opts_t *o);      /* o's as they are */
 void reset_colors(opts_t *o);           /* GEOS's colours in o */
 void set_colors(unsigned char bg, unsigned char fg);    /* (screen.s's scr_color, and the pointer's colour) */
 void step_lum(unsigned char *v, unsigned char other, signed char step);     /* (past those too close to other's) */
+/* the user's language (record 5, lang.c, at start-up: FujiNet Prefs' lang): its letters' glyphs in screen.s's font
+   from LANG_GLYPH on, their code points, and the keys typed with SELECT for them (emu.c) */
+#define LANG_MAX 30
+#define LANG_GLYPH 136
+extern unsigned char lang_n, lang_key[LANG_MAX];
+extern unsigned lang_cp[LANG_MAX];
+/* the language chosen (Terminal Prefs'): "" as FujiNet Prefs' (News, Weather), "en" none, "pl"...; the language
+   menu (in the terminal's and the phone book's menus: "as News, Weather", English, the languages) and its items'
+   names (lang.c marks the one chosen) */
+#define LANG_CHOICES 5
+extern char term_lang[3];
+extern char lang_names[LANG_CHOICES][20];
+extern struct menu langMenu;
 extern struct menu geosMenu;            /* its items after the first: the desk accessories (da_scan) */
 void da_pick(void);                     /* (shadow.s: a desk accessory's menu item, its number in A) */
 extern unsigned char da_item;
@@ -165,8 +179,7 @@ unsigned char pb_save(void);
 void pb_load(void);
 void pb_saved(void);                    /* pb_save, and a message if it failed */
 
-/* record 3: the options dialog for o and its emulation (*e), 1 if OK; Terminal Prefs written, read at start-up;
-   the desk accessories found */
+/* record 3: the options dialog for o and its emulation (*e), 1 if OK; the desk accessories found */
 unsigned char opts_dialog(opts_t *o, unsigned char *e, const char *title);
 unsigned char pb_edit(unsigned char new);       /* the entry dialog (pbedit.c): pb_sel's, or a new one */
 void keys_help(void);                   /* help.c: help -> keys... */
@@ -180,9 +193,15 @@ unsigned char pb_seal(pb_entry_t *e, const char *plain);
 unsigned char pb_master(void);
 unsigned char pb_forget(void);
 void pb_send(void);
+void da_scan(void);
+
+/* record 5 (lang.c): Terminal Prefs written (0 OK: the defaults, opt_def, and the language), read at start-up
+   (opt, term_lang); the language's letters put in the font (Terminal Prefs' language, or FujiNet Prefs'); the
+   language menu's item n chosen (saved, loaded) */
 unsigned char opts_save(void);
 void opts_load(void);
-void da_scan(void);
+void lang_load(void);
+void lang_set(unsigned char n);
 
 /* record 2 or 4 (emucall.s): what arrived; the emulation reset; what a key (GEOS's keyData) sends */
 void term_bytes(const unsigned char *p, unsigned char n);

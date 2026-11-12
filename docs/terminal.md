@@ -69,14 +69,7 @@ The SSH protocol reports EOF as `connected = 0` with error 136.
 
 ## Colours
 
-The Atari's hi-res mode (ANTIC F) draws the text in the background's hue, so only the brightness of the text can differ. The kernal maps OPTION+key to key|$80, so the terminal sees these as distinct key codes:
-
-| Key | Action |
-|-----|--------|
-| OPTION+b / OPTION+B | next / previous background hue (16 hues) |
-| OPTION+l / OPTION+L | background brightness up / down |
-| OPTION+f / OPTION+F | text brightness up / down |
-| OPTION+r | back to the default colours |
+The Atari's hi-res mode (ANTIC F) draws the text in the background's hue, so only the brightness of the text can differ. The colours are set in the options dialog (Colour, Background, Text, reset). OPTION+b/B/l/L/f/F/r did it from the keyboard until 2026-11-11, dropped to make room for the user's language's letters in record 0.
 
 GEOS runs with the OS ROM off and no shadow registers, so the colours go straight to GTIA: COLPF2 ($D018) for the background and COLPF1 ($D017) for the text brightness. GEOS's own colours ($9A, $94; `kernal/hw/displaylistinit.s`) are written back when the terminal quits. The colours are saved per phone book entry.
 
@@ -96,6 +89,7 @@ GEOS runs with the OS ROM off and no shadow registers, so the colours go straigh
 | CTRL+1..4 | PF1..PF4 (`ESC O P`..`ESC O S`), VT100 only |
 | CTRL+RETURN | LF |
 | OPTION+C | ^C, and the output still on its way skipped (step 5) |
+| SELECT+letter | the user's language's letter (below) |
 | A CX-85 keypad in port 2 | VT100's keypad (step 5) |
 | HELP or OPTION+M | the terminal menu |
 | CAPS | caps lock toggle (the kernal's RUN/STOP code) |
@@ -159,7 +153,7 @@ A GEOS menu bar is drawn over the status line and the top of the screen while it
   - strip the 8th bit;
   - colours (opens a small dialog doing the same as the OPTION keys).
 - **send:** BREAK (telnet `IAC BRK`), the stored password, CTRL+C.
-- **help:** keys... (the phone book's menu has it too): a dialog of the keys the terminal adds (`term/help.c`, record 3). Its rows are a table: the characters the keyboard lacks (`` { } ` ~ ``), what's sent (OPTION+C, CTRL+arrows, CTRL+1–4, CTRL+RETURN, SHIFT+DELETE), the terminal's own (HELP/OPTION+M, the colour keys). The diacritics will go in its first part; record 3 has about 280 bytes left, so a longer table may need its own record or a second page.
+- **help:** keys... (the phone book's menu has it too): a dialog of the keys the terminal adds (`term/help.c`, record 3). Its rows are a table: the characters the keyboard lacks (`` { } ` ~ ``), the user's language (SELECT+letter), what's sent (OPTION+C, CTRL+arrows, CTRL+1–4, CTRL+RETURN, SHIFT+DELETE), the menu (HELP/OPTION+M). The language's letters can't be listed there: GEOS's system font hasn't got them.
 
 ## Phone book
 
@@ -403,7 +397,7 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
   - **Each entry has its own options**, set from the phone book (entry → options…) or while connected (terminal → options…, titled "Options for <name>").
     - While connected, OK changes the session's options at once and keeps them for its entry. The phone book isn't in memory then (it shares the screen copy), so they're put in the entry when it's read next: going back to it, or before quitting.
     - A "connect to…" session has no entry: its options are saved as Terminal Prefs, the defaults for new entries.
-  - **The options dialog has the colours too:** Colour (GTIA's 16 hues by name), Background and Text (brightness 0–7). The screen shows them as they're clicked; Cancel puts back what was there; "reset" on the Colour row sets the colours the terminal starts with (light blue, brightness 5 and 2). The OPTION keys are still shortcuts in the terminal (OPTION+R resets).
+  - **The options dialog has the colours too:** Colour (GTIA's 16 hues by name), Background and Text (brightness 0–7). The screen shows them as they're clicked; Cancel puts back what was there; "reset" on the Colour row sets the colours the terminal starts with (light blue, brightness 5 and 2). (The OPTION colour keys, shortcuts for the same, were dropped for room in record 0.)
     - The text and the background are never less than 3 brightness steps apart: the keys and the dialog skip what would be too close, and `colors()` moves the text 4 steps away from a background too close to it (an old file's colours). Otherwise the text, and GEOS's menus and dialogs in the same colours, couldn't be read.
     - The pointer (player 0, peach from the kernal: lost on some backgrounds) is the background's colour XOR $88: half the brightness range away from it (always 8 steps) and the hue across the colour wheel. `set_colors` sets it with the screen's colours, the options dialog's live colours too. GEOS's colour comes back on quitting.
   - **Telnet auto-login:** "ogin:" is answered with the user and CR, then "assword:" with the password (asked when connecting) and CR. With no password, it stops after the user. It gives up after 20 seconds.
@@ -444,23 +438,31 @@ The program is `apps/term/term.c`, "FujiNet Term" (`make -C apps term`); it isn'
 
     **Independent check:** a Python script, from the disk image's salt and the master password alone, gets the same check value and decrypts the saved password, before and after the change.
 
-## Language module: accented letters (planned)
+## Language module: accented letters
 
 For users writing in a language beyond ASCII. Today UTF-8 letters lose their accents (Latin-1) or show as `?`, and can't be typed. A stripped letter is lossy where it matters: `Zażółć.txt` shows as `Zazolc.txt`, and typing what's shown gives "No such file".
 
-- [ ] **The user's language, shown exactly.**
-  - About 7–30 extra 4×8 glyphs for the language in FujiNet Prefs (`lang`: de, fr, es, it, pl, cs), as News and Weather do with "FujiNet Fonts". Polish 18 (`ąćęłńóśźż` and capitals), German 7 (`ÄÖÜäöüß`), French about 15.
-  - Loaded at start-up into free RAM (about 250 bytes); screen.s draws glyphs from that table past its own 136.
-  - Latin-2 letters (Polish, Czech) included, which a Latin-1 font wouldn't have.
-  - The glyphs are drawn together with the user (`apps/icons`-style ASCII art).
-- [ ] **Other characters: an option in the options dialog,** "Unknown letters":
-  - `?` (default): honest, and typed back as a shell wildcard for one character (bash in a UTF-8 locale takes `ż` as one), so `vim Za????.txt` opens `Zażółć.txt` when it's the only match;
+- [x] **The user's language, shown exactly** (2026-11-11): Polish, Czech and German, the Atari's communities in Europe; Spanish and Portuguese perhaps later.
+  - **Which:** the **language** menu (terminal -> language, and file -> language in the phone book): "as News, Weather", English, Polski, Cestina, Deutsch, the one chosen marked with a `*` (the names in GEOS's system font, which has no Č). It's kept in Terminal Prefs, two bytes after the options (a file from before has none: "as News, Weather"). "as News, Weather" is FujiNet Prefs' `lang` (pl, cs, de), read by record 5 (`term/lang.c`) from the program's drive or else the other one (the apps' disk is usually drive A, a program being tried out drive B over TNFS); then the program's drive again. Tested both ways round in atari800 (`run_app.py --disk2`). English, other languages, or no FujiNet Prefs: none, as before.
+  - **Record 5** has Terminal Prefs now (read and written; it was record 3's), with the language, and reads FujiNet Prefs into a buffer of its own (the screen copy is in use when the menu changes the language). The menu's item names are filled in by record 5 (in FARBSS); the menu itself is record 0's, as GEOS needs it in memory. A choice is made from the main loop (`PA_LANG`), after GEOS has closed its menus, and the screen is drawn again in the new letters.
+  - **Submenus** (`ui_menu_fit`, every app): one column right of their parent's edge, not on it: GEOS left the shared column's line on the screen when the menus closed.
+  - **The letters:** `term/font/lang.txt`, 4×8 glyphs drawn as text (Ice-T's letters with accents: two rows above lowercase; accented capitals a row shorter, so that their accents don't run into them; ů's ring three rows over a shorter u), and each language's keys. `tools/mkvtlang.py` makes `build/vtlang.h` from it, and a preview picture (`mkvtlang.py lang.txt preview.png term/font/vt.fnt`). Polish 18 letters, Czech 30, German 7.
+  - **In the font:** screen.s's planes are 166 glyphs wide now, 136–165 for the language's letters (`LANG_GLYPH`), blank until record 5 copies them in; their code points and keys go in `lang_cp`, `lang_key` (FARBSS).
+  - **Shown:** VT100's UTF-8 (record 2, `uput`) looks the code point up among them first; others as before (Latin-1's without their accents, the rest `?`).
+- [ ] **Other characters: an option in the options dialog,** "Unknown letters" (`?` or without accents). Left for now: the options dialog has no room for a row.
+  - `?`: honest, and typed back as a shell wildcard for one character (bash in a UTF-8 locale takes `ż` as one), so `vim Za????.txt` opens `Zażółć.txt` when it's the only match;
   - without accents: easier reading for text.
-- [ ] **Typing them:** OPTION+letter sends the language's letters as UTF-8, following the PC layouts. Polish programmer's: OPTION+a `ą`, c `ć`, e `ę`, l `ł`, n `ń`, o `ó`, s `ś`, x `ź`, z `ż`; SHIFT for capitals. German: OPTION+a/o/u `ä ö ü`, OPTION+s `ß`. The host echoes the letter back, and it's shown.
-- [ ] **The colour keys** (OPTION+B, L, F, R) move into the options dialog, freeing OPTION+letters. The dialog already saves the colours.
+- [x] **Typing them:** SELECT+key sends the language's letter as UTF-8 (record 2, `key_send`; VT100 only: CP/M doesn't take UTF-8), SHIFT for capitals. The host echoes it back, and it's shown.
+  - **SELECT, not OPTION:** OPTION is GEOS's command key (the Commodore key's stand-in: menu shortcuts in geoWrite and every application), so letters on it would clash with a GEOS-wide way of typing them later (geoWrite). The kernal reads only OPTION of the console keys; SELECT is free. So: SELECT+key a letter, OPTION+key a command (OPTION+C, OPTION+M).
+  - **Timing:** the kernal reads OPTION from CONSOL in the keyboard interrupt, as the key goes down, and puts it in the key's code (bit 7). SELECT isn't in the code: the terminal reads CONSOL itself when it takes the key from GEOS's queue (a frame or two later; longer for a key that came during an SIO transfer), so SELECT must still be down then, as CTRL must (KBCODE). A GEOS-wide version would have the kernal read SELECT at key time too.
+  - Polish (programmer's layout): SELECT+a `ą`, c `ć`, e `ę`, l `ł`, n `ń`, o `ó`, s `ś`, x `ź`, z `ż`.
+  - Czech: SELECT+a `á`, c `č`, d `ď`, e `é`, i `í`, n `ň`, o `ó`, r `ř`, s `š`, t `ť`, u `ú`, y `ý`, z `ž`; and as on a Czech keyboard, SELECT+2 `ě` and SELECT+; `ů` (SHIFT: SELECT+" `Ě`, SELECT+: `Ů`).
+  - German: SELECT+a/o/u `ä ö ü`, SELECT+s `ß`.
+- [x] **The colour keys** (OPTION+B, L, F, R) are gone (the options dialog has the colours), for room in record 0.
+- **Tested** in atari800 with `lang=pl`: Polish text from a server shown exactly (Czech beyond Latin-1 as `?`), and typed letters sent as UTF-8 and echoed (`ą Ł ż`, tested while they were on OPTION; SELECT is read from CONSOL instead, which the test tools can't hold down: to check by hand).
 - **Without it:** the shell's tab completion: type up to the first accented letter, then TAB.
 - **Assumes a UTF-8 host,** the default on Linux for years. ISO 8859-2 hosts would need a setting; left out unless someone needs it.
-- **Memory:** ADM-3A moved to its own record (4), leaving record 2 (VT100, where UTF-8 arrives and the keys are) 1K for the letters' mapping and keys; their glyphs go in the font (record 0), the option in the options dialog (record 3, 280 bytes left).
+- **Memory:** the font's 30 more glyphs cost record 0 240 bytes, the language menu about 110 more (about 80 bytes left now: record 0 is nearly full); record 2 (VT100) has 820 bytes left, record 3 about 500, record 5 is 2.5K.
 
 ## File transfer module (after the phone book)
 

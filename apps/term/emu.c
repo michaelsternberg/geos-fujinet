@@ -47,6 +47,7 @@
 #define POTGO (*(volatile unsigned char *)0xd20b)
 #define TRIG1 (*(volatile unsigned char *)0xd011)
 #define PORTA (*(volatile unsigned char *)0xd300)
+#define CONSOL (*(volatile unsigned char *)0xd01f)  /* START, SELECT, OPTION: 0 down (bits 0-2) */
 #endif
 
 /* Built twice for the program (term.h): -DEMU_VT, record 2, VT100 only; -DEMU_ADM, record 4, ADM-3A only (their
@@ -414,6 +415,12 @@ static void uput(unsigned cp)
 {
     unsigned char c = '?', a = cur_attr;
 
+    for (c = 0; c < lang_n; ++c)        /* the user's language's letters (lang.c): as they are */
+        if (lang_cp[c] == cp) {
+            put_glyph(LANG_GLYPH + c);
+            return;
+        }
+    c = '?';
     if (cp >= 0xa0 && cp < 0x100)
         c = latin1[cp - 0xa0];
     else if (cp >= 0x2500 && cp < 0x2580)
@@ -1001,6 +1008,20 @@ void key_send(unsigned char k)
             goto send;
         }
     }
+#ifndef EMU_ADM
+    /* SELECT+key: the user's language's letter for it (lang.c), as UTF-8. GEOS reads only OPTION of the console keys
+       (the key code's bit 7, when the key goes down); SELECT is read here, when the key is taken, so it must still
+       be down then (as CTRL, from KBCODE) */
+    if (!(CONSOL & 2))
+        for (n = 0; n < lang_n; ++n)
+            if (lang_key[n] == k) {
+                out[0] = 0xc0 | lang_cp[n] >> 6;
+                out[1] = 0x80 | (lang_cp[n] & 0x3f);
+                n = 2;
+                goto send;
+            }
+    n = 1;
+#endif
     switch (k) {
     case CR:                                            /* CR, CR LF or LF (and CR LF in newline mode) */
         out[0] = opt.ret == 2 ? 10 : 13;

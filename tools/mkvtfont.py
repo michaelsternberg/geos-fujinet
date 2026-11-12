@@ -6,8 +6,9 @@ fonts/vt.fnt is 128 characters x 8 bytes in the Atari's internal order (ASCII 32
 glyph 3 dots wide plus a gap and stored in both nibbles. The ASCII 0-31 places hold the VT100 line drawing glyphs.
 
 The output is a ca65 file for apps/term/screen.s:
-  _vt_font   8 planes of 136 bytes: plane y holds line y of every glyph, by glyph number. Glyphs 0-127 are ASCII
-             (0-31: line drawing), 128-133 Ice-T's two-letter glyphs (HT FF CR LF NL VT), 134-135 blank.
+  _vt_font   8 planes of 166 bytes: plane y holds line y of every glyph, by glyph number. Glyphs 0-127 are ASCII
+             (0-31: line drawing), 128-133 Ice-T's two-letter glyphs (HT FF CR LF NL VT), 134-135 blank, 136-165
+             blank: the user's language's letters, put there at start-up (apps/term/lang.c, tools/mkvtlang.py).
   _vt_gfx    32 bytes: the glyph for ASCII 95-126 in the DEC special graphics set (ESC ( 0), Ice-T's graftabl.
 Each byte keeps both nibbles, so screen.s masks the half of the screen byte a column uses.
 """
@@ -28,7 +29,7 @@ DIGRAPH = [
     [204, 170, 170, 0, 68, 68, 119, 0],     # NL
     [170, 170, 68, 0, 119, 34, 34, 0],      # VT
 ]
-GLYPHS = 136
+GLYPHS = 166
 
 
 def internal(a):

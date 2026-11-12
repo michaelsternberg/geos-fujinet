@@ -111,9 +111,10 @@ static void mQuit(void);
 static void mKeys(void);
 
 static struct menu fileMenu = {
-    { 0, 0, 0, 0 }, 4 | VERTICAL,
+    { 0, 0, 0, 0 }, 5 | VERTICAL,
     {
         { "connect to...", MENU_ACTION, mQuick },
+        { "language", SUB_MENU, &langMenu },        /* (term.c's) */
         { "master password...", MENU_ACTION, mMaster },
         { "forget saved passwords", MENU_ACTION, mForget },
         { "quit", MENU_ACTION, mQuit },

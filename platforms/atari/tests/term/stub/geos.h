@@ -22,9 +22,10 @@ extern unsigned char pokey_[16];
 #define AUDC1 pokey_[1]
 #define POT3 pokey_[3]
 #define POTGO pokey_[11]
-extern unsigned char trig1_, porta_;
+extern unsigned char trig1_, porta_, consol_;
 #define TRIG1 trig1_
 #define PORTA porta_
+#define CONSOL consol_
 
 /* cc65 has it, glibc not */
 char *utoa(unsigned v, char *s, int radix);

@@ -35,6 +35,10 @@ unsigned bell_at, skip_at;
 unsigned char skip_caret;
 char name[40];
 char line[80];
+/* the user's language (lang.c fills them) */
+unsigned char lang_n, lang_key[LANG_MAX];
+unsigned lang_cp[LANG_MAX];
+char term_lang[3], lang_names[LANG_CHOICES][20];
 
 static void suspend(void);
 static void resume(void);
@@ -477,23 +481,6 @@ void colors(void)
     show_colors(&opt);
 }
 
-/* the colour keys (OPTION+key: key | $80); 1 when it was one */
-static unsigned char colorkey(unsigned char k)
-{
-    switch (k) {
-    case 'b' | 0x80: opt.hue = (opt.hue + 1) & 15; break;
-    case 'B' | 0x80: opt.hue = (opt.hue - 1) & 15; break;
-    case 'l' | 0x80: step_lum(&opt.bglum, opt.fglum, 2); break;
-    case 'L' | 0x80: step_lum(&opt.bglum, opt.fglum, -2); break;
-    case 'f' | 0x80: step_lum(&opt.fglum, opt.bglum, 2); break;
-    case 'F' | 0x80: step_lum(&opt.fglum, opt.bglum, -2); break;
-    case 'r' | 0x80: reset_colors(&opt); break;
-    default: return 0;
-    }
-    colors();
-    return 1;
-}
-
 static void open_menu(void);
 
 static void pb_enter(void);
@@ -515,8 +502,6 @@ static void key(void)
         open_menu();
         return;
     }
-    if (colorkey(k))
-        return;
     if (!online) {
         if (k == CR)
             pb_enter();
@@ -555,6 +540,7 @@ static void menuQuit(void);
 static void menuOptions(void);
 static void menuSend(void);
 static void menuKeys(void);
+static void __fastcall__ menuLang(unsigned char n);
 
 /* its first item, then up to DA_MAX desk accessories (da_scan fills them in) */
 struct menu geosMenu = {
@@ -573,10 +559,21 @@ static struct menu fileMenu = {
     }
 };
 
+/* the language (in the phone book's file menu too): its items' names are lang.c's, the one chosen marked */
+struct menu langMenu = {
+    { 0, 0, 0, 0 }, LANG_CHOICES | VERTICAL,
+    {
+        { lang_names[0], MENU_ACTION, menuLang }, { lang_names[1], MENU_ACTION, menuLang },
+        { lang_names[2], MENU_ACTION, menuLang }, { lang_names[3], MENU_ACTION, menuLang },
+        { lang_names[4], MENU_ACTION, menuLang },
+    }
+};
+
 static struct menu termMenu = {
-    { 0, 0, 0, 0 }, 3 | VERTICAL,
+    { 0, 0, 0, 0 }, 4 | VERTICAL,
     {
         { "options...", MENU_ACTION, menuOptions },
+        { "language", SUB_MENU, &langMenu },
         { "send password", MENU_ACTION, menuSend },
         { "disconnect", MENU_ACTION, menuDisconnect },
     }
@@ -637,7 +634,7 @@ static void menuOptions(void)
             sess_opts = 1;
         } else {
             opt_def = opt;
-            if (opts_save())
+            if (!load(5) || opts_save())
                 ui_message("Couldn't save the options", "on the disk.");
         }
     }
@@ -678,6 +675,17 @@ static void menuSend(void)
         load(EMU_REC);
     }
     back();
+}
+
+/* language -> item n (GEOS gives its number in A): done from the main loop (do_action), once GEOS has closed its
+   menus (redrawn in here, the screen got a submenu's edge back over it) */
+static unsigned char lang_pick;
+
+static void __fastcall__ menuLang(unsigned char n)
+{
+    GotoFirstMenu();
+    lang_pick = n;
+    pb_action = PA_LANG;
 }
 
 /* the keys (record 3's dialog; then the terminal's record again) */
@@ -737,6 +745,14 @@ static void do_action(void)
                 pb_saved();
             pb_reload = 0;
         }
+        return;
+    }
+    if (a == PA_LANG) {                 /* kept in Terminal Prefs, its letters loaded (record 5); the screen again */
+        if (load(5))
+            lang_set(lang_pick);
+        if (online)
+            load(EMU_REC);
+        back();
         return;
     }
     if (a == PA_KEYS) {
@@ -841,9 +857,11 @@ void main(int argc, char *argv[])
         ui_error("FujiNet Terminal can't start.");
         EnterDeskTop();
     }
-    if (load(3)) {          /* the saved options, the desk accessories */
-        opts_load();
+    if (load(3))            /* the desk accessories */
         da_scan();
+    if (load(5)) {          /* the saved options and language; the language's letters */
+        opts_load();
+        lang_load();
     }
     opt_def = opt;
     colors();

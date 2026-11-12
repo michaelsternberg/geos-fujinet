@@ -1,6 +1,6 @@
 /*
- * FujiNet Terminal, record 3: the options dialog, the settings file ("Terminal Prefs"), and the desk accessories
- * for the geos menu. (See term.h.)
+ * FujiNet Terminal, record 3: the options dialog, and the desk accessories for the geos menu (the settings file,
+ * "Terminal Prefs", is record 5's: lang.c). (See term.h.)
  *
  * The dialog edits an opts_t and an emulation: the session's (term.h's opt and emul: OK saves them in its phone
  * book entry, or as Terminal Prefs, the defaults for new entries) or a phone book entry's. Its colour rows show the
@@ -10,13 +10,9 @@
 #include <geos.h>
 #include <string.h>
 #include "fujinet.h"
-#include "datafile.h"
 #include "screen.h"
 #include "term.h"
-#include "termprefs_icon.h"         /* (build/icons: icons/termprefs.txt) */
 
-#define PREFS_NAME "Terminal Prefs"
-#define PREFS_CLASS "FujiTerm Prefs V1.0"
 
 /* the dialog: a row per option, clicked to change it */
 #define TOP 8
@@ -202,25 +198,6 @@ static void optClick(void)
     drawRow(row);
     if (row >= R_HUE && row < NVALUED)  /* (the colours as they'd be) */
         show_colors(&w);
-}
-
-/* the file holds opt as it is */
-unsigned char opts_save(void)
-{
-    /* (the header made in RXBUF: no connection is being read meanwhile) */
-    return save_data(PREFS_NAME, PREFS_CLASS, termprefs_icon, &opt, sizeof(opt), (struct fileheader *)RXBUF);
-}
-
-void opts_load(void)
-{
-    opts_t *in = (opts_t *)RXBUF;
-
-    if (FindFile(PREFS_NAME))
-        return;
-    if (ReadFile(&dirEntryBuf.n_block, (char *)in, sizeof(opts_t)))
-        return;
-    if (in->version == OPTS_VERSION)
-        opt = *in;
 }
 
 /* 1: OK (*o and *e changed: the caller saves them) */

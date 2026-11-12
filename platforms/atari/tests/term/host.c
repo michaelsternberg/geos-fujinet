@@ -8,13 +8,15 @@
  *                               strip,nowrap,flash,nobell: those options (term.h's opts_t) set
  *   build/emu --keypad          what each CX-85 key sends (keypad()), in VT100 numeric and application mode and
  *                               ADM-3A, the port values faked as the Altirra manual gives them
+ *   build/emu --keys            what keys send (key_send()) with SELECT up and down, a few Polish letters loaded
+ *                               (as lang.c would), and OPTION+C
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "term.h"
 
-unsigned char FREE_RAM_[0x1c00], pokey_[16], trig1_ = 1, porta_;
+unsigned char FREE_RAM_[0x1c00], pokey_[16], trig1_ = 1, porta_, consol_ = 7;
 unsigned char scr_row, scr_col, scr_attr, scr_top, scr_bot, scr_count, scr_dlmode;     /* (copy scrolling) */
 unsigned scr_frames;
 /* tools/mkvtfont.py's _vt_gfx: the glyphs for 95-126 in DEC line drawing */
@@ -25,6 +27,8 @@ unsigned char skipping, skip_caret, sh_row, sh_from, sh_to, emu_gfx, bell_len;
 unsigned bell_at, skip_at;
 opts_t opt = { OPTS_VERSION, 0, 0, 0, 0, 0, 0, 1, 0, 9, 10, 4 };     /* term.c's defaults */
 char name[40], line[80];
+unsigned char lang_n, lang_key[LANG_MAX];   /* (no language: lang.c is the Atari's) */
+unsigned lang_cp[LANG_MAX];
 
 char *utoa(unsigned v, char *s, int radix)
 {
@@ -59,6 +63,29 @@ void tx(const unsigned char *p, unsigned char n)
     while (n--)
         fprintf(stderr, " %02x", *p++);
     fprintf(stderr, "\n");
+}
+
+/* SELECT+key: the language's letter as UTF-8; the key itself without SELECT; OPTION+C ^C (and skipping) */
+static void keys_test(void)
+{
+    static const struct { unsigned char k, select; const char *what; } t[] = {
+        { 'a', 0, "a" }, { 'a', 1, "SELECT+a (a-ogonek: c4 85)" }, { 'L', 1, "SELECT+L (L-stroke: c5 81)" },
+        { 'q', 1, "SELECT+q (no letter: q)" }, { 'c' | 0x80, 0, "OPTION+c (^C, skipping)" },
+        { 'C' | 0x80, 0, "OPTION+C (^C, skipping)" },
+    };
+    unsigned i;
+    lang_key[0] = 'a'; lang_cp[0] = 0x105;
+    lang_key[1] = 'L'; lang_cp[1] = 0x141;
+    lang_n = 2;
+    pokey_[9] = 0;                      /* (KBCODE: no CTRL, bit 7) */
+    for (i = 0; i < sizeof(t) / sizeof(t[0]); ++i) {
+        consol_ = t[i].select ? 5 : 7;  /* (SELECT: bit 1, 0 when down) */
+        skipping = 0;
+        fprintf(stderr, "%-28s ", t[i].what);
+        key_send(t[i].k);
+        if (skipping)
+            fprintf(stderr, "%28s(skipping)\n", "");
+    }
 }
 
 /* each CX-85 key pressed and let go: the four bits (Altirra manual table 19), ESCAPE with paddle B at 228 */
@@ -133,6 +160,10 @@ int main(int argc, char **argv)
     unsigned r;
     int a;
 
+    if (argc == 2 && !strcmp(argv[1], "--keys")) {
+        keys_test();
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--keypad")) {
         keypad_test();
         return 0;

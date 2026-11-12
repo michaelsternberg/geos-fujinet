@@ -27,7 +27,7 @@
         .export _emu_text, _emu_gfx
 
 COLS    = 80
-GLYPHS  = 136                   ; screen.s's font: 8 planes of GLYPHS bytes, the glyph in both nibbles
+GLYPHS  = 166                   ; screen.s's font: 8 planes of GLYPHS bytes, the glyph in both nibbles
 
         .segment "FARBSS"               ; (the program's zeroed data: term.cfg)
 _emu_gfx:       .res 1          ; DEC line drawing for 95-126

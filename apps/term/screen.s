@@ -34,7 +34,7 @@
 
 SCREEN  = $a038
 ROWS    = 25
-GLYPHS  = 136
+GLYPHS  = 166                   ; (tools/mkvtfont.py: 136-165 the language's letters)
 COLPF1  = $d017                 ; the text's brightness (hi-res: its hue is the background's)
 COLPF2  = $d018                 ; the background
 INTBOT  = $849f                 ; GEOS intBotVector: called every frame

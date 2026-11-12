@@ -11,7 +11,7 @@ give it. Built for the PC as well, the same bytes can go through both and the sc
 
 | | |
 |---|---|
-| `make` | `build/emu`: `emu.c` with `host.c` in place of record 0 and `vt.s` (no drawing) and `stub/` in place of cc65's headers. `build/emu OUTDIR FILE...` runs the files through in turn and writes the screen copy after each to `OUTDIR/nNN.scr` (`ADM=1`: ADM-3A). `build/emu --keypad` shows what each CX-85 key sends. |
+| `make` | `build/emu`: `emu.c` with `host.c` in place of record 0 and `vt.s` (no drawing) and `stub/` in place of cc65's headers. `build/emu OUTDIR FILE...` runs the files through in turn and writes the screen copy after each to `OUTDIR/nNN.scr` (`ADM=1`: ADM-3A). `build/emu --keypad` shows what each CX-85 key sends; `build/emu --keys` what keys send with SELECT up and down (the language's letters as UTF-8) and OPTION+C. |
 | `record.py OUTDIR KEY... -- COMMAND...` | Runs a program on an 80×24 pty with `TERM=vt100` and saves what it sends, a chunk per key: `record.py /tmp/t1 '1\r' '\r' '\r' -- vttest`. |
 | `playback.py CHUNKDIR OUTDIR [--adm] [--gap S]` | Sends the chunks over `tcp` to the terminal in atari800 + FujiNet-PC (`../run_app.py`), dumps its memory after each, and compares its screen copy with `build/emu`'s. Needs `apps/build/atari/term.cvt` (`make -C apps term`). |
 | `screens.py FILE.scr...` or `screens.py --mem MEM.bin LBL` | Screen copies as text: inverse in swapped case, line drawing as `#`. |
