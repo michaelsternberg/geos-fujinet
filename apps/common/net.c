@@ -36,9 +36,20 @@ unsigned char n_read(void *buf, unsigned len)
     return fn_cmd(FN_DEV_NET, 'R', FN_READ, buf, len, len & 0xff, len >> 8, 30);
 }
 
+/* in frames of up to 256 bytes (the Atari's SIO call takes no more: a longer one went as its length's low byte,
+   FujiNet filling the rest with zeros) */
 unsigned char n_write(const void *buf, unsigned len)
 {
-    return fn_cmd(FN_DEV_NET, 'W', FN_WRITE, (void *)buf, len, len & 0xff, len >> 8, 30);
+    unsigned n;
+    unsigned char st = FN_OK;
+
+    while (len && st == FN_OK) {
+        n = len > 256 ? 256 : len;
+        st = fn_cmd(FN_DEV_NET, 'W', FN_WRITE, (void *)buf, n, n & 0xff, n >> 8, 30);
+        buf = (const unsigned char *)buf + n;
+        len -= n;
+    }
+    return st;
 }
 
 unsigned char n_close(void)

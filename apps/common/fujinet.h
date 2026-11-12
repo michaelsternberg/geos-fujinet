@@ -88,7 +88,7 @@ unsigned char n_open(const char *url, unsigned char aux1);
 /* bytes waiting, connected, error code (136 at the end) */
 unsigned char n_status(unsigned *waiting, unsigned char *connected, unsigned char *err);
 unsigned char n_read(void *buf, unsigned len);
-unsigned char n_write(const void *buf, unsigned len);
+unsigned char n_write(const void *buf, unsigned len);   /* (any length: in frames of 256) */
 unsigned char n_close(void);
 
 /* GET url into buf (up to max-1 bytes, 0-terminated), returns bytes read or -1 on an error (fn_error) */

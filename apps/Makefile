@@ -88,7 +88,8 @@ TERM_SRC = term/screen.c term/screen.s term/shadow.s term/emucall.s $(BUILD)/vtf
 TERM_REC1 = term/conn.c term/pb.c common/uilist.c common/uiwin.c
 TERM_REC3 = term/opts.c term/pbedit.c term/crypt.c term/help.c
 TERM_REC5 = term/lang.c
-TERM_REC6 = term/xfer.c
+TERM_REC6 = term/xfer.c term/xfer.s
+TERM_REC8 = term/xask.c
 # records 2 and 4: the terminal, emu.c and vt.s built twice, VT100 only and ADM-3A only, their public names prefixed
 # (v_, a_) so that both link; record 0 calls them through each record's jump table (term/emujump.s, emucall.s)
 TERM_REC2 = term/emu.c term/vt.s term/emujump.s
@@ -100,7 +101,7 @@ TERM_REC7 = term/atascii.c term/atascii.s
 EMU_ATA   = $(foreach s,$(EMU_SYMS),-D$(s)=t_$(s))
 term: $(BUILD)/term.cvt
 $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/screen.c term/screen.s term/screen.h term/shadow.s \
-                   term/emucall.s $(TERM_REC1) $(TERM_REC2) $(TERM_REC3) $(TERM_REC5) $(TERM_REC6) $(TERM_REC7) $(BUILD)/vtfont.s $(BUILD)/vtlang.h $(ICONS)/download_icon.h $(ICONS)/term.raw $(ICONS)/termprefs_icon.h $(ICONS)/phonebook_icon.h $(COMMON) \
+                   term/emucall.s $(TERM_REC1) $(TERM_REC2) $(TERM_REC3) $(TERM_REC5) $(TERM_REC6) $(TERM_REC7) $(TERM_REC8) $(BUILD)/vtfont.s $(BUILD)/vtlang.h $(ICONS)/download_icon.h $(ICONS)/term.raw $(ICONS)/termprefs_icon.h $(ICONS)/phonebook_icon.h $(COMMON) \
                    $(TRANSPORT) $(HEADERS) \
                    | $(BUILD)
 	grc65 -t $(TARGET) -o $(BUILD)/termres.h -s $(BUILD)/termres.s term/term.grc
@@ -118,6 +119,9 @@ $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/scre
 	    -o $(BUILD)/term/lang.c.o term/lang.c
 	$(CL65) $(CFLAGS) -I term --code-name OVERLAY6 --rodata-name OVERLAY6 --bss-name FARBSS -c \
 	    -o $(BUILD)/term/xfer.c.o term/xfer.c
+	$(CL65) -t $(TARGET) -c -o $(BUILD)/term/xfer.s.o term/xfer.s
+	$(CL65) $(CFLAGS) -I term --code-name OVERLAY8 --rodata-name OVERLAY8 --bss-name FARBSS -c \
+	    -o $(BUILD)/term/xask.c.o term/xask.c
 	$(CL65) -t $(TARGET) -c -o $(BUILD)/term/jump-vt.o term/emujump.s
 	$(CL65) -t $(TARGET) --asm-define EMU_ADM -c -o $(BUILD)/term/jump-adm.o term/emujump.s
 	$(CL65) $(CFLAGS) -I term --code-name OVERLAY7 --rodata-name OVERLAY7 --bss-name FARBSS $(EMU_ATA) -c \

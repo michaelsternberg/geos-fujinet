@@ -7,7 +7,8 @@
  *             book's entry dialog, its saved passwords (the master password)
  *   record 2  emu.c, vt.s built for VT100: the terminal, what arrived; the keys
  *   record 5  lang.c: Terminal Prefs, the user's language's letters
- *   record 6  xfer.c: a file received by XMODEM (in place of the terminal's record meanwhile)
+ *   record 6  xfer.c, xfer.s: a file received or sent by XMODEM (in place of the terminal's record meanwhile)
+ *   record 8  xask.c: the file and the drive for it, asked first
  *   record 7  atascii.c, atascii.s: the terminal as an Atari (ATASCII), 40 columns, the same functions as records 2
  *             and 4 (its own jump table)
  *   record 4  emu.c, vt.s built for ADM-3A (the same functions: record 0 calls them through the jump table at
@@ -104,7 +105,7 @@ typedef char pb_entry_is_160_bytes[sizeof(pb_entry_t) == 160 ? 1 : -1];
 
 /* what the phone book asks record 0 to do (pb_action), for entry pb_sel */
 enum { PA_NONE, PA_CONNECT, PA_QUICK, PA_OPTIONS, PA_NEW, PA_EDIT, PA_MASTER, PA_FORGET, PA_KEYS, PA_LANG, PA_RECV,
-       PA_QUIT };
+       PA_SEND, PA_QUIT };          /* (PA_SEND after PA_RECV: term.c's menuXfer) */
 /* a password typed in the entry dialog, before it's sealed (record 3) */
 extern char pb_newpw[33];
 /* entry pb_sel's saved password, opened by record 3 for record 1's pb_prepare (which wipes it); the connection's,
@@ -208,10 +209,15 @@ void opts_load(void);
 void lang_load(void);
 void lang_set(unsigned char n);
 
-/* record 6 (xfer.c): a file received by XMODEM: its name asked (0 cancelled); received and saved on the program's
-   drive, the terminal's screen up (its status line showing how it goes): 1 saved, 0 not; what came of it in line */
-unsigned char xm_ask(void);
-unsigned char xm_receive(void);
+/* record 8 (xask.c): an XMODEM transfer's file asked for: sending, chosen from the drive's data files; receiving,
+   its name (one already there replaced, if that's wanted); the drive either way. 0 cancelled. Record 6 (xfer.c):
+   received and saved, or sent, on that drive, the terminal's screen up (its status line showing how it goes):
+   what came of it in line, a second line for the message returned. What record 8 found is record 6's (FARBSS). */
+extern char xm_name[17];
+extern unsigned char xm_sending, xm_drive;
+extern struct tr_se xm_first;
+unsigned char xm_ask(unsigned char send);
+const char *xm_go(void);
 
 /* record 2 or 4 (emucall.s): what arrived; the emulation reset; what a key (GEOS's keyData) sends */
 void term_bytes(const unsigned char *p, unsigned char n);

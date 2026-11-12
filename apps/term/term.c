@@ -580,7 +580,7 @@ static void menuQuit(void);
 static void menuOptions(void);
 static void menuSend(void);
 static void menuKeys(void);
-static void menuRecv(void);
+static void __fastcall__ menuXfer(unsigned char n);
 static void __fastcall__ menuLang(unsigned char n);
 
 /* its first item, then up to DA_MAX desk accessories (da_scan fills them in) */
@@ -611,11 +611,12 @@ struct menu langMenu = {
 };
 
 static struct menu termMenu = {
-    { 0, 0, 0, 0 }, 5 | VERTICAL,
+    { 0, 0, 0, 0 }, 6 | VERTICAL,
     {
         { "options...", MENU_ACTION, menuOptions },
         { "language", SUB_MENU, &langMenu },
-        { "receive file (XMODEM)...", MENU_ACTION, menuRecv },
+        { "receive file (XMODEM)...", MENU_ACTION, menuXfer },      /* (items 2 and 3: menuXfer) */
+        { "send file (XMODEM)...", MENU_ACTION, menuXfer },
         { "send password", MENU_ACTION, menuSend },
         { "disconnect", MENU_ACTION, menuDisconnect },
     }
@@ -734,12 +735,12 @@ static void __fastcall__ menuLang(unsigned char n)
     pb_action = PA_LANG;
 }
 
-/* receive file: done from the main loop (do_action, PA_RECV), the menus closed */
-static void menuRecv(void)
+/* receive file, send file (items 2, 3): done from the main loop (do_action, PA_RECV, PA_SEND), the menus closed */
+static void __fastcall__ menuXfer(unsigned char n)
 {
     GotoFirstMenu();
     if (online)
-        pb_action = PA_RECV;
+        pb_action = PA_RECV - 2 + n;
     else
         back();
 }
@@ -782,6 +783,7 @@ static void do_action(void)
 {
     unsigned char a = pb_action, ok;
     pb_entry_t *e = PB_ENTRY(pb_sel);
+    const char *note;
 
     pb_action = PA_NONE;
     if (a == PA_QUIT)
@@ -804,13 +806,14 @@ static void do_action(void)
         }
         return;
     }
-    if (a == PA_RECV) {                 /* XMODEM (record 6, in place of the terminal's): its name asked, the file
-                                           received, what came of it said; then the terminal's record again */
-        if (load(6) && xm_ask()) {
+    if (a == PA_RECV || a == PA_SEND) { /* XMODEM (records 8 and 6, in place of the terminal's): the file and drive
+                                           asked, the file received or sent, what came of it said; then the
+                                           terminal's record again */
+        if (load(8) && xm_ask(a == PA_SEND) && load(6)) {
             resume();
-            ok = xm_receive();
+            note = xm_go();             /* (its second line) */
             suspend();                  /* (what came of it is in line: the status line is drawn again later) */
-            ui_message(line, ok ? "" : "Nothing was saved.");
+            ui_message(line, note);
         }
         if (proceed)
             *proceed = 0xff;            /* (N: asked at once) */
