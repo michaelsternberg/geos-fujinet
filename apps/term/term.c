@@ -79,16 +79,17 @@ void cursor(unsigned char on)
     draw_cell(cur_r, cur_c, on ? (opt.cur_ul ? A_UNDERLINE : A_INVERSE) : 0);
 }
 
-/* s on the status line, the menu's key at its right */
+/* s on the status line, the menu's key at its right (a longer s: all 80 columns, no room for the key: a transfer's,
+   while the key does nothing) */
 void status_text(const char *s)
 {
-    unsigned char i;
+    unsigned char i, help = strlen(s) < 68;
 
     scr_attr = A_INVERSE;
     scr_row = STATUS_ROW;
     for (i = 0; i < COLS; ++i) {
         scr_col = i;
-        if (i >= 68) {      /* the menu's key at the right */
+        if (i >= 68 && help) {  /* the menu's key at the right */
             scr_putc(" HELP: menu "[i - 68]);
         } else {
             scr_putc(*s ? *s++ : ' ');

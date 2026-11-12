@@ -7,9 +7,11 @@
 PC's address and the port; --telnet for a telnet entry.)
 
 It says "Start XMODEM receive now" and waits (up to a minute) for the receiver's C (CRC-16) or NAK (checksum);
---checksum-only ignores C, as an old sender would. Blocks of 128 bytes (SOH), or 1024 (STX) with --1k, the last
+--checksum-only ignores C, as an old sender should; --old takes any byte (C too) for "go" and sends checksums, as
+some old senders do. Blocks of 128 bytes (SOH), or 1024 (STX) with --1k, the last
 padded with ^Z; --corrupt N sends block N wrong once (a byte of its data changed), to see it NAKed and sent again.
---telnet doubles $FF (a telnet peer's data). The log has what the receiver said.
+--telnet doubles $FF (a telnet peer's data); --crnul puts a NUL after each CR, as a telnet peer that took FujiNet's
+refusal of BINARY at its word would (telnet's text mode). The log has what the receiver said.
 """
 
 import argparse
@@ -38,6 +40,8 @@ def main():
     p.add_argument("--telnet", action="store_true")
     p.add_argument("--1k", dest="k1", action="store_true")
     p.add_argument("--checksum-only", action="store_true")
+    p.add_argument("--old", action="store_true")
+    p.add_argument("--crnul", action="store_true")
     p.add_argument("--corrupt", type=int, default=0)
     p.add_argument("--log", default="/dev/stdout")
     a = p.parse_args()
@@ -54,6 +58,8 @@ def main():
     c.settimeout(0.1)
 
     def send(b):
+        if a.crnul:
+            b = b.replace(b"\r", b"\r\0")
         c.sendall(b.replace(b"\xff", b"\xff\xff") if a.telnet else b)
 
     def get(timeout):
@@ -73,7 +79,9 @@ def main():
     end = time.time() + 60
     while crc is None and time.time() < end:
         b = get(1)
-        if b == ord("C") and not a.checksum_only:
+        if a.old and b is not None:
+            crc = False
+        elif b == ord("C") and not a.checksum_only:
             crc = True
         elif b == NAK:
             crc = False

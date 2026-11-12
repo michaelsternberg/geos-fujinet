@@ -123,6 +123,40 @@ static void drawRow(unsigned char row)
     ui_checkbox(y, BOX_X, *field(row));
 }
 
+/* The rows ATASCII ignores (RETURN and DELETE send its own codes; LF, wrap and strip are VT100's and ADM-3A's:
+   stripping would lose its inverse), greyed when it's the emulation and not clicked: the row's pixels thinned to a
+   checkerboard straight in GEOS's screen ($A038, 40 bytes a line), as GEOS has no grey text */
+#define ATASCII_IGNORES (1 << 1 | 1 << 2 | 1 << 9 | 1 << 10 | 1 << 11)
+#define SCREEN ((unsigned char *)0xa038)
+
+static unsigned char ignored(unsigned char row)
+{
+    return w_emul == E_ATASCII && (ATASCII_IGNORES >> row & 1);
+}
+
+static void grey(unsigned char top, unsigned char bot)
+{
+    unsigned char y, x, *p;
+    for (y = top; y <= bot; ++y) {
+        p = SCREEN + y * 40u;
+        for (x = (LEFT + 8) >> 3; x <= (RIGHT - 8) >> 3; ++x)
+            p[x] &= y & 1 ? 0xaa : 0x55;
+    }
+}
+
+/* a row whole: its label and value (or box), greyed if ATASCII ignores it */
+static void fullRow(unsigned char row)
+{
+    unsigned char y = ROW0 + row * ROW_H;
+    ui_rect(y - 1, y + 9, LEFT + 8, row == R_HUE ? RESET_X - 2 : RIGHT - 8);
+    SetPattern(0);
+    Rectangle();
+    PutString((char *)labels[row], y + 7, row < NVALUED ? BOX_X : BOX_X + 12);
+    drawRow(row);
+    if (ignored(row))
+        grey(y - 1, y + 9);
+}
+
 /* a press on OK or Cancel: the colours that come after it first, so that GEOS draws again what's under the dialog
    in them (its RecoverVector comes after that). No locals: OK and Cancel end the dialog, never coming back here. */
 static void optPress(void)
@@ -154,11 +188,8 @@ static void optDraw(void)
     PutString((char *)title, TOP + 12, LEFT + 16);
     PutString(CPLAINTEXT, TOP + 12, LEFT + 16);
     appMain = optHook;                  /* (DoIcons sets mouseVector after this: hooked from the main loop) */
-    for (i = 0; i < NROWS; ++i) {
-        y = ROW0 + i * ROW_H;
-        PutString((char *)labels[i], y + 7, i < NVALUED ? BOX_X : BOX_X + 12);
-        drawRow(i);
-    }
+    for (i = 0; i < NROWS; ++i)
+        fullRow(i);
     y = ROW0 + R_HUE * ROW_H;           /* "reset", framed as a button (the frame after the text: a string paints its */
     PutString("reset", y + 7, RESET_X + 6);     /* characters' whole cells, over the frame) */
     ui_rect(y - 1, y + 9, RESET_X - 1, RIGHT - 8);
@@ -176,6 +207,8 @@ static void optClick(void)
     if (mouseYPos < ROW0 || mouseYPos >= ROW0 + NROWS * ROW_H || mouseXPos < LEFT || mouseXPos > RIGHT)
         return;
     row = (mouseYPos - ROW0) / ROW_H;
+    if (ignored(row))                   /* (greyed: ATASCII's) */
+        return;
     f = field(row);
     if (row == R_HUE && mouseXPos >= RESET_X) {    /* the colours as at first */
         reset_colors(&w);
@@ -196,6 +229,10 @@ static void optClick(void)
         *f ^= 1;
     }
     drawRow(row);
+    if (!row)                           /* another emulation: the rows ATASCII ignores greyed, or not */
+        for (row = 1; row < NROWS; ++row)
+            if (ATASCII_IGNORES >> row & 1)
+                fullRow(row);
     if (row >= R_HUE && row < NVALUED)  /* (the colours as they'd be) */
         show_colors(&w);
 }

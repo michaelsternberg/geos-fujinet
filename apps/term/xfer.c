@@ -22,6 +22,7 @@
 #include "fujinet.h"
 #include "screen.h"
 #include "term.h"
+#include "datafile.h"
 #include "download_icon.h"              /* (build/icons: icons/download.txt) */
 
 /* common/disk.s */
@@ -48,11 +49,15 @@ static unsigned char pkt[2 + 1024 + 2] = { 0 };     /* number, its complement, d
 static unsigned char held[1024] = { 0 };
 static unsigned char blk[256] = { 0 };
 static unsigned crc_table[256] = { 0 }; /* (made at the start: a CRC a byte at a time, not a bit) */
+/* the last bytes that came (a ring: the block it failed on among them), saved as "XMODEM LOG" when it fails:
+   what a sender did, to be looked at on a PC */
+#define CAP_MAX 512
+static unsigned char cap[CAP_MAX] = { 0 };
 #pragma data-name (pop)
 
 static char fname[17];
 static unsigned char rxpos, rxlen, err, used, have, crc, esc, gone;
-static unsigned held_len, nblocks, nrecv;
+static unsigned held_len, nblocks, nrecv, caplen, capat;
 static unsigned total;                  /* the bytes written, and how many times that went past 64K (no long */
 static unsigned char total64;           /* numbers: cc65's routines for them would be in record 0) */
 static struct tr_se cur, first, next;
@@ -112,6 +117,10 @@ static int get(unsigned frames)
         rxpos = 0;
         rxlen = n;
     }
+    cap[capat] = RXBUF[rxpos];
+    capat = (capat + 1) & (CAP_MAX - 1);
+    if (caplen < CAP_MAX)
+        ++caplen;
     return RXBUF[rxpos++];
 }
 
@@ -273,8 +282,14 @@ static unsigned char block(unsigned len)
     int c;
 
     for (i = 0; i < n; ++i) {
-        if ((c = get(SECOND)) == TIMEOUT)
-            return 0;
+        if ((c = get(SECOND)) == TIMEOUT) {
+            /* One byte short in CRC mode: a sender that took our C for a NAK and sends checksums (old ones do,
+               rather than ignore it). The checksum tells: if it's right, checksums from now on. */
+            if (!crc || i != n - 1 || esc || gone)
+                return 0;
+            crc = 0;
+            break;
+        }
         pkt[i] = c;
     }
     if (pkt[0] != (unsigned char)~pkt[1])
@@ -292,6 +307,14 @@ static unsigned char block(unsigned len)
 static unsigned char failed(const char *why)
 {
     GetDirHead();                       /* (the blocks given back) */
+    if (caplen && !esc) {               /* what came, for a look on a PC (the header made in RXBUF: done with) */
+        if (caplen == CAP_MAX) {        /* (the ring turned round: in order, the oldest first; pkt as room) */
+            memcpy(pkt, cap + capat, CAP_MAX - capat);
+            memcpy(pkt + CAP_MAX - capat, cap, capat);
+            memcpy(cap, pkt, CAP_MAX);
+        }
+        save_data("XMODEM LOG", "FujiTerm Log V1.0", download_icon, cap, caplen, (struct fileheader *)RXBUF);
+    }
     strcpy(line, why);
     return 0;
 }
@@ -303,6 +326,7 @@ unsigned char xm_receive(void)
     int c;
 
     rxpos = rxlen = 0;
+    caplen = capat = 0;
     err = used = have = esc = gone = 0;
     held_len = nblocks = nrecv = 0;
     total = 0;
@@ -381,7 +405,7 @@ unsigned char xm_receive(void)
             }
             purge();
             send(nrecv || !crc ? NAK : 'C');
-            progress("error, again... ");
+            progress("again... ");
         }
         c = get(10 * SECOND);
     }
