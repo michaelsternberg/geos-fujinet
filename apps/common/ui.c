@@ -235,7 +235,8 @@ void ui_menu_fit(struct menu *m)
         if (m->items[i].type == SUB_MENU) {
             sub = (struct menu *)m->items[i].rest;
             if (m->number & VERTICAL) {
-                sub->size.left = m->size.right;
+                sub->size.left = m->size.right + 1;     /* (not on its parent's edge: GEOS put back a
+                                                           shared column wrongly when the menus closed) */
                 sub->size.top = m->size.top + i * 14;
             } else {
                 sub->size.left = x;
