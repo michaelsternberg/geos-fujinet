@@ -7,7 +7,7 @@
 ;                          doesn't see: it's put in da_item for term.c's da_run
 
         .include "zeropage.inc"
-        .import _srow, _scr_putc, _scr_row, _scr_col, _scr_attr, _da_item, _da_run
+        .import _srow, _scr_putc, _scr_row, _scr_col, _scr_attr, _scr_wide, _da_item, _da_run
         .export sh_ptrs, _sh_draw, _sh_row, _sh_from, _sh_to, _da_pick
 
 SH_CHR  = $6000
@@ -47,17 +47,27 @@ sh_ptrs:
         sta ptr3+1
         rts
 
-; void sh_draw(void)
+; void sh_draw(void) (40 columns: up to column 40, no attributes: the ROM font is where they'd be)
 _sh_draw:
         ldx _sh_row
         stx _scr_row
         jsr sh_ptrs
-        ldy _sh_from
+        bit _scr_wide
+        bpl :+
+        lda _sh_to
+        cmp #40
+        bcc :+
+        lda #40
+        sta _sh_to
+:       ldy _sh_from
 @loop:  cpy _sh_to
         bcs @done
         sty _scr_col
+        lda #0
+        bit _scr_wide
+        bmi :+
         lda (sreg),y
-        sta _scr_attr
+:       sta _scr_attr
         lda (ptr3),y
         jsr _scr_putc           ; (A, X, Y, ptr1, ptr2, tmp1)
         ldy _scr_col

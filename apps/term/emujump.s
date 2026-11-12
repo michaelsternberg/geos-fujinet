@@ -1,10 +1,14 @@
-; FujiNet Terminal: the start of the terminal's record, 2 (VT100) or 4 (ADM-3A, -D EMU_ADM): a jump to each of its
+; FujiNet Terminal: the start of the terminal's record, 2 (VT100), 4 (ADM-3A, -D EMU_ADM) or 7 (ATASCII,
+; -D EMU_ATASCII): a jump to each of its
 ; entry points, in the same order in both, so that record 0 calls the same addresses whichever is in (emucall.s).
 ; term.cfg puts JUMP2 and JUMP4 first in their records.
 
 .ifdef EMU_ADM
         .define PREFIX "_a_"
         .segment "JUMP4"
+.elseif .defined(EMU_ATASCII)
+        .define PREFIX "_t_"
+        .segment "JUMP7"
 .else
         .define PREFIX "_v_"
         .segment "JUMP2"

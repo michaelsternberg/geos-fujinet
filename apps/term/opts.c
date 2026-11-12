@@ -56,7 +56,7 @@ static const char *const hues[16] = {
     "blue", "light blue", "turquoise", "green-blue", "green", "yellow-green", "orange-green", "light orange"
 };
 static const char *const values[] = {      /* (in the order of the settings' values: term.h) */
-    "ADM-3A", "VT100", 0,
+    "ADM-3A", "VT100", "ATASCII", 0,
     "CR", "CR+LF", "LF", 0,
     "DEL", "BS", 0,
     "beep", "flash", "off", 0,

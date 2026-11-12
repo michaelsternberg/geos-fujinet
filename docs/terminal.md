@@ -490,6 +490,18 @@ BBS file sections: XMODEM-CRC, 1K-XMODEM and YMODEM (batch, with the file's name
 - [ ] **Speed:** XMODEM waits for an ACK every 128 bytes, about 1K/s through FujiNet's polling. 1K-XMODEM and YMODEM should be several times faster. Measure.
 - **Not useful here:** Atari DOS files (`.XEX`, `.ATR`) land on the GEOS disk, which Atari DOS can't read; `geosimg.py extract` gets them off on a PC.
 
+## ATASCII: the Atari's own (2026-11-12)
+
+For the Atari BBSes that speak nothing else (Southern Amis's "Atari/Atascii Only BBS – Change Your Terminal", 2026-11-11). Chosen as an entry's (or the session's) Emulation in the options dialog: ADM-3A, VT100, ATASCII.
+
+- **40 columns in the Atari's own font.** ATASCII BBSes are drawn for the Atari's 40×24 screen. GEOS's screen is 320 pixels, 40 bytes a line: the 80 columns' screen memory, rows and scrolling are the same at 40, only a cell is a byte across instead of a nibble (`screen.s`: `scr_wide`, `putc40`). The status line stays 80 columns in Ice-T's font (row 24); the GEOS menu, dialogs and desk accessories work as at 80.
+- **The font** is the machine's own: GEOS runs with the OS ROM out, so record 7 puts it in for a moment and copies its 1K font ($E000, the OS's internal order) when a connection starts (`atascii.s`, as syn-ack-wire's GEOS version does: no NMIs while the ROM's vectors are there, ANTIC's DMA off for a frame because GEOS's display list is in the RAM under the ROM, the self-test ROM kept out of $5000). Nothing of the ROM is in the program; an XE's font, an XL's or Altirra's, whatever the machine has.
+- **Where:** the font goes where the 80 columns' attributes are (`SH_ATR`): ATASCII has no attributes (bit 7 of a character is inverse), so record 0 doesn't touch them at 40 columns: `atr_at` gives a row of 0s, `sh_draw` uses none and stops at column 40, the disconnect marker is inverse characters. The phone book overwrites the screen copy, so the font is copied again at each connection.
+- **What arrives** (record 7, `atascii.c`): the screen editor's codes — $1B ESC (the next byte a glyph whatever it is: how a BBS shows an arrow), $1C–$1F the cursor (round to the other side), $7D clear, $7E back a column and blank it, $7F tab (stops every 8, $9E/$9F clear and set), $9B EOL, $9C/$9D delete/insert a line, $FD bell, $FE/$FF delete/insert a character; every other byte a glyph (0–31 the graphics, bit 7 inverse). The last column holds the cursor; the next character or EOL goes to the next line (no blank line after a full one).
+- **Keys:** RETURN $9B, DELETE $7E, SHIFT+DELETE $9C, TAB $7F, the arrows (CTRL+- = + *) $1C–$1F, ESC $1B, CTRL+letter the graphics characters (1–26, as on the Atari); **OPTION+I** the Inverse key (GEOS ignores the Atari's): what's typed after it has bit 7 set, until OPTION+I again. The CX-85, SELECT's letters and OPTION+C aren't in ATASCII.
+- **Records:** record 7 as records 2 and 4 (the same seven functions, prefixed `t_`, its jump table `JUMP7`); 1.5K. Record 0: about 420 bytes (40 columns' drawing and its record 0 changes): 440 left.
+- **Tested** in atari800 + FujiNet-PC against a server sending ATASCII: clear, a title, inverse text, the graphics characters 0–26, the suits, ESC + the arrows and ESC + EOL (their glyphs), a box in ATASCII's line characters, the cursor left over two characters and overwritten, a line wrapping at 40; RETURN sent as $9B, OPTION+I then b c as $E2 $E3 (echoed inverse); the menu opened and closed (the 40 columns drawn again from the copy), the host closing (the marker inverse). VT100 at 80 columns afterwards as before.
+
 ## Later
 
 - Session capture to a text file, and paste from the GEOS text scrap.

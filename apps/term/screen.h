@@ -5,6 +5,7 @@
 extern unsigned char scr_row, scr_col, scr_attr, scr_top, scr_bot, scr_count;
 extern unsigned scr_frames;
 extern unsigned char scr_dlmode, scr_rowlo[25], scr_rowhi[25];
+extern unsigned char scr_wide;          /* $80: 40 columns, the Atari's font (ATASCII); the status line 80 still */
 extern const unsigned char vt_font[], vt_gfx[];
 
 void __fastcall__ scr_putc(unsigned char glyph);

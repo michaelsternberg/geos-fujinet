@@ -18,6 +18,10 @@
 ;   frames_on/frames_off   scr_frames counts frames (GEOS's intBotVector) in between, for timing
 ; Blank is pixels off: the background colour.
 ;
+; 40 columns (scr_wide $80: ATASCII, record 7): rows 0-23 have a cell a byte across, drawn from the Atari's own
+; font (copied out of its OS ROM at FONT40: atascii.s); the glyph is an ATASCII character, bit 7 inverse. The status
+; line stays 80 columns. The screen memory and its rows are the same either way: only a cell's width differs.
+;
 ; Scrolling: hi-res ANTIC DMA takes about 40% of the CPU, so copying 7K for one scroll takes ~90 ms. With
 ; scr_open, each of the 200 lines has its own LMS in a display list of the terminal's, and a row's address is in
 ; scr_rowlo/scr_rowhi: a scroll turns the rows round in those tables, rewrites the moved rows' LMS addresses and
@@ -30,7 +34,9 @@
         .export _scr_row, _scr_col, _scr_attr, _scr_top, _scr_bot, _scr_count
         .export _scr_putc, _scr_clrrow, _scr_clear, _scr_scroll, _scr_rscroll, _scr_color
         .export _scr_frames, _frames_on, _frames_off
-        .export _scr_open, _scr_dlmode, _scr_geosdl, _scr_rowlo, _scr_rowhi, _scr_dlstart
+        .export _scr_open, _scr_dlmode, _scr_geosdl, _scr_rowlo, _scr_rowhi, _scr_dlstart, _scr_wide
+
+FONT40  = $6000 + 80 * 24       ; the ROM font at 40 columns: where the 80 columns' attributes are (term.h's SH_ATR)
 
 SCREEN  = $a038
 ROWS    = 25
@@ -60,6 +66,7 @@ mask:        .res 1             ; the column's nibble
 keep:        .res 1             ; the other nibble
 inv:         .res 1             ; $ff: inverse
 ul:          .res 1             ; $ff: underline
+_scr_wide:   .res 1             ; $80: 40 columns (ATASCII)
 pages:       .res 1
 rest:        .res 1
 _scr_dlmode: .res 1
@@ -88,7 +95,13 @@ rowhi = _scr_rowhi
 
 ; void scr_putc(unsigned char glyph)
 _scr_putc:
-        tax
+        bit _scr_wide
+        bpl :+
+        ldy _scr_row
+        cpy #24                 ; (the status line: 80 columns still)
+        bcs :+
+        jmp putc40
+:       tax
         ldy _scr_row
         lda _scr_col
         lsr a                   ; the byte: col / 2; C: an odd column, the low nibble
@@ -143,6 +156,81 @@ _scr_putc:
         lda (ptr2),y
         and keep
         ora tmp1
+        sta (ptr2),y
+        .endif
+        .endrepeat
+        rts
+
+; scr_putc at 40 columns: A an ATASCII character (bit 7 inverse), drawn from the ROM font at FONT40 (the OS's
+; internal order: ATASCII 0-31 at 64, 32-95 at 0, 96-127 as they are), a byte for each of its 8 lines; scr_attr
+; bit 0 inverse (the cursor), bit 1 underline. Uses ptr4 (sh_draw has ptr3 and sreg)
+putc40:
+        tax
+        and #$80                ; inverse: the character's bit 7, and scr_attr's bit 0
+        beq :+
+        lda #$ff
+:       sta inv
+        lda _scr_attr
+        lsr a
+        bcc :+
+        lda inv
+        eor #$ff
+        sta inv
+:       lda _scr_attr           ; (bit 1: underline)
+        and #2
+        beq :+
+        lda #$ff
+:       sta ul
+        txa
+        and #$7f
+        cmp #$60                ; the internal code
+        bcs @int
+        cmp #$20
+        bcs :+
+        adc #$40                ; (C clear)
+        bne @int
+:       sbc #$20                ; (C set)
+@int:   sta ptr4                ; ptr4 = FONT40 + code * 8
+        lda #0
+        sta ptr4+1
+        .repeat 3
+        asl ptr4
+        rol ptr4+1
+        .endrepeat
+        lda ptr4
+        clc
+        adc #<FONT40
+        sta ptr4
+        lda ptr4+1
+        adc #>FONT40
+        sta ptr4+1
+        ldy _scr_row            ; ptr1: the cell's byte on its first line; ptr2 that + 240 (lines 6, 7)
+        lda _scr_col
+        clc
+        adc rowlo,y
+        sta ptr1
+        lda rowhi,y
+        adc #0
+        sta ptr1+1
+        lda ptr1
+        clc
+        adc #240
+        sta ptr2
+        lda ptr1+1
+        adc #0
+        sta ptr2+1
+        .repeat 8, ln
+        ldy #ln
+        lda (ptr4),y
+        eor inv
+        .if ln = 7
+        ora ul
+        .endif
+        .if ln < 6
+        ldy #ln * 40
+        sta (ptr1),y
+        .else
+        ldy #(ln - 6) * 40
         sta (ptr2),y
         .endif
         .endrepeat

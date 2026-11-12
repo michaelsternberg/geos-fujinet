@@ -50,9 +50,13 @@ unsigned char *chr_at(unsigned char r)
     return SH_CHR + srow[r] * COLS;
 }
 
+/* (40 columns: no attributes, the ROM font is where they'd be; a row of 0s instead, never anything else: one
+   shared by all the rows, so nothing may write other than 0 into it) */
+static unsigned char noattr[COLS];
+
 unsigned char *atr_at(unsigned char r)
 {
-    return SH_ATR + srow[r] * COLS;
+    return scr_wide ? noattr : SH_ATR + srow[r] * COLS;
 }
 
 void draw_cell(unsigned char r, unsigned char c, unsigned char inv)
@@ -95,7 +99,8 @@ void status_text(const char *s)
 static void status(void)
 {
     if (online)
-        strcat(strcat(strcat(strcpy(line, " FujiNet Terminal   "), name), "   "), emul == E_VT100 ? "VT100" : "ADM-3A");
+        strcat(strcat(strcat(strcpy(line, " FujiNet Terminal   "), name), "   "),
+               emul == E_VT100 ? "VT100" : emul == E_ADM3A ? "ADM-3A" : "ATASCII");
     else
         strcpy(line, " FujiNet Terminal   offline: RETURN for the phone book");
     status_text(line);
@@ -201,9 +206,13 @@ static void hangup(void)
         if (why)
             strcat(strcat(strcat(line, " (error "), utoa(why, num, 10)), ")");
         strcat(line, " ---");
-        for (c = 0, p = line; *p && c < COLS; ++c, ++p) {
-            chr_at(cur_r)[c] = *p;
-            atr_at(cur_r)[c] = A_INVERSE;
+        for (c = 0, p = line; *p && c < (scr_wide ? 40 : COLS); ++c, ++p) {
+            if (scr_wide)                       /* (40 columns: ATASCII's inverse, no attributes) */
+                chr_at(cur_r)[c] = *p | 0x80;
+            else {
+                chr_at(cur_r)[c] = *p;
+                atr_at(cur_r)[c] = A_INVERSE;
+            }
             draw_cell(cur_r, c, 0);
         }
         own_line();
@@ -224,7 +233,7 @@ static char progname[17];
 static unsigned char loaded;
 
 /* the terminal's record: 2 VT100, 4 ADM-3A (term.h) */
-#define EMU_REC (emul == E_VT100 ? 2 : 4)
+#define EMU_REC (emul == E_VT100 ? 2 : emul == E_ADM3A ? 4 : 7)
 
 static unsigned char load(unsigned char rec)
 {
@@ -670,6 +679,10 @@ static void menuOptions(void)
                 ui_message("Couldn't save the options", "on the disk.");
         }
     }
+    if (online && e != emul) {          /* another emulation: 40 columns or 80, a clear screen */
+        scr_wide = emul == E_ATASCII ? 0x80 : 0;
+        clear_all();
+    }
     if (online && load(EMU_REC))
         term_opts(e != emul);
     back();
@@ -856,7 +869,8 @@ static void do_action(void)
         proceed_on(1);
     }
     login_at = scr_frames;
-    term_reset();
+    scr_wide = emul == E_ATASCII ? 0x80 : 0;
+    term_reset();                       /* (ATASCII: the ROM font copied too) */
     clear_all();
     colors();
     resume();

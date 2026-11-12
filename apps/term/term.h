@@ -8,6 +8,8 @@
  *   record 2  emu.c, vt.s built for VT100: the terminal, what arrived; the keys
  *   record 5  lang.c: Terminal Prefs, the user's language's letters
  *   record 6  xfer.c: a file received by XMODEM (in place of the terminal's record meanwhile)
+ *   record 7  atascii.c, atascii.s: the terminal as an Atari (ATASCII), 40 columns, the same functions as records 2
+ *             and 4 (its own jump table)
  *   record 4  emu.c, vt.s built for ADM-3A (the same functions: record 0 calls them through the jump table at
  *             the start of either, emujump.s and emucall.s)
  * Records 1 to 4 take turns in the same memory (the overlay area: term.grc's overlaysize, below $6000; the C
@@ -65,7 +67,7 @@ typedef struct {
 } opts_t;
 
 enum { K_NONE, K_CPM, K_TELNET, K_SSH, K_TCP, K_URL };
-enum { E_ADM3A, E_VT100 };              /* the emulations */
+enum { E_ADM3A, E_VT100, E_ATASCII };   /* the emulations (ATASCII: 40 columns, the Atari's font) */
 
 /* the phone book: "Phone Book", a data file of a header and up to PB_MAX entries (pb.c). While its screen is up
    it's in the screen copy's memory (the terminal's screen starts again when a connection is made) */

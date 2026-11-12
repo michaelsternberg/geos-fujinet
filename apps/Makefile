@@ -95,9 +95,12 @@ TERM_REC2 = term/emu.c term/vt.s term/emujump.s
 EMU_SYMS  = term_byte term_bytes term_skipped term_opts term_reset keypad key_send emu_text emu_gfx
 EMU_VT    = -DEMU_VT $(foreach s,$(EMU_SYMS),-D$(s)=v_$(s))
 EMU_ADM   = -DEMU_ADM $(foreach s,$(EMU_SYMS),-D$(s)=a_$(s))
+# record 7: ATASCII (term/atascii.c, atascii.s), the same functions, prefixed t_
+TERM_REC7 = term/atascii.c term/atascii.s
+EMU_ATA   = $(foreach s,$(EMU_SYMS),-D$(s)=t_$(s))
 term: $(BUILD)/term.cvt
 $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/screen.c term/screen.s term/screen.h term/shadow.s \
-                   term/emucall.s $(TERM_REC1) $(TERM_REC2) $(TERM_REC3) $(TERM_REC5) $(TERM_REC6) $(BUILD)/vtfont.s $(BUILD)/vtlang.h $(ICONS)/download_icon.h $(ICONS)/term.raw $(ICONS)/termprefs_icon.h $(ICONS)/phonebook_icon.h $(COMMON) \
+                   term/emucall.s $(TERM_REC1) $(TERM_REC2) $(TERM_REC3) $(TERM_REC5) $(TERM_REC6) $(TERM_REC7) $(BUILD)/vtfont.s $(BUILD)/vtlang.h $(ICONS)/download_icon.h $(ICONS)/term.raw $(ICONS)/termprefs_icon.h $(ICONS)/phonebook_icon.h $(COMMON) \
                    $(TRANSPORT) $(HEADERS) \
                    | $(BUILD)
 	grc65 -t $(TARGET) -o $(BUILD)/termres.h -s $(BUILD)/termres.s term/term.grc
@@ -117,6 +120,10 @@ $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/scre
 	    -o $(BUILD)/term/xfer.c.o term/xfer.c
 	$(CL65) -t $(TARGET) -c -o $(BUILD)/term/jump-vt.o term/emujump.s
 	$(CL65) -t $(TARGET) --asm-define EMU_ADM -c -o $(BUILD)/term/jump-adm.o term/emujump.s
+	$(CL65) $(CFLAGS) -I term --code-name OVERLAY7 --rodata-name OVERLAY7 --bss-name FARBSS $(EMU_ATA) -c \
+	    -o $(BUILD)/term/atascii.c.o term/atascii.c
+	$(CL65) -t $(TARGET) -c -o $(BUILD)/term/atascii.s.o term/atascii.s
+	$(CL65) -t $(TARGET) --asm-define EMU_ATASCII -c -o $(BUILD)/term/jump-ata.o term/emujump.s
 	for f in $(TERM_REC3); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY3 --rodata-name OVERLAY3 --bss-name FARBSS -c \
 	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
 	$(CL65) $(CFLAGS) -I term -I $(BUILD) -C term/term.cfg --bss-name FARBSS -m $(BUILD)/term.map -Ln $(BUILD)/term.lbl -o $@ \
