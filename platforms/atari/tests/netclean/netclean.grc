@@ -1,0 +1,7 @@
+; netclean: is an N: connection 8-bit clean? (run_netclean.py), run as DESK TOP
+
+HEADER APPLICATION "DESK TOP" "netclean" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition tests"
+info "N: 8-bit clean test."
+}

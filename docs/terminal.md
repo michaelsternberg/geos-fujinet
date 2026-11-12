@@ -475,11 +475,9 @@ For users writing in a language beyond ASCII. Today UTF-8 letters lose their acc
 
 BBS file sections: XMODEM-CRC, 1K-XMODEM and YMODEM (batch, with the file's name and size), which share most of their code. ZMODEM and Kermit maybe later. It goes in a new overlay, record 3 (the protocol, a GEOS file dialog, the disk writes), started from a "transfer" menu.
 
-- [ ] **First: is the line 8-bit clean?**
-  - A transfer has every byte value in it. Over telnet, $FF (IAC) must be doubled, and a CR in text mode may be followed by a NUL.
-  - FujiNet's `N:TELNET` uses libtelnet, which escapes IAC. Check whether it agrees BINARY mode with the BBS, and that nothing is changed in either direction.
-  - Test against a small XMODEM server on the PC (over telnet and over `tcp`) and a real BBS.
-  - If telnet isn't clean, connect with `tcp host:port` for transfers, or ask the FujiNet team about binary mode.
+- [x] **First: is the line 8-bit clean?** (2026-11-11, `platforms/atari/tests/run_netclean.py`: a test program, `tests/netclean`, reads what a server here sends and sends the same back, in atari800 + FujiNet-PC.) Every byte value, both ways, and the awkward sequences (FF FF, 0D 00, 0D 0A, 0D 0D, 00 00, XON/XOFF): **clean over both `tcp://` and `telnet://`** (526 bytes each way, exactly).
+  - **Telnet:** FujiNet refuses BINARY (it answers the server's WILL BINARY and DO BINARY with DONT and WONT) and asks for nothing itself, but it carries every byte as it is: $FF doubled going out and undoubled coming in (libtelnet), and none of text mode's CR rules (CR NUL and a lone CR go through untouched). So it's binary in practice while saying it isn't.
+  - **What that leaves to a real BBS:** one that takes the refusal at its word and stays in text mode could put a NUL after each CR in a file it sends (or take one out of an upload), which would spoil XMODEM's blocks; one could also insist on BINARY before it allows a transfer. To try with a real telnet BBS's XMODEM download of a known file. If it bites: `tcp://` to the BBS's port (raw, no telnet at all), or FujiNet accepting BINARY (its libtelnet option table: a firmware change).
 - [ ] **Download:**
   - The receiving side of XMODEM-CRC / 1K / YMODEM, with checksum fallback for old BBSes.
   - The file is written block by block as it comes (GEOS's SetNextFree/WriteBlock, as the Store's installer does), into a GEOS data file named in a dialog (YMODEM: its own name).
