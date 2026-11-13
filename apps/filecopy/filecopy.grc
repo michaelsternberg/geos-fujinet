@@ -1,0 +1,8 @@
+; Atari File Copy for GEOS: files between a GEOS disk and an Atari DOS disk
+
+HEADER APPLICATION "Atari File Copy" "File Copy" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "Copies files between a GEOS disk and an Atari DOS 2.0, 2.5 or MyDOS disk, both ways."
+icon "build/icons/filecopy.raw"
+}

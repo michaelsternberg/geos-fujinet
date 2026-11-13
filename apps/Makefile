@@ -23,7 +23,7 @@ ICONS     = build/icons
 # News's and Weather's fonts, a language's letters with accents each (common/font.c): "FujiNet Fonts", made from
 # GEOS's system font in geos-atari's kernal (the same on every GEOS) by ../tools/mkfont.py: no copy kept here
 GEOS_ATARI ?= ../../geos-atari
-APPS      = fconfig wifi news weather store atrexport atrimport
+APPS      = fconfig wifi news weather store atrexport atrimport filecopy
 # apps/common as a library: a program gets only the modules it uses (the list, the prefs, the fonts, the Text Scrap,
 # the password dialog...). memset.s is linked as it is: cc65's GEOS memset is GEOS's FillRam, which takes memset's
 # arguments wrongly (a wrong destination, a byte left on the C stack), and this one must win over it
@@ -53,6 +53,7 @@ $(ICONS)/wx.h: icons/wx.txt ../tools/mkicon.py | $(ICONS)
 $(BUILD)/weather.cvt: $(ICONS)/wx.h
 # ATR Import's disk images' icon
 $(BUILD)/atrimport.cvt: $(ICONS)/atrimage_icon.h
+$(BUILD)/filecopy.cvt: $(ICONS)/download_icon.h
 
 $(BUILD)/fonts.cvt: $(GEOS_ATARI)/kernal/bswfont/bswfont.s ../tools/mkfont.py ../server/geosnet/charset.py \
                     ../server/geosnet/regional.py | $(BUILD)
