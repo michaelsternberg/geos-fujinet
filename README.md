@@ -142,6 +142,14 @@ Limits:
   must have read the new disk header before writing) and saves nothing to the folder: what GEOS wrote is kept in
   `.geos-trash/drive-B-<time>.atr` (`tools/geosimg.py extract` gets a file off it), drive B is built again from the
   folder, and its output says so.
+- **Restarting geos-tnfsd** (Ctrl+C, then start it again) doesn't need a reboot on the Atari: FujiNet's connection
+  is saved when it stops (`.geos-tnfsd-sessions.json` in the folder) and taken up again when it starts. Open drive B
+  again on DESK TOP afterwards: the disk is built afresh. (Killed hard, with `kill -9`, nothing is saved: reboot the
+  Atari, and the output says so.)
+- **If GEOS leaves drive B half-written** for over a minute (a program waiting in a dialog, or one that stopped
+  part-way), the output says what's wrong and keeps the image as it is in
+  `.geos-trash/drive-B-<time>-unfinished.atr`; nothing goes to the folder until GEOS finishes. Folder changes made
+  meanwhile wait too, and the output says so. Restarting geos-tnfsd builds drive B from the folder again.
 - Don't change the same file on both sides at once: the folder's changes are read in only when GEOS isn't writing,
   and GEOS's are written out only when the disk is consistent; if both changed, the last one written wins.
 - At most 144 files (DESK TOP's limit) and 8000K, `.cvt` and plain ones together; files that don't fit, or `.cvt`s

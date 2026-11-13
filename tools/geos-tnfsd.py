@@ -35,12 +35,23 @@ touched: each build has a new volume ID (OFF_BIG_VOLID, which GEOS writes back w
 changes), and GEOS must have read the new header before it writes. A write from before is kept aside, the image
 as GEOS left it in .geos-trash/drive-B-<time>.atr (geosimg.py extract gets a file off it), and drive B is built
 again from the folder.
+If GEOS leaves drive B half-written (nothing written for a minute, the disk still inconsistent: a program
+waiting in a dialog, or one that stopped), that's logged, with what's wrong, and the image as it is kept in
+.geos-trash/drive-B-<time>-unfinished.atr; the folder is still watched, and its changes are read in once GEOS
+has finished.
+
+Restarting geos-tnfsd (Ctrl+C, or kill) keeps FujiNet's connection: it's saved in .geos-tnfsd-sessions.json
+when the server stops and taken up when it starts, so the Atari carries on without a reboot (open drive B again
+on DESK TOP: it's built afresh). A connection from before a start without that file (the server was killed
+hard) is refused, and the log says to mount the disk again.
 TNFS: https://github.com/FujiNetWIFI/fujinet-firmware/blob/master/lib/TNFSlib/tnfs-protocol.md (version 1.2).
 """
 
 import argparse
 import fnmatch
+import json
 import os
+import signal
 import random
 import socket
 import struct
@@ -66,6 +77,8 @@ S_IFDIR, S_IFREG = 0o040000, 0o100000
 
 
 TRASH = ".geos-trash"
+STATE = ".geos-tnfsd-sessions.json"     # FujiNet's connections when the server stopped: taken up again on a start
+STUCK = 60.0                            # seconds drive B can stay half-written (GEOS idle) before that's reported
 UNSAFE = set('/\\:*?"<>|')
 
 # a plain file on the GEOS disk: a data file of the FujiNet Terminal's download class, with its icon (a page with an
@@ -152,6 +165,7 @@ class Disk:
         self.known = {}             # GEOS name: (entry_norm(cvt), file name in the folder), as last read or written
         self.dirty = False          # GEOS wrote since the last write-back
         self.lastwrite = 0.0        # time.monotonic() of GEOS's last write
+        self.problems = []          # what the last write-back found wrong with the disk (it waited)
         self.build()
 
     def scan(self):
@@ -245,6 +259,7 @@ class Disk:
                 problems = vol.check()
             except geosimg.GeosError as e:
                 problems = [str(e)]
+            self.problems = problems
             if problems:
                 return False        # in the middle of something: later
             names = {}
@@ -255,7 +270,7 @@ class Disk:
             except geosimg.GeosError as e:
                 self.log(f"can't read the disk back: {e}")
                 return False
-            saved, trashed = [], []
+            saved, trashed, touched = [], [], set()
             for name, cvt in names.items():
                 norm = entry_norm(cvt)
                 old = self.known.get(name)
@@ -272,11 +287,17 @@ class Disk:
                     f.write(cvt if data is None else data)
                 self.known[name] = (norm, fn)
                 saved.append(f"{name} -> {fn}")
+                touched.add(fn)
             for name in [n for n in self.known if n not in names]:
                 fn = self.known.pop(name)[1]
                 if self.trash(fn):
                     trashed.append(f"{name} ({fn})")
-            self.files = self.scan()    # written by us: not a change to read in
+                    touched.add(fn)
+            now = {f[0]: f for f in self.scan()}
+            # written by us: not a change to read in; only those (another change to the folder meanwhile stays one)
+            files = [f for f in (self.files or []) if f[0] not in touched]
+            files += [now[fn] for fn in touched if fn in now]
+            self.files = sorted(files, key=lambda f: f[0].lower())
             self.dirty = False
         for x in saved:
             self.log(f"saved {x}")
@@ -329,16 +350,25 @@ class Disk:
         os.replace(src, dst)
         return True
 
-    def watch(self, every=0.5, settle=1.0, hold=3.0):
+    def watch(self, every=0.5, settle=1.0, hold=3.0, stuck_after=STUCK):
         """GEOS's writes to the folder once it has stopped writing for `settle` seconds; the folder's changes read in
-        once they stayed the same for `settle` seconds (make has finished) and GEOS hasn't written for `hold`."""
-        seen, since = self.files, None
+        once they stayed the same for `settle` seconds (make has finished) and GEOS hasn't written for `hold`.
+        A disk GEOS left half-written (it wrote nothing more for stuck_after seconds, the check still failing) is
+        reported once, the image kept aside; the folder is watched all along, its changes waiting (and said so)."""
+        seen, since, stuck, told_stuck, told_folder = self.files, None, None, False, False
         while True:
             time.sleep(every)
             if self.dirty and time.monotonic() - self.lastwrite >= settle:
                 if self.write_back():
-                    seen, since = self.files, None
-                continue
+                    seen, since, stuck, told_stuck, told_folder = self.files, None, None, False, False
+                    continue
+                if stuck is None:
+                    stuck = time.monotonic()
+                if not told_stuck and time.monotonic() - self.lastwrite >= stuck_after:
+                    told_stuck = True
+                    self.report_stuck()
+            elif not self.dirty:
+                stuck, told_stuck = None, False
             try:
                 now = self.scan()
             except OSError as e:
@@ -346,10 +376,30 @@ class Disk:
                 continue
             if now != seen:
                 seen, since = now, time.monotonic()
-            elif (since is not None and now != self.files and time.monotonic() - since >= settle
-                  and not self.dirty and time.monotonic() - self.lastwrite >= hold):
-                self.build(now)
-                since = None
+            elif since is not None and now != self.files and time.monotonic() - since >= settle:
+                if not self.dirty and time.monotonic() - self.lastwrite >= hold:
+                    self.build(now)
+                    since, told_folder = None, False
+                elif stuck is not None and not told_folder:
+                    told_folder = True
+                    self.log("the folder changed: drive B is built again once GEOS has finished writing to it")
+
+    def report_stuck(self):
+        """drive B left half-written: what's wrong, and the image as it is kept aside"""
+        os.makedirs(os.path.join(self.folder, TRASH), exist_ok=True)
+        fn = os.path.join(TRASH, f"drive-B-{time.strftime('%Y%m%d-%H%M%S')}-unfinished.atr")
+        with self.lock:
+            image, problems = bytes(self.image), list(self.problems)
+        with open(os.path.join(self.folder, fn), "wb") as f:
+            f.write(image)
+        self.log(f"drive B has been half-written for over a minute (GEOS writes nothing more): not saved to the folder")
+        for p in problems[:5]:
+            self.log(f"  {p}")
+        if len(problems) > 5:
+            self.log(f"  ... and {len(problems) - 5} more")
+        self.log(f"  the image as it is: {fn}")
+        self.log("  if a GEOS program is still working (a dialog open), finish it; otherwise restarting geos-tnfsd")
+        self.log("  builds drive B from the folder again (open drive B again on the Atari)")
 
 
 class Session:
@@ -375,6 +425,43 @@ class Server:
         self.disk, self.log, self.verbose = disk, log, verbose
         self.sessions = {}
         self.next_id = random.randrange(1, 0x10000)
+        self.unknown = set()        # connections not known (from before a start without the state): told once
+
+    # --- FujiNet's connections across a restart: saved when the server stops, taken up when it starts ---
+
+    def save_state(self):
+        """the connections and their open files (the image, or a plain file by name) with their positions"""
+        state = {"next_id": self.next_id, "sessions": {}}
+        for conn, s in self.sessions.items():
+            files = {str(h): [None if t is None else os.path.basename(t), pos] for h, (t, pos) in s.files.items()}
+            state["sessions"][str(conn)] = {"files": files, "next": s.next}
+        try:
+            with open(os.path.join(self.disk.folder, STATE), "w") as f:
+                json.dump(state, f)
+        except OSError as e:
+            self.log(f"{STATE}: {e}")
+
+    def load_state(self):
+        """the connections saved when the server last stopped (then the file removed: used once)"""
+        path = os.path.join(self.disk.folder, STATE)
+        try:
+            with open(path) as f:
+                state = json.load(f)
+            os.remove(path)
+        except (OSError, ValueError):
+            return
+        for conn, saved in state.get("sessions", {}).items():
+            s = Session()
+            for h, (name, pos) in saved.get("files", {}).items():
+                target = None if name is None else os.path.join(self.disk.folder, name)
+                if target is None or os.path.isfile(target):
+                    s.files[int(h)] = [target, pos]
+            s.next = saved.get("next", 1)
+            self.sessions[int(conn)] = s
+        self.next_id = state.get("next_id", self.next_id)
+        if self.sessions:
+            self.log(f"FujiNet's connection{'s' if len(self.sessions) > 1 else ''} from before the restart taken up: "
+                     "open drive B again on the Atari to see the disk as it is now")
 
     # --- the virtual file system: "/", "/<NAME>.ATR" and the folder's plain files ---
 
@@ -413,6 +500,10 @@ class Server:
             return self.mount(seq, body)
         s = self.sessions.get(conn)
         if s is None:
+            if conn not in self.unknown:
+                self.unknown.add(conn)
+                self.log(f"FujiNet's connection {conn:04x} is from before geos-tnfsd started: mount the disk again "
+                         "(reboot the Atari)")
             return struct.pack("<HBBB", conn, seq, cmd, EBADF)
         if s.last and s.last[0] == seq and s.last[1] == cmd:
             return s.last[2]            # a retry: the reply again (a READ mustn't move on twice)
@@ -621,10 +712,15 @@ def main(argv=None):
 
     disk = Disk(folder, name, args.tracks, log=log, writable=not args.read_only)
     threading.Thread(target=disk.watch, daemon=True).start()
+    server = Server(disk, log, args.verbose)
+    server.load_state()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # (kill: stopped as Ctrl+C does)
     try:
-        Server(disk, log, args.verbose).serve(args.host, args.port)
+        server.serve(args.host, args.port)
     except KeyboardInterrupt:
         pass
+    finally:
+        server.save_state()
 
 
 if __name__ == "__main__":

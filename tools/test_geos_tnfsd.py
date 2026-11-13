@@ -209,6 +209,65 @@ class TnfsdTest(unittest.TestCase):
         self.assertEqual(self.disk.serial, serial)
         self.assertFalse(self.disk.dirty)
 
+    def test_half_written_is_reported_and_the_folder_still_watched(self):
+        logs = []
+        self.disk.log = logs.append
+        roma = read(os.path.join(CVT, "ROMA.CVT"))
+        old = self.disk.volume()
+        new = geosimg.Volume(old.tracks, bytes(old.data))
+        new.cursor = 0
+        new.add_cvt(roma)
+        self.geos_writes(lambda v: None)            # (drive B open)
+
+        def put(i):
+            self.c.call(tnfsd.LSEEK, struct.pack("<BBi", self.h, 0, self.disk.header + i * 256))
+            self.c.call(tnfsd.WRITE, struct.pack("<BH", self.h, 256) + bytes(new.data[i * 256:i * 256 + 256]))
+        for i in range(1, len(new.data) // 256):    # all but the disk header (block 0)
+            if new.data[i * 256:i * 256 + 256] != old.data[i * 256:i * 256 + 256]:
+                put(i)
+        serial = self.disk.serial
+        threading.Thread(target=self.disk.watch, kwargs={"every": 0.05, "settle": 0.1, "hold": 0.2,
+                                                         "stuck_after": 0.3}, daemon=True).start()
+        shutil.copy(os.path.join(CVT, "UNIVERSI.CVT"), self.dir)     # the folder changes meanwhile
+        time.sleep(1.0)
+        kept = os.listdir(os.path.join(self.dir, tnfsd.TRASH))
+        self.assertEqual(len([f for f in kept if f.endswith("-unfinished.atr")]), 1)     # reported once
+        self.assertTrue(any("half-written" in m for m in logs))
+        self.assertTrue(any("the folder changed" in m for m in logs))
+        self.assertEqual(self.disk.serial, serial)                  # not built again over GEOS's writes
+        put(0)                                      # GEOS finishes: the header
+        for _ in range(60):
+            time.sleep(0.05)
+            if self.disk.serial != serial:
+                break
+        self.assertIn("Roma.cvt", os.listdir(self.dir))             # saved, then the folder's change read in
+        self.assertNotEqual(self.disk.serial, serial)
+        self.assertIn("UNIVERSITY", [geosimg.entry_name(e).upper() for _, _, e in self.disk.volume().entries()])
+
+    # --- a restart: FujiNet's connection kept ---
+
+    def test_a_restart_keeps_fujinets_connection(self):
+        self.c.mount()
+        h = self.c.open("/BUILD.ATR")[1]
+        first = self.c.read_at(h, self.disk.header, 128)
+        self.server.save_state()                    # stopped ...
+        disk = tnfsd.Disk(self.dir, "BUILD", log=quiet)
+        self.server = self.c.server = tnfsd.Server(disk, log=quiet)
+        self.server.load_state()                    # ... and started again
+        self.assertFalse(os.path.exists(os.path.join(self.dir, tnfsd.STATE)))      # used once
+        r = self.c.call(tnfsd.READ, struct.pack("<BH", h, 128))   # on from where it was, no seek
+        self.assertEqual(r[0], 0)
+        self.assertEqual(r[3:], disk.image[disk.header + 128:disk.header + 256])
+        self.assertNotEqual(first, b"")
+
+    def test_an_unknown_connection_is_told_once(self):
+        logs = []
+        self.server.log = logs.append
+        self.c.conn = 0x1234
+        self.assertEqual(self.c.call(tnfsd.READ, struct.pack("<BH", 1, 128))[0], tnfsd.EBADF)
+        self.assertEqual(self.c.call(tnfsd.READ, struct.pack("<BH", 1, 128))[0], tnfsd.EBADF)
+        self.assertEqual(len([m for m in logs if "1234" in m]), 1)
+
     # --- GEOS writing from before a rebuild ---
 
     def old_view_writes(self, vol, change):
