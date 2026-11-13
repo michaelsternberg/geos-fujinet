@@ -1,0 +1,8 @@
+; ATR Export for GEOS: a disk image (.ATR) written to an Atari disk
+
+HEADER APPLICATION "ATR Export" "ATR Export" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "Writes a disk image (.ATR) to an Atari disk in D2:, D3: or D4:."
+icon "build/icons/atrexport.raw"
+}
