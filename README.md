@@ -134,6 +134,12 @@ choice for FujiNet's next start (the Atari's next reboot). In the emulator:
 
 Limits:
 
+- **After the folder changes, open drive B again before saving to it** (close its window, open drive A, then drive
+  B): the rebuilt disk has its files in other places, and an open window still shows the old ones (wrong icons).
+  If GEOS writes to drive B from that old view anyway, geos-tnfsd notices (each build has a new volume ID, and GEOS
+  must have read the new disk header before writing) and saves nothing to the folder: what GEOS wrote is kept in
+  `.geos-trash/drive-B-<time>.atr` (`tools/geosimg.py extract` gets a file off it), drive B is built again from the
+  folder, and its output says so.
 - Don't change the same file on both sides at once: the folder's changes are read in only when GEOS isn't writing,
   and GEOS's are written out only when the disk is consistent; if both changed, the last one written wins.
 - At most 144 files (DESK TOP's limit) and 8000K, `.cvt` and plain ones together; files that don't fit, or `.cvt`s

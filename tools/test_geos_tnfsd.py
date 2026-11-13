@@ -160,6 +160,8 @@ class TnfsdTest(unittest.TestCase):
         if not self.c.conn:
             self.c.mount()
             self.h = self.c.open("/BUILD.ATR")[1]
+        if not self.disk.fresh:                     # (GEOS opens drive B: it reads the disk header)
+            self.c.read_at(self.h, self.disk.header, 256)
         changed = [i for i in range(len(new.data) // 256) if new.data[i * 256:i * 256 + 256] != old.data[i * 256:i * 256 + 256]]
         for i in changed if only is None else [i for i in changed if i in only]:
             self.c.call(tnfsd.LSEEK, struct.pack("<BBi", self.h, 0, base + i * 256))
@@ -206,6 +208,56 @@ class TnfsdTest(unittest.TestCase):
         self.assertIn("Roma.cvt", os.listdir(self.dir))
         self.assertEqual(self.disk.serial, serial)
         self.assertFalse(self.disk.dirty)
+
+    # --- GEOS writing from before a rebuild ---
+
+    def old_view_writes(self, vol, change):
+        """GEOS changing vol (as it read it before the rebuild), its blocks written without reading the disk again"""
+        new = geosimg.Volume(vol.tracks, bytes(vol.data))
+        new.cursor = 0
+        change(new)
+        for i in range(len(new.data) // 256):
+            if new.data[i * 256:i * 256 + 256] != vol.data[i * 256:i * 256 + 256]:
+                self.c.call(tnfsd.LSEEK, struct.pack("<BBi", self.h, 0, self.disk.header + i * 256))
+                self.assertEqual(self.c.call(tnfsd.WRITE, struct.pack("<BH", self.h, 256)
+                                             + bytes(new.data[i * 256:i * 256 + 256]))[0], 0)
+
+    def test_write_from_before_a_rebuild_is_kept_aside(self):
+        self.geos_writes(lambda v: None)            # (GEOS has drive B open)
+        before = self.disk.volume()
+        volid = self.disk.volid
+        shutil.copy(os.path.join(CVT, "ROMA.CVT"), self.dir)       # the folder changes: built again
+        self.disk.build()
+        self.assertNotEqual(self.disk.volid, volid)
+        listing = sorted(os.listdir(self.dir))
+        geotile = read(os.path.join(self.dir, "GEOTILE.CVT"))
+        self.old_view_writes(before, lambda v: v.add_cvt(read(os.path.join(CVT, "UNIVERSI.CVT"))))
+        self.assertTrue(self.disk.stale)
+        self.assertTrue(self.disk.write_back())
+        self.assertEqual(sorted(os.listdir(self.dir)), sorted(listing + [tnfsd.TRASH]))   # nothing saved
+        self.assertEqual(read(os.path.join(self.dir, "GEOTILE.CVT")), geotile)
+        kept = [f for f in os.listdir(os.path.join(self.dir, tnfsd.TRASH)) if f.startswith("drive-B-")]
+        self.assertEqual(len(kept), 1)
+        self.assertFalse(self.disk.stale)
+        self.assertEqual(self.disk.volume().check(), [])          # drive B is the folder again
+
+    def test_old_volume_id_in_a_header_is_stale(self):
+        self.geos_writes(lambda v: None)
+        old_header = bytes(self.disk.volume().header)
+        self.disk.build()
+        self.c.read_at(self.h, self.disk.header, 256)          # read the new header, then wrote the old one back
+        self.c.call(tnfsd.LSEEK, struct.pack("<BBi", self.h, 0, self.disk.header))
+        self.c.call(tnfsd.WRITE, struct.pack("<BH", self.h, 256) + old_header)
+        self.assertTrue(self.disk.stale)
+
+    def test_write_after_reading_the_new_build_is_saved(self):
+        self.geos_writes(lambda v: None)
+        shutil.copy(os.path.join(CVT, "ROMA.CVT"), self.dir)
+        self.disk.build()
+        self.geos_writes(lambda v: v.delete("GeoTile"))         # (it opens drive B again first: reads the header)
+        self.assertFalse(self.disk.stale)
+        self.assertTrue(self.disk.write_back())
+        self.assertNotIn("GEOTILE.CVT", os.listdir(self.dir))
 
     # --- plain files ---
 
@@ -281,7 +333,7 @@ class TnfsdTest(unittest.TestCase):
                 break
         hdr = self.header(self.disk.image)
         self.assertEqual(struct.unpack_from("<H", hdr, geosimg.OFF_BIG_SERIAL)[0], serial + 1)
-        self.assertEqual(struct.unpack_from("<H", hdr, geosimg.OFF_BIG_VOLID)[0], volid)
+        self.assertNotEqual(struct.unpack_from("<H", hdr, geosimg.OFF_BIG_VOLID)[0], volid)    # (a new build)
         path = os.path.join(self.dir, "out.bin")
         write(path, self.disk.image)
         _, vol = geosimg.load_image(path)

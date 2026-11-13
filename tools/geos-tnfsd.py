@@ -28,6 +28,13 @@ GAME.XEX.cvt), so a download is usable on the PC. FujiNet sees the folder's plai
 
 At most 144 files (DESK TOP's limit), and they have to fit the volume (126 tracks: 8000K).
 Don't change a file on both sides at once: the folder's version is only read in when GEOS isn't writing.
+
+A rebuild lays the files out afresh, so GEOS must read drive B again before it writes (open it again on DESK TOP):
+GEOS writing from what it read before would put blocks over other files'. That's caught, and the folder isn't
+touched: each build has a new volume ID (OFF_BIG_VOLID, which GEOS writes back with the disk header and never
+changes), and GEOS must have read the new header before it writes. A write from before is kept aside, the image
+as GEOS left it in .geos-trash/drive-B-<time>.atr (geosimg.py extract gets a file off it), and drive B is built
+again from the folder.
 TNFS: https://github.com/FujiNetWIFI/fujinet-firmware/blob/master/lib/TNFSlib/tnfs-protocol.md (version 1.2).
 """
 
@@ -133,7 +140,10 @@ class Disk:
         self.folder, self.name, self.tracks, self.first, self.log = folder, name, tracks, first, log
         self.writable = writable
         self.filename = name.upper() + ".ATR"
-        self.volid = random.randrange(1, 0x10000)     # this disk's, so another one never looks the same to GEOS
+        self.volid = 0              # a new one each build (build()): another disk, or a rebuild, never looks the same
+        self.fresh = False          # GEOS has read this build's header (it writes as this build has it)
+        self.stale = False          # GEOS wrote as an earlier build had it (or before reading this one)
+        self.header = geosimg.atr_offset(first)       # the disk header's place in the image
         self.serial = 0
         self.image = bytearray()
         self.mtime = int(time.time())
@@ -165,6 +175,9 @@ class Disk:
             if self.image:          # GEOS counts the serial up too: on from the image's
                 self.serial = max(self.serial, self.volume().get_header_field(geosimg.OFF_BIG_SERIAL))
             self.serial = (self.serial + 1) & 0xffff
+        old = self.volid
+        while self.volid in (0, old):
+            self.volid = random.randrange(1, 0x10000)
         vol = geosimg.Volume.format(self.tracks, self.name[:16], self.volid)
         added, skipped, known = [], [], {}
         for fn, _, _ in files:
@@ -192,17 +205,28 @@ class Disk:
             self.files = files
             self.known = known
             self.dirty = False
+            self.fresh = self.stale = False
             self.mtime = int(time.time())
         self.log(f"{self.filename}: {len(added)} files, {vol.free_count()} of {vol.usable()} blocks free "
                  f"(serial {self.serial}){': ' + ', '.join(added) if added else ''}")
         for s in skipped:
             self.log(f"  left out: {s}")
 
+    def read_seen(self, pos, n):
+        """GEOS read pos..pos+n of the image: the header among them, it has this build's view"""
+        if pos < self.header + 256 and pos + n > self.header:
+            self.fresh = True
+
     def write(self, pos, data):
-        """GEOS writes (through FujiNet): returns the bytes written, or None if it can't."""
+        """GEOS writes (through FujiNet): returns the bytes written, or None if it can't. Written before GEOS read
+        this build's header, or a header with another build's volume ID: stale (write_back keeps it aside)."""
         with self.lock:
             if not self.writable or pos < geosimg.atr_offset(self.first) or pos + len(data) > len(self.image):
                 return None
+            v = self.header + geosimg.OFF_BIG_VOLID
+            if not self.fresh or (pos <= v and pos + len(data) >= v + 2
+                                  and (data[v - pos] | data[v - pos + 1] << 8) != self.volid):
+                self.stale = True
             self.image[pos:pos + len(data)] = data
             self.dirty = True
             self.lastwrite = time.monotonic()
@@ -214,6 +238,8 @@ class Disk:
         with self.lock:
             if not self.dirty:
                 return True
+            if self.stale:
+                return self.keep_aside()
             vol = self.volume()
             try:
                 problems = vol.check()
@@ -256,6 +282,19 @@ class Disk:
             self.log(f"saved {x}")
         for x in trashed:
             self.log(f"deleted on the Atari, moved to {TRASH}/: {x}")
+        return True
+
+    def keep_aside(self):
+        """GEOS wrote from an earlier view: nothing to the folder; the image as it left it into the trash, and drive
+        B built again from the folder"""
+        os.makedirs(os.path.join(self.folder, TRASH), exist_ok=True)
+        fn = os.path.join(TRASH, f"drive-B-{time.strftime('%Y%m%d-%H%M%S')}.atr")
+        with open(os.path.join(self.folder, fn), "wb") as f:
+            f.write(self.image)
+        self.log("GEOS wrote to drive B as it was before the folder changed (it hadn't opened drive B again):")
+        self.log(f"  nothing saved to the folder; what GEOS wrote is in {fn} (geosimg.py extract gets a file off it)")
+        self.log("  drive B is the folder again: open it again on the Atari")
+        self.build()
         return True
 
     def new_file_name(self, name, plain=False):
@@ -493,6 +532,7 @@ class Server:
             if target is None:
                 with disk.lock:
                     chunk = disk.image[pos:pos + min(want, MAX_READ)]
+                    disk.read_seen(pos, len(chunk))
             else:
                 try:
                     with open(target, "rb") as f:
