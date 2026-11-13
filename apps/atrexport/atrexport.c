@@ -70,6 +70,7 @@ static struct window win = { 22, 190, 8, 311 };
 /* the image */
 static char name[17];                       /* its GEOS name, "" none */
 static unsigned char drive;                 /* the GEOS drive it's on (8, 9) */
+static char src_disk[17];                   /* that drive's disk's name */
 static unsigned char dd;                    /* 256-byte sectors */
 static unsigned char packed;                /* (dd) its first three sectors in 128 bytes */
 static unsigned sectors;
@@ -193,7 +194,8 @@ static void drawSource(void)
     if (name[0]) {
         line[0] = 0;
         cat_format(dd, sectors);
-        strcat(line, drive == 8 ? ", drive A" : ", drive B");
+        strcat(line, drive == 8 ? ", drive A: " : ", drive B: ");
+        strcat(line, src_disk);
     } else {
         strcpy(line, "Browse... for a disk image (.ATR)");
     }
@@ -494,6 +496,9 @@ static void browse(void)
     if (r == OPEN && list.sel != 0xff) {
         strcpy(name, names[list.sel]);
         drive = curDrive;
+        for (k = 0; k < 16 && DISK_NAME[k] != 0xa0; ++k)
+            src_disk[k] = DISK_NAME[k];
+        src_disk[k] = 0;
         if (!read_header())
             name[0] = 0;
     }

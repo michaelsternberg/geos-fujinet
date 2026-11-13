@@ -1,0 +1,8 @@
+; ATR Import for GEOS: an Atari disk read into a disk image (.ATR)
+
+HEADER APPLICATION "ATR Import" "ATR Import" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "Reads an Atari disk in D2:, D3: or D4: into a disk image (.ATR) on a GEOS disk."
+icon "build/icons/atrimport.raw"
+}

@@ -101,13 +101,13 @@ def plain_cvt(name, data, mtime):
 
 def is_plain(cvt):
     """A GEOS file that's written to the folder as it is: sequential, and not GEOS's (no type), or the FujiNet
-    Terminal's download or its XMODEM LOG (a transfer that failed: to be looked at on the PC). Its data then, else
-    None."""
+    Terminal's download or its XMODEM LOG (a transfer that failed: to be looked at on the PC), or ATR Import's disk
+    image. Its data then, else None."""
     entry, header, kind, data = geosimg.parse_cvt(cvt)
     if kind != "SEQ":
         return None
     cls = bytes(header[75:75 + 13])
-    if entry[22] == 0 or cls in (b"FujiTerm File", b"FujiTerm Log "):
+    if entry[22] == 0 or cls.startswith((b"FujiTerm File", b"FujiTerm Log ", b"ATR Image")):
         return data
     return None
 

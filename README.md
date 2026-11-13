@@ -12,6 +12,7 @@ the Apple II.
 | Weather | now and 15 days from today, three a page, for a place (a name or a postal code), in the region's units, dates and times; it keeps the place and opens with it |
 | GEOS Store | installs, updates and deletes GEOS programs from the server, on drive A or (when GEOS has one) drive B |
 | ATR Export | writes a disk image (`.ATR`, as the FujiNet Terminal downloads one from a BBS) to an Atari disk in D2:, D3: or D4: (FujiNet's or a real drive), a form: the source image, the target drive (what's in it shown as it's chosen), "Format Dn:" (to the image's single, enhanced, double or double-sided double density), Export with a progress bar. Never writes D1:, a GEOS disk, or D2: while GEOS uses it as drive B; puts back the $1A bytes XMODEM's padding took off an image's end. The first of the Atari Disk Tools (ATR Import, a disk to an image, is to come) |
+| ATR Import | the other way: an Atari floppy in D2:, D3: or D4: (single, enhanced, double or double-sided double density) read into a disk image on drive A or B, `DISK001.ATR` on (the name typed if wanted), for the terminal to send, or FujiNet or a PC to use (on a geos-tnfsd drive it's the folder's plain `.ATR`). A sector that can't be read stops it, or (unticked) is filled with zeros and listed, in the message and the file's info |
 | FujiNet Epson | a printer driver: geoWrite, geoPaint and the rest print on FujiNet's printer (set to "Epson 80" on its web page, which makes a PDF) or an Epson FX-80 |
 
 They look like any GEOS program: the system font, GEOS's patterns, menus and dialog boxes. News, Weather and the
@@ -33,7 +34,7 @@ spells the rest in ASCII. Without the file the apps use the system font and plai
                            file written (datafile.c), GEOS disk calls (disk.s)
       transport/<platform> how the platform reaches FujiNet: fn_present(), fn_cmd(), and platform.h (device IDs,
                            free memory for downloads)
-      fconfig/ wifi/ news/ weather/ store/    the programs (atrexport/: ATR Export)
+      fconfig/ wifi/ news/ weather/ store/    the programs (atrexport/, atrimport/: the Atari Disk Tools)
       printer/             FujiNet Epson (epson.s); where its bytes go is transport/<platform>/prn.inc
       icons/               their file icons and Weather's pictures as text (tools/mkicon.py)
     platforms/<platform>/  the disk with GEOS and the programs, and tests in an emulator
@@ -115,7 +116,7 @@ What for:
   `.cvt`, the C64 GEOS world's way of putting one on the internet. A file that's only data doesn't need that:
   - **A download is the file itself**: what the FujiNet Terminal saves on drive B (an `.XEX`, an `.ATR`, a text
     file from a BBS) is written to the folder as it is, under its own name, `GAME.XEX`, not `GAME.XEX.cvt`. So is
-    the terminal's XMODEM LOG, and any non-GEOS file.
+    the terminal's XMODEM LOG, a disk image ATR Import makes, and any non-GEOS file.
   - **The folder's plain files are on drive B**: anything in the folder that isn't a `.cvt` (and isn't hidden)
     shows on drive B as a data file, its name cut to 16 characters: the terminal can send it to a BBS.
   - **FujiNet sees them too**: besides `BUILD.ATR`, FujiNet's CONFIG lists the folder's plain files: mount a
