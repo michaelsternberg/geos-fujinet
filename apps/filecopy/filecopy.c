@@ -1,5 +1,5 @@
 /*
- * Atari File Copy for GEOS: files copied between a GEOS disk and an Atari DOS disk, both ways: a downloaded .XEX
+ * DOS File Copy for GEOS: files copied between a GEOS disk and an Atari DOS disk, both ways: a downloaded .XEX
  * onto a DOS floppy, to load from DOS; a program off a DOS floppy into GEOS, for the FujiNet Terminal to send.
  * One of the Atari Disk Tools.
  *
@@ -630,7 +630,7 @@ static unsigned char gfinish(const char *name)
     h->type = DATA;
     h->structure = SEQUENTIAL;
     strcpy(h->class_name, CLASS);
-    strcpy(h->note, "An Atari DOS file, copied by Atari File Copy.");
+    strcpy(h->note, "An Atari DOS file, copied by DOS File Copy.");
     cur = hdr;
     put_blk();
     if (err)
@@ -1129,7 +1129,7 @@ static void click(void)
 static void menuInfo(void)
 {
     GotoFirstMenu();
-    ui_about("Atari File Copy " VERSION, "files between GEOS and Atari DOS");
+    ui_about("DOS File Copy " VERSION, "files between GEOS and Atari DOS");
 }
 
 static void menuQuit(void)
@@ -1140,11 +1140,11 @@ static void menuQuit(void)
 void main(void)
 {
     ui_background();
-    ui_window(&win, "Atari File Copy");
+    ui_window(&win, "DOS File Copy");
     ui_menu(&mainMenu);
     if (!fn_present()) {
         fn_error = FN_NODRIVER;
-        ui_error("Atari File Copy reads disks through");
+        ui_error("DOS File Copy reads disks through");
         EnterDeskTop();
     }
     UseSystemFont();
