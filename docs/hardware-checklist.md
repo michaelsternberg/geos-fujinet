@@ -1,0 +1,50 @@
+# Real-hardware checklist: the Atari Disk Tools and geos-tnfsd
+
+A 130XE (or more) with a FujiNet; GEOS_FUJINET.ATR in D1:. Note the FujiNet firmware version (FConfig shows it).
+Before writing to a disk, keep a copy of it (an ATR on the PC, or a spare floppy).
+
+## 0. Start-up
+- [ ] GEOS boots from D1: at high speed; DESK TOP opens; the clock shows FujiNet's time
+- [ ] FConfig shows the network settings; WiFi Setup shows the current network
+
+## 1. geos-tnfsd (a folder as drive B)
+- [ ] Drive B opens on DESK TOP; the folder's files are there with the right icons (plain files: the download icon)
+- [ ] A file copied to the folder on the PC appears after drive B is opened again
+- [ ] A file copied from A to B on DESK TOP appears in the folder as the right file (a `.cvt`, or a plain file)
+- [ ] A file deleted on B goes to `.geos-trash/` in the folder
+- [ ] Restart geos-tnfsd (Ctrl+C, start again) with the Atari on: drive B still opens, no disk error
+- [ ] Stop the WiFi for a moment (or move away) during a copy to B: what GEOS shows, and the geos-tnfsd log
+- [ ] Leave it on for an hour: no "stuck" reports in the log
+
+## 2. DOS File Copy
+For each disk: DOS 2.0S (single density), DOS 2.5 (enhanced density, with a file above sector 719), MyDOS
+double-sided double density. On a FujiNet D2: first, then a real drive if there is one.
+- [ ] The DOS disk's files are listed, sorted, with their sizes; a locked file can't be renamed or deleted
+- [ ] Copy -> a `.XEX` from GEOS to the DOS disk; the bar ends full with "Completed: N sectors"
+- [ ] Boot the DOS disk on the Atari: the directory lists the file; it loads and runs
+- [ ] The free sectors in DOS's directory listing are the number before the copy minus the file's size
+- [ ] <- Copy a file off the DOS disk; on the PC (via drive B or the terminal) it's byte for byte the original
+- [ ] Rename and delete from the file menu; DOS then shows the change, and the free sectors are right
+- [ ] A copy that doesn't fit is refused; the DOS disk is unchanged
+- [ ] A file that already exists: "File already exists. Use file menu to rename or delete."
+- [ ] Swap the DOS disk while File Copy is open, then rename: "The DOS disk has changed."
+- [ ] Pull the disk / switch the drive off mid-copy: an error dialog, and the DOS disk still reads as before
+
+## 3. ATR Export
+- [ ] Export a single-density and a double-density image to D2: (with "Format D2:"); boot it or read it in DOS
+- [ ] Export to a real drive in D3: or D4:, if there is one
+- [ ] D2: while it's GEOS's drive B is refused; D1: is never offered
+
+## 4. ATR Import
+- [ ] Import a floppy (each density there is) to drive A, then to drive B: on the PC the `.ATR` mounts in
+      an emulator, and atr's check passes
+- [ ] A disk with a bad sector: stops, or (unticked) zeros it and lists it in the message and the file's info
+- [ ] Export the imported image back to another disk; it boots / reads the same
+
+## 5. The terminal
+- [ ] Download a `.XEX` and an `.ATR` over XMODEM from a BBS; copy the `.XEX` to a DOS disk; export the `.ATR`
+- [ ] Send a file taken off a DOS disk back over XMODEM
+
+## Note for each problem
+The step, the disk (DOS, density, real drive or FujiNet), what the screen showed (a photo), the geos-tnfsd log
+if drive B was involved, and the FujiNet's firmware version.
