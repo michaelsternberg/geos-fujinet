@@ -31,6 +31,7 @@ unsigned char pb_active, pb_action, pb_sel, sess_entry = 0xff, sess_opts;
 
 static unsigned char online;
 unsigned char kind, emul, skipping, bell_len, da_item;
+unsigned char charset, font_cs, pb_dirty;
 unsigned bell_at, skip_at;
 unsigned char skip_caret;
 char name[40];
@@ -101,7 +102,7 @@ static void status(void)
 {
     if (online)
         strcat(strcat(strcat(strcpy(line, " FujiNet Terminal   "), name), "   "),
-               emul == E_VT100 ? "VT100" : emul == E_ADM3A ? "ADM-3A" : "ATASCII");
+               emul == E_VT100 ? (charset == CS_IBM ? "ANSI" : "VT100") : emul == E_ADM3A ? "ADM-3A" : "ATASCII");
     else
         strcpy(line, " FujiNet Terminal   offline: RETURN for the phone book");
     status_text(line);
@@ -387,6 +388,13 @@ static void poll(void)
         bell_at = 0;
         colors();
     }
+    if (pb_dirty) {                     /* the phone book changed: saved by record 5, then its own record again */
+        pb_dirty = 0;
+        if (load(5))
+            pb_store();
+        load(1);
+        return;
+    }
     if (pb_action) {                    /* the phone book asked for something */
         do_action();
         return;
@@ -487,14 +495,6 @@ static unsigned char too_close(unsigned char a, unsigned char b)
     return (unsigned char)(a - b + 5) < 11;
 }
 
-/* a brightness stepped (by step, -2 or 2) past those too close to other's */
-void step_lum(unsigned char *v, unsigned char other, signed char step)
-{
-    do
-        *v = (*v + step) & 15;
-    while (too_close(*v, other));
-}
-
 /* the screen's colours, and the pointer's to go with them */
 void set_colors(unsigned char bg, unsigned char fg)
 {
@@ -505,13 +505,6 @@ void set_colors(unsigned char bg, unsigned char fg)
 void show_colors(const opts_t *o)
 {
     set_colors(o->hue << 4 | o->bglum, o->fglum);
-}
-
-void reset_colors(opts_t *o)
-{
-    o->hue = 9;                         /* (GEOS's: blue, dark text on light) */
-    o->bglum = 10;
-    o->fglum = 4;
 }
 
 void colors(void)
@@ -666,13 +659,13 @@ static void menuInfo(void)
    the terminal's record back (another emulation resets it) */
 static void menuOptions(void)
 {
-    unsigned char e = emul, entry = online && sess_entry != 0xff;
+    unsigned char e = emul, cs = charset, entry = online && sess_entry != 0xff;
     GotoFirstMenu();
     if (entry)
         strcat(strcpy(line, "Options for "), name);
     else
         strcpy(line, "Terminal options");
-    if (load(3) && opts_dialog(&opt, &emul, line)) {
+    if (load(3) && opts_dialog(&opt, &emul, &charset, line)) {
         if (entry) {
             sess_opts = 1;
         } else {
@@ -681,8 +674,11 @@ static void menuOptions(void)
                 ui_message("Couldn't save the options", "on the disk.");
         }
     }
-    if (online && e != emul) {          /* another emulation: 40 columns or 80, a clear screen */
+    if (online && (e != emul || cs != charset)) {   /* another emulation or character set: 40 columns or 80, the
+                                                       font's upper half, a clear screen */
         scr_wide = emul == E_ATASCII ? 0x80 : 0;
+        if (load(5))
+            font_load();
         clear_all();
     }
     if (online && load(EMU_REC))
@@ -745,11 +741,11 @@ static void __fastcall__ menuXfer(unsigned char n)
         back();
 }
 
-/* the keys (record 3's dialog; then the terminal's record again) */
+/* the keys (record 5's dialog; then the terminal's record again) */
 static void menuKeys(void)
 {
     GotoFirstMenu();
-    if (load(3))
+    if (load(5))
         keys_help();
     if (online)
         load(EMU_REC);
@@ -830,13 +826,13 @@ static void do_action(void)
         return;
     }
     if (a == PA_KEYS) {
-        if (load(3))
+        if (load(5))
             keys_help();
         load(1);
         return;
     }
     if (a == PA_OPTIONS) {
-        if (load(3) && opts_dialog(&e->opts, &e->emul, e->name) && load(1))
+        if (load(3) && opts_dialog(&e->opts, &e->emul, &e->charset, e->name) && load(1))
             pb_saved();
         load(1);
         return;
@@ -856,6 +852,8 @@ static void do_action(void)
         ok = 0;
     }
     memset(url, 0, URL_SIZE);           /* a password in it */
+    if (ok && (emul == E_VT100 ? charset : CS_UTF8) != font_cs && load(5))
+        font_load();                    /* the font's upper half for the character set (record 5) */
     if (ok && !load(EMU_REC)) {               /* the terminal's record: without it no connection */
         n_close();
         ok = 0;

@@ -65,6 +65,7 @@ static unsigned char parse(void)
             ++arg;
     }
     emul = E_VT100;
+    charset = CS_UTF8;
     if (!strcmp(conn, "cpm") || !strcmp(conn, "CPM")) {
         emul = E_ADM3A;
         strcpy(name, "CP/M");

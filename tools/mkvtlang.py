@@ -12,10 +12,12 @@ Name", then "key letter" lines: the key typed with SELECT for the letter). The t
   lang_counts  how many letters each has (up to LANG_MAX)
   lang_keys    each letter's key (its character: SHIFT's included)
   lang_cps     each letter's Unicode code point
+  lang_437s    each letter in IBM PC code page 437 (ANSI BBSes), or its letter without the accent if it hasn't it
   lang_glyphs  each letter's 8 rows, as screen.s's font has them: the 4 dots in both nibbles
 """
 
 import sys
+import unicodedata
 
 LANG_MAX = 30
 # a sentence in each language for the preview, the letters among Ice-T's ASCII
@@ -65,6 +67,17 @@ def parse(path):
     return glyphs, langs
 
 
+def cp437(letter):
+    """the letter's byte in code page 437, or the letter without its accent (l for the Polish l with a stroke)"""
+    try:
+        return letter.encode("cp437")[0]
+    except UnicodeEncodeError:
+        base = {"ł": "l", "Ł": "L"}.get(letter) or unicodedata.normalize("NFD", letter)[0]
+        if not base.isascii():
+            raise SystemExit(f"{letter}: no code page 437 letter, nor a plain one")
+        return ord(base)
+
+
 def header(glyphs, langs):
     out = ["/* made by tools/mkvtlang.py from apps/term/font/lang.txt: the languages' letters (apps/term/lang.c) */",
            f"#define LANG_TABLE_MAX {LANG_MAX}",
@@ -72,15 +85,17 @@ def header(glyphs, langs):
            "static const char lang_codes[] = \"" + "".join(c for c, _, _ in langs) + "\";",
            "static const char *const lang_menu[] = { " + ", ".join(f'"{n}"' for _, _, n in langs) + " };",
            "static const unsigned char lang_counts[] = { " + ", ".join(str(len(l)) for _, l, _ in langs) + " };"]
-    keys, cps, rows = [], [], []
+    keys, cps, rows, ibm = [], [], [], []
     for code, letters, _ in langs:
         for key, letter in letters:
             cp, g = glyphs[letter]
             keys.append(f"'{key}'" if key not in "'\\" else f"'\\{key}'")
             cps.append(f"0x{cp:04x}")
+            ibm.append(f"0x{cp437(letter):02x}")
             rows.append("{ " + ", ".join(f"0x{r << 4 | r:02x}" for r in g) + " }, /* " + f"{code} {letter}" + " */")
     out.append("static const unsigned char lang_keys[] = { " + ", ".join(keys) + " };")
     out.append("static const unsigned lang_cps[] = { " + ", ".join(cps) + " };")
+    out.append("static const unsigned char lang_437s[] = { " + ", ".join(ibm) + " };")
     out.append("static const unsigned char lang_glyphs[][8] = {")
     out += ["    " + r for r in rows]
     out.append("};")

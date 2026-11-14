@@ -14,12 +14,8 @@
 #include <geos.h>
 #include <string.h>
 #include "fujinet.h"
-#include "datafile.h"
-#include "phonebook_icon.h"         /* (build/icons: icons/phonebook.txt) */
 #include "term.h"
 
-#define PB_NAME "Phone Book"
-#define PB_CLASS "FujiTerm Book V1.0"
 #define PB_VERSION 1
 
 const char *const pb_kinds[] = { "", "CP/M", "telnet", "SSH", "TCP", "devicespec" };
@@ -30,6 +26,7 @@ const char *const pb_kinds[] = { "", "CP/M", "telnet", "SSH", "TCP", "devicespec
 void pb_load(void)
 {
     pb_head_t *h = PB_HEAD;
+    pb_entry_t *e;
 
     if (FindFile(PB_NAME) || ReadFile(&dirEntryBuf.n_block, (char *)h, 160 * (PB_MAX + 1))
         || memcmp(h->magic, "FTPB", 4) || h->version != PB_VERSION || h->count > PB_MAX) {
@@ -44,24 +41,19 @@ void pb_load(void)
         strcpy(PB_ENTRY(0)->name, "CP/M (RunCPM)");
     }
     if (sess_opts && sess_entry < h->count) {
-        PB_ENTRY(sess_entry)->opts = opt;
-        PB_ENTRY(sess_entry)->emul = emul;
+        e = PB_ENTRY(sess_entry);
+        e->opts = opt;
+        e->emul = emul;
+        e->charset = charset;
         pb_saved();
     }
     sess_opts = 0;
 }
 
-/* 0 written, or a GEOS error */
-unsigned char pb_save(void)
-{
-    /* (the header made in RXBUF: the phone book ends before it) */
-    return save_data(PB_NAME, PB_CLASS, phonebook_icon, PB_HEAD, 160 * (PB_HEAD->count + 1), (struct fileheader *)RXBUF);
-}
-
+/* the phone book to be saved: by record 5 (pb_store, save_data's there), from the main loop (term.c's poll) */
 void pb_saved(void)
 {
-    if (pb_save())
-        ui_message("Couldn't save the phone book", "on the disk.");
+    pb_dirty = 1;
 }
 
 /* ---------------------------------------------------------------- the screen */
@@ -346,7 +338,7 @@ static void mQuit(void)
 char pb_newpw[33], sess_plain[33];
 unsigned char sess_saved, sess_nonce[4], sess_pw[32], pb_reload;
 
-/* entry pb_sel made ready: url, name, kind, emul and opt; telnet's and TCP's auto-login; 0 cancelled. A saved password was
+/* entry pb_sel made ready: url, name, kind, emul, charset and opt; telnet's and TCP's auto-login; 0 cancelled. A saved password was
    opened by record 3 into sess_plain (wiped here), and is kept sealed for "send password". */
 unsigned char pb_prepare(void)
 {
@@ -355,6 +347,7 @@ unsigned char pb_prepare(void)
 
     strcpy(name, e->name);
     emul = e->emul;
+    charset = e->charset;
     opt = e->opts;
     login_state = 0;
     sess_saved = 0;

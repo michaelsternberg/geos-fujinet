@@ -2,7 +2,9 @@
 ;
 ; GEOS on the Atari (geos-atari) keeps its 320x200 hi-res screen linear at $A038, 40 bytes a line (README-Atari.md),
 ; so a text row is 320 bytes and a column is one nibble of a byte. Rows 0-23 are the terminal, row 24 the status
-; line. The glyphs are tools/mkvtfont.py's _vt_font (Ice-T's VT100 font): 8 planes, both nibbles in each byte.
+; line. The glyphs are tools/mkvtfont.py's: _vt_font (0-127, Ice-T's VT100 font) 8 planes, both nibbles in each
+; byte; _vt_hi (128-255: the user's language's letters, or the IBM PC set, record 5's) two to a byte, unpacked
+; into the planes' slot 128 to be drawn.
 ;
 ; C calls: scr_row, scr_col, scr_attr (and scr_top, scr_bot for scrolling) are set first, then
 ;   scr_putc(glyph)        a glyph at scr_row/scr_col (scr_attr: bit 0 inverse, bit 1 underline)
@@ -29,7 +31,7 @@
 ; scr_close (in C: it puts the rows back in order) has given it back its own display list.
 
         .include "zeropage.inc"
-        .import _vt_font, popa
+        .import _vt_font, _vt_hi, popa
 
         .export _scr_row, _scr_col, _scr_attr, _scr_top, _scr_bot, _scr_count
         .export _scr_putc, _scr_clrrow, _scr_clear, _scr_scroll, _scr_rscroll, _scr_color
@@ -40,7 +42,7 @@ FONT40  = $6000 + 80 * 24       ; the ROM font at 40 columns: where the 80 colum
 
 SCREEN  = $a038
 ROWS    = 25
-GLYPHS  = 166                   ; (tools/mkvtfont.py: 136-165 the language's letters)
+GLYPHS  = 129                   ; (tools/mkvtfont.py: 0-127, and 128 an upper glyph unpacked)
 COLPF1  = $d017                 ; the text's brightness (hi-res: its hue is the background's)
 COLPF2  = $d018                 ; the background
 INTBOT  = $849f                 ; GEOS intBotVector: called every frame
@@ -65,6 +67,7 @@ oldbot:      .res 2
 mask:        .res 1             ; the column's nibble
 keep:        .res 1             ; the other nibble
 inv:         .res 1             ; $ff: inverse
+gl:          .res 8             ; an upper glyph's lines, unpacked
 ul:          .res 1             ; $ff: underline
 _scr_wide:   .res 1             ; $80: 40 columns (ATASCII)
 pages:       .res 1
@@ -137,6 +140,10 @@ _scr_putc:
         bcc :+
         dey
 :       sty ul
+        cpx #128                ; an upper glyph: unpacked into slot 128 first
+        bcc :+
+        jsr unpack
+:
         .repeat 8, ln
         lda _vt_font + ln * GLYPHS,x
         .if ln = 7
@@ -159,6 +166,51 @@ _scr_putc:
         sta (ptr2),y
         .endif
         .endrepeat
+        rts
+
+; glyph X (128-255) from _vt_hi into the planes' slot 128, its nibble in both; X 128 then. Uses tmp1-tmp4
+unpack: txa
+        and #$40
+        sta tmp4                ; 0: the pair's high nibble
+        txa
+        and #$3f
+        sta tmp2                ; tmp2/3 = _vt_hi + pair * 8
+        lda #0
+        sta tmp3
+        .repeat 3
+        asl tmp2
+        rol tmp3
+        .endrepeat
+        lda tmp2
+        clc
+        adc #<_vt_hi
+        sta tmp2
+        lda tmp3
+        adc #>_vt_hi
+        sta tmp3
+        ldy #7
+@line:  lda (tmp2),y
+        ldx tmp4
+        beq :+
+        asl a
+        asl a
+        asl a
+        asl a
+:       and #$f0
+        sta tmp1
+        lsr a
+        lsr a
+        lsr a
+        lsr a
+        ora tmp1
+        sta gl,y
+        dey
+        bpl @line
+        .repeat 8, ln
+        lda gl + ln
+        sta _vt_font + ln * GLYPHS + 128
+        .endrepeat
+        ldx #128
         rts
 
 ; scr_putc at 40 columns: A an ATASCII character (bit 7 inverse), drawn from the ROM font at FONT40 (the OS's

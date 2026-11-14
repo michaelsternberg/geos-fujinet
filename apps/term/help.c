@@ -1,5 +1,5 @@
 /*
- * FujiNet Terminal, record 3: help -> keys..., a dialog of the keys the terminal adds to the Atari's (emu.c's
+ * FujiNet Terminal, record 5: help -> keys..., a dialog of the keys the terminal adds to the Atari's (emu.c's
  * key_send, term.c's colour and menu keys). The rows are a table: more characters (the diacritics) go in its first
  * part.
  */

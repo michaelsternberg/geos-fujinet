@@ -7,6 +7,7 @@ extern unsigned scr_frames;
 extern unsigned char scr_dlmode, scr_rowlo[25], scr_rowhi[25];
 extern unsigned char scr_wide;          /* $80: 40 columns, the Atari's font (ATASCII); the status line 80 still */
 extern const unsigned char vt_font[], vt_gfx[];
+extern unsigned char vt_hi[512];       /* glyphs 128-255, two to a byte (mkvtfont.py) */
 
 void __fastcall__ scr_putc(unsigned char glyph);
 void __fastcall__ scr_clrrow(unsigned char row);

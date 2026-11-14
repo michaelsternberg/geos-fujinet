@@ -527,10 +527,53 @@ For the Atari BBSes that speak nothing else (Southern Amis's "Atari/Atascii Only
 - **Records:** record 7 as records 2 and 4 (the same seven functions, prefixed `t_`, its jump table `JUMP7`); 1.5K. Record 0: about 420 bytes (40 columns' drawing and its record 0 changes): 440 left.
 - **Tested** in atari800 + FujiNet-PC against a server sending ATASCII: clear, a title, inverse text, the graphics characters 0–26, the suits, ESC + the arrows and ESC + EOL (their glyphs), a box in ATASCII's line characters, the cursor left over two characters and overwritten, a line wrapping at 40; RETURN sent as $9B, OPTION+I then b c as $E2 $E3 (echoed inverse); the menu opened and closed (the 40 columns drawn again from the copy), the host closing (the marker inverse). VT100 at 80 columns afterwards as before.
 
+## ANSI: IBM PC characters (2026-11-14, branch cp437)
+
+For ANSI BBSes (Synchronet, Mystic and the rest on telnet), which send the IBM PC's character set, code page 437:
+box drawing in single and double lines, the shades and half blocks, accented letters, Greek and maths. Ice-T
+drew them with its `fonts/vtibm.fnt`; the terminal now does too.
+
+- **A character set for VT100, per phone book entry:** the options dialog's Emulation row has a second box,
+  **Intl** (as before: what arrives from 128 on is UTF-8, shown in the user's language's letters and the nearest
+  glyphs) or **ANSI** (each byte from 128 on is one code page 437 glyph). Greyed for ADM-3A and ATASCII. Kept in the
+  entry's last byte (its spare: 0, Intl, in the entries saved before); a quick connection is Intl. The status line
+  says ANSI for an ANSI session.
+- **The font's upper half is loaded, not built in:** glyphs 0–127 (ASCII, line drawing) stay in record 0; 128–255
+  are a 512-byte table (`_vt_hi`, two glyphs to a byte) that record 5 fills when a connection's set isn't the one
+  there (`font_load`, `lang.c`): Ice-T's IBM PC glyphs for ANSI, or for Intl the two-letter control glyphs and the
+  user's language's letters (from 136, as before). So the diacritics are back with the next Intl connection, and
+  the IBM set costs record 0 nothing but the table. Changing the set in a session clears the screen, as changing
+  the emulation does.
+- **Drawing:** an upper glyph is unpacked into a slot of the lower table's planes (byte 128 of each, its nibble in
+  both halves) and drawn as before (`screen.s`'s `unpack`); ASCII is drawn as fast as before (vt.s's pairs don't
+  see upper glyphs).
+- **ANSI.SYS's ways, for an ANSI session only:** ESC[2J homes the cursor too; a background colour (SGR 41–47) is
+  shown inverse, black or the default (40, 49) not, so a BBS's coloured bars and menus stand out on the monochrome
+  screen. ESC[s and ESC[u were there already. Not done: CP437's glyphs for 1–31 (few BBSes print them), the cursor
+  wrapping at once after column 80 (VT100's pending wrap draws the same for art that doesn't count on it), 25 lines.
+- **Typing a language's letters** (SELECT+key) in an ANSI session sends its code page 437 byte, or the letter
+  without its accent when 437 hasn't got it (Polish and Czech mostly: ł as l); `mkvtlang.py`'s `lang_437s`.
+- **Room:** record 0 had 175 bytes left, not the 570 noted above. The table and `unpack` cost about 330; made up
+  by `save_data` (`common/datafile.c`) linked into records 5 and 6, its only users (6's named `x_save_data`), and the
+  colours' steps moved into `opts.c`. help -> keys... moved from record 3 to record 5 (room for the dialog's box).
+  The phone book is saved by record 5 too (`pb_store`): record 1's `pb_saved` only sets `pb_dirty`, and term.c's
+  poll loads record 5, saves, and loads record 1 again (record 1 calling save_data, now record 5's, had jumped
+  into its own code: "Error near $5B1B" after an entry's options). Left: record 0 16 bytes, record 1 about 200,
+  record 2 about 720, record 3 about 450, record 5 about 4K. A call from one overlay into another's code is the
+  thing to look for after moving code: each overlay object's imports against the other overlays' exports
+  (`od65 --dump-imports`), only FARBSS's variables shared.
+- **Tested** in atari800 + FujiNet-PC (`platforms/atari/tests/term/playback.py`, its screen copy the same as the
+  PC build's): an ANSI test screen (ESC[2J home, a double-line box round a blue title shown inverse, the shades,
+  half blocks, single lines, accented letters, all 128 upper glyphs, ESC[s/ESC[u) from an entry set to ANSI, and
+  switched to ANSI in the options dialog mid-session; Intl with Polish letters as before; ADM-3A. An entry's
+  options changed on the phone book screen, saved (the entry's byte on the disk). Synchronet 3.22 (telnet,
+  a Raspberry Pi): it takes the terminal for "80x24 CP437 / ANSI" and sends 437, its logo's shades, the main
+  menu's boxes and its ■ all as on a PC. In Intl it takes it for UTF-8 (its test character one column wide):
+  shown in the nearest glyphs, ■ and a few others as ?.
+
 ## Later
 
 - Session capture to a text file, and paste from the GEOS text scrap.
 - Text downloads as geoWrite documents.
-- IBM PC graphics characters (Ice-T's `vtibm.fnt`) for ANSI BBSes; ANSI colour mapped to inverse or ignored.
 - SSH key setup from the menu (`SSH.KEYGEN` / `SSH.COPYID`).
 - Option B password storage in FujiNet app keys.

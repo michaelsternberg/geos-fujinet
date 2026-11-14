@@ -10,7 +10,8 @@
  *             ( ) B/A/0 (G0/G1: ASCII or line drawing) # 8 (screen of E's) Z (identify) = > (keypad, taken)
  *             ] ... BEL or ESC \ (xterm's title: dropped); others with intermediates (ESC % G...): dropped
  *   CSI       A B C D H f (cursor) J K (erase) L M @ P X (insert, delete lines; insert, delete, erase characters)
- *             m (0 normal, 4 underline, 7 inverse, 24 27 off; bold, blink and colours taken and not shown)
+ *             m (0 normal, 4 underline, 7 inverse, 24 27 off; bold, blink and colours taken and not shown, but an
+ *               ANSI BBS's background colour as inverse)
  *             r (scrolling region) h l (? 1 cursor keys, ? 3 132 columns (only clears), ? 6 origin, ? 7 autowrap,
  *             ? 25 cursor; 4 insert, 20 newline)
  *             c (attributes: VT100 with no options) n (5 status, 6 cursor position) g (tab stops)
@@ -532,11 +533,20 @@ static void restore_cursor(void)
     set_gfx();
 }
 
+/* SGR: underline and inverse; bold, blink and colours ignored, but for an ANSI BBS a background colour is shown
+   inverse (black or the default: not) */
 static void sgr(void)
 {
-    unsigned char i, n = npar ? npar : 1;
+    unsigned char i, p, n = npar ? npar : 1;
     for (i = 0; i < n; ++i) {
-        switch (i < npar ? par[i] : 0) {
+        p = i < npar ? par[i] : 0;
+        if (charset == CS_IBM && p >= 40 && p <= 49) {
+            if (p == 40 || p == 49)
+                cur_attr &= ~A_INVERSE;
+            else if (p < 48)
+                cur_attr |= A_INVERSE;
+        }
+        switch (p) {
         case 0: cur_attr = 0; break;
         case 4: cur_attr |= A_UNDERLINE; break;
         case 7: cur_attr |= A_INVERSE; break;
@@ -623,7 +633,11 @@ static void csi(unsigned char f)
         switch (npar ? par[0] : 0) {
         case 0: blank(cur_r, cur_c, COLS); erase_screen(cur_r + 1, ROWS); break;
         case 1: erase_screen(0, cur_r); blank(cur_r, 0, cur_c + 1); break;
-        case 2: erase_screen(0, ROWS); break;
+        case 2:
+            erase_screen(0, ROWS);
+            if (charset == CS_IBM)      /* (ANSI.SYS homes the cursor too: BBSes count on it) */
+                home();
+            break;
         }
         break;
     case 'K':
@@ -759,8 +773,12 @@ static void vt_byte(unsigned char c)
     case S_GROUND:
         if (c < 127)
             put(c);
-        else if (c >= 0x80)
-            utf8(c);
+        else if (c >= 0x80) {
+            if (charset == CS_IBM)      /* code page 437: a glyph each (the font's upper half: lang.c) */
+                put_glyph(c);
+            else
+                utf8(c);
+        }
         break;
     case S_ESC:
         vt_escape(c);
@@ -1015,6 +1033,11 @@ void key_send(unsigned char k)
     if (!(CONSOL & 2))
         for (n = 0; n < lang_n; ++n)
             if (lang_key[n] == k) {
+                if (charset == CS_IBM) {        /* code page 437's letter, or the plain one (lang.c) */
+                    out[0] = lang_437[n];
+                    n = 1;
+                    goto send;
+                }
                 out[0] = 0xc0 | lang_cp[n] >> 6;
                 out[1] = 0x80 | (lang_cp[n] & 0x3f);
                 n = 2;

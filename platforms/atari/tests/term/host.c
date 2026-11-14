@@ -4,7 +4,8 @@
  *
  *   build/emu OUTDIR FILE...    each FILE in turn (in 255-byte reads, as term.c does); after each, the screen copy
  *                               to OUTDIR/nNN.scr: 24 rows of 80 glyphs and 80 attributes, then the cursor's row,
- *                               column and wrap_next. ADM=1 in the environment: ADM-3A, not VT100; OPTS=lf_cr,
+ *                               column and wrap_next. ADM=1 in the environment: ADM-3A, not VT100; CS=1: VT100's
+ *                               ANSI character set (IBM PC code page 437); OPTS=lf_cr,
  *                               strip,nowrap,flash,nobell: those options (term.h's opts_t) set
  *   build/emu --keypad          what each CX-85 key sends (keypad()), in VT100 numeric and application mode and
  *                               ADM-3A, the port values faked as the Altirra manual gives them
@@ -29,6 +30,7 @@ opts_t opt = { OPTS_VERSION, 0, 0, 0, 0, 0, 0, 1, 0, 9, 10, 4 };     /* term.c's
 char name[40], line[80];
 unsigned char lang_n, lang_key[LANG_MAX];   /* (no language: lang.c is the Atari's) */
 unsigned lang_cp[LANG_MAX];
+unsigned char lang_437[LANG_MAX], charset;  /* (CS=1 in the environment: IBM PC code page 437, an ANSI BBS) */
 
 char *utoa(unsigned v, char *s, int radix)
 {
@@ -175,6 +177,8 @@ int main(int argc, char **argv)
     for (r = 0; r < ROWS; ++r)
         srow[r] = r;
     memset(SH_CHR, ' ', COLS * ROWS);
+    if (getenv("CS") && *getenv("CS") == '1')
+        charset = CS_IBM;
     if (getenv("ADM") && *getenv("ADM") == '1')
         emul = E_ADM3A;
     if (getenv("OPTS")) {

@@ -8,6 +8,11 @@
  * font/lang.txt: build/vtlang.h) go into screen.s's font from glyph LANG_GLYPH on, and their code points and keys
  * into lang_cp and lang_key for emu.c: what arrives as UTF-8 is shown in them, and SELECT+key sends them. English,
  * or a language without letters of its own: none (lang_n 0), letters shown without their accents as before.
+ *
+ * The font's upper half (glyphs 128-255, screen.s's _vt_hi) is the session's character set's (font_load): for
+ * UTF-8 hosts Ice-T's two-letter glyphs and the language's letters, for an ANSI BBS (code page 437) Ice-T's IBM PC
+ * glyphs (tools/mkvtfont.py: build/vthi.h). SELECT+key sends a letter in code page 437 then, or its plain letter
+ * if it hasn't got it (lang_437).
  */
 
 #include <geos.h>
@@ -16,12 +21,13 @@
 #include "screen.h"
 #include "term.h"
 #include "vtlang.h"
+#include "vthi.h"
 #include "termprefs_icon.h"             /* (build/icons: icons/termprefs.txt) */
+#include "phonebook_icon.h"             /* (build/icons: icons/phonebook.txt) */
 
 #define PREFS_NAME "Terminal Prefs"
 #define PREFS_CLASS "FujiTerm Prefs V1.0"
-#define GLYPHS 166                      /* (screen.s: the font's planes) */
-#if LANG_TABLE_MAX > LANG_MAX || LANG_GLYPH + LANG_MAX > GLYPHS
+#if LANG_TABLE_MAX > LANG_MAX || LANG_GLYPH + LANG_MAX > 192     /* (_vt_hi's high nibbles) */
 #error the languages' letters don't fit the font
 #endif
 #if LANGS + 2 != LANG_CHOICES
@@ -119,12 +125,33 @@ static void marks(void)
     }
 }
 
-/* the language (Terminal Prefs', or FujiNet Prefs') and its letters into the font and the tables; the menu marked */
+unsigned char lang_437[LANG_MAX];
+static unsigned char lang_at;           /* the language's first letter in the tables (FARBSS: kept) */
+
+/* the font's upper half for the session's character set (VT100's: the others have UTF-8's) */
+void font_load(void)
+{
+    unsigned char i, r, *p;
+
+    font_cs = emul == E_VT100 ? charset : CS_UTF8;
+    if (font_cs == CS_IBM) {
+        memcpy(vt_hi, vt_ibm, sizeof(vt_ibm));
+        return;
+    }
+    memset(vt_hi, 0, sizeof(vt_ibm));
+    memcpy(vt_hi, vt_intl, VT_INTL_SIZE);
+    for (i = 0; i < lang_n; ++i) {      /* (their glyphs in the high nibbles of pairs 8 on: 136-165) */
+        p = vt_hi + (LANG_GLYPH - 128 + i) * 8;
+        for (r = 0; r < 8; ++r)
+            p[r] = lang_glyphs[lang_at + i][r] & 0xf0;
+    }
+}
+
+/* the language (Terminal Prefs', or FujiNet Prefs') and its letters into the tables and the font; the menu marked */
 void lang_load(void)
 {
     const char *code = term_lang[0] ? term_lang : prefs_lang();
-    unsigned char *font = (unsigned char *)vt_font;
-    unsigned char i, r, n, l, at = 0;
+    unsigned char i, n, l, at = 0;
 
     lang_n = 0;
     for (l = 0; lang_codes[l * 2]; at += lang_counts[l++]) {    /* (at: its first letter in the tables) */
@@ -134,12 +161,13 @@ void lang_load(void)
         for (i = 0; i < n; ++i) {
             lang_key[i] = lang_keys[at + i];
             lang_cp[i] = lang_cps[at + i];
-            for (r = 0; r < 8; ++r)
-                font[r * GLYPHS + LANG_GLYPH + i] = lang_glyphs[at + i][r];
+            lang_437[i] = lang_437s[at + i];
         }
+        lang_at = at;
         lang_n = n;
         break;
     }
+    font_load();
     marks();
 }
 
@@ -157,4 +185,12 @@ void lang_set(unsigned char n)
     lang_load();
     if (opts_save())
         ui_message("Couldn't save the language", "on the disk.");
+}
+
+/* the phone book saved (record 1 asks, pb_saved: save_data is in this record); its header made in RXBUF (the
+   phone book ends before it) */
+void pb_store(void)
+{
+    if (save_data(PB_NAME, PB_CLASS, phonebook_icon, PB_HEAD, 160 * (PB_HEAD->count + 1), (struct fileheader *)RXBUF))
+        ui_message("Couldn't save the phone book", "on the disk.");
 }

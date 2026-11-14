@@ -2,7 +2,8 @@
  * FujiNet Terminal, record 3: the options dialog, and the desk accessories for the geos menu (the settings file,
  * "Terminal Prefs", is record 5's: lang.c). (See term.h.)
  *
- * The dialog edits an opts_t and an emulation: the session's (term.h's opt and emul: OK saves them in its phone
+ * The dialog edits an opts_t, an emulation and VT100's character set (Intl: UTF-8, the user's language's letters;
+ * ANSI: IBM PC code page 437, for ANSI BBSes; a second box in the emulation's row): the session's (term.h's opt and emul: OK saves them in its phone
  * book entry, or as Terminal Prefs, the defaults for new entries) or a phone book entry's. Its colour rows show the
  * colours as they're clicked; afterwards the session's are shown again (colors()).
  */
@@ -25,9 +26,10 @@
 #define VAL_X (LEFT + 132)              /* a value's place */
 #define RESET_X (RIGHT - 42)            /* the colour row's "reset" (the colours as at first) */
 #define BOX_X (LEFT + 16)               /* a checkbox's */
+#define CS_X (RIGHT - 63)               /* the character set's box, in the emulation's row (on a byte: grey()) */
 
 static opts_t w;                        /* the options as the dialog has them */
-static unsigned char w_emul, w_session; /* (the session's: opt) */
+static unsigned char w_emul, w_cs, w_session; /* (the session's: opt) */
 static void_func old_mouse;
 static const char *title;
 
@@ -62,6 +64,27 @@ static const char *const values[] = {      /* (in the order of the settings' val
     "beep", "flash", "off", 0,
     "block", "underline", 0
 };
+
+/* (the colours' steps: here, their only user, not in record 0) */
+static unsigned char too_close(unsigned char a, unsigned char b)
+{
+    return (unsigned char)(a - b + 5) < 11;
+}
+
+/* a brightness stepped (by step, -2 or 2) past those too close to other's */
+static void step_lum(unsigned char *v, unsigned char other, signed char step)
+{
+    do
+        *v = (*v + step) & 15;
+    while (too_close(*v, other));
+}
+
+static void reset_colors(opts_t *o)
+{
+    o->hue = 9;                         /* (GEOS's: blue, dark text on light) */
+    o->bglum = 10;
+    o->fglum = 4;
+}
 
 /* a choice: its text in a box with a small arrow at its right, clicked to go round its values (both dialogs). The
    frame after the text: a string paints its characters' whole cells, over a frame. */
@@ -102,11 +125,20 @@ static const char *const *value(unsigned char row)
     return v;
 }
 
+static void grey(unsigned char top, unsigned char bot, unsigned char from, unsigned char to);
+
 static void drawRow(unsigned char row)
 {
     unsigned char y = ROW0 + row * ROW_H;
     const char *const *v;
 
+    if (!row) {                         /* the emulation, and VT100's character set (greyed for the others) */
+        choice_box(y - 1, y + 9, VAL_X - 3, CS_X - 4, value(0)[w_emul]);
+        choice_box(y - 1, y + 9, CS_X, RIGHT - 8, w_cs ? "ANSI" : "Intl");
+        if (w_emul != E_VT100)
+            grey(y - 1, y + 9, CS_X >> 3, (RIGHT - 8) >> 3);
+        return;
+    }
     if (row < NVALUED) {
         if (row == R_HUE) {
             strcpy(line, hues[w.hue]);
@@ -134,12 +166,12 @@ static unsigned char ignored(unsigned char row)
     return w_emul == E_ATASCII && (ATASCII_IGNORES >> row & 1);
 }
 
-static void grey(unsigned char top, unsigned char bot)
+static void grey(unsigned char top, unsigned char bot, unsigned char from, unsigned char to)
 {
     unsigned char y, x, *p;
     for (y = top; y <= bot; ++y) {
         p = SCREEN + y * 40u;
-        for (x = (LEFT + 8) >> 3; x <= (RIGHT - 8) >> 3; ++x)
+        for (x = from; x <= to; ++x)
             p[x] &= y & 1 ? 0xaa : 0x55;
     }
 }
@@ -154,7 +186,7 @@ static void fullRow(unsigned char row)
     PutString((char *)labels[row], y + 7, row < NVALUED ? BOX_X : BOX_X + 12);
     drawRow(row);
     if (ignored(row))
-        grey(y - 1, y + 9);
+        grey(y - 1, y + 9, (LEFT + 8) >> 3, (RIGHT - 8) >> 3);
 }
 
 /* a press on OK or Cancel: the colours that come after it first, so that GEOS draws again what's under the dialog
@@ -210,6 +242,13 @@ static void optClick(void)
     if (ignored(row))                   /* (greyed: ATASCII's) */
         return;
     f = field(row);
+    if (!row && mouseXPos >= CS_X) {    /* the character set (VT100's) */
+        if (w_emul == E_VT100) {
+            w_cs ^= 1;
+            drawRow(0);
+        }
+        return;
+    }
     if (row == R_HUE && mouseXPos >= RESET_X) {    /* the colours as at first */
         reset_colors(&w);
         drawRow(R_BG);
@@ -237,13 +276,14 @@ static void optClick(void)
         show_colors(&w);
 }
 
-/* 1: OK (*o and *e changed: the caller saves them) */
-unsigned char opts_dialog(opts_t *o, unsigned char *e, const char *t)
+/* 1: OK (*o, *e and *cs changed: the caller saves them) */
+unsigned char opts_dialog(opts_t *o, unsigned char *e, unsigned char *cs, const char *t)
 {
     unsigned char rc;
 
     w = *o;
     w_emul = *e;
+    w_cs = *cs;
     w_session = o == &opt;
     title = t;
     show_colors(&w);                    /* (the colours as the dialog has them: an entry's) */
@@ -251,6 +291,7 @@ unsigned char opts_dialog(opts_t *o, unsigned char *e, const char *t)
     if (rc) {
         *o = w;
         *e = w_emul;
+        *cs = w_cs;
     }
     colors();                           /* the session's */
     return rc;

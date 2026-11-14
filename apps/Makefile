@@ -81,6 +81,10 @@ $(BUILD)/vtfont.s: term/font/vt.fnt ../tools/mkvtfont.py | $(BUILD)
 $(BUILD)/vtlang.h: term/font/lang.txt ../tools/mkvtlang.py | $(BUILD)
 	$(PYTHON) ../tools/mkvtlang.py $< $@
 
+# the font's upper half for each character set (record 5's lang.c): Ice-T's two-letter glyphs, its IBM PC font
+$(BUILD)/vthi.h: term/font/vtibm.fnt ../tools/mkvtfont.py | $(BUILD)
+	$(PYTHON) ../tools/mkvtfont.py hi $< $@
+
 TERM_SRC = term/screen.c term/screen.s term/shadow.s term/emucall.s $(BUILD)/vtfont.s
 
 # A VLIR program (term/term.h): record 1's files (and the list's and the window's, its own copies: only the phone
@@ -89,8 +93,9 @@ TERM_SRC = term/screen.c term/screen.s term/shadow.s term/emucall.s $(BUILD)/vtf
 # (--bss-name FARBSS: not the library's) after it. grc65 is run here, not by cl65, which would
 # write term/term.h over the program's own
 TERM_REC1 = term/conn.c term/pb.c common/uilist.c common/uiwin.c
-TERM_REC3 = term/opts.c term/pbedit.c term/crypt.c term/help.c
-TERM_REC5 = term/lang.c
+TERM_REC3 = term/opts.c term/pbedit.c term/crypt.c
+TERM_REC5 = term/lang.c term/help.c
+# (save_data, common/datafile.c, is records 5's and 6's: each has a copy, 6's named x_save_data, not in record 0)
 TERM_REC6 = term/xfer.c term/xfer.s
 TERM_REC8 = term/xask.c common/uilist.c
 # record 8's own copy of the list (the phone book's is record 1's), its names changed so that both link
@@ -107,7 +112,7 @@ TERM_REC7 = term/atascii.c term/atascii.s
 EMU_ATA   = $(foreach s,$(EMU_SYMS),-D$(s)=t_$(s))
 term: $(BUILD)/term.cvt
 $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/screen.c term/screen.s term/screen.h term/shadow.s \
-                   term/emucall.s $(TERM_REC1) $(TERM_REC2) $(TERM_REC3) $(TERM_REC5) $(TERM_REC6) $(TERM_REC7) $(TERM_REC8) $(BUILD)/vtfont.s $(BUILD)/vtlang.h $(ICONS)/download_icon.h $(ICONS)/term.raw $(ICONS)/termprefs_icon.h $(ICONS)/phonebook_icon.h $(COMMON) \
+                   term/emucall.s $(TERM_REC1) $(TERM_REC2) $(TERM_REC3) $(TERM_REC5) $(TERM_REC6) $(TERM_REC7) $(TERM_REC8) $(BUILD)/vtfont.s $(BUILD)/vtlang.h $(BUILD)/vthi.h $(ICONS)/download_icon.h $(ICONS)/term.raw $(ICONS)/termprefs_icon.h $(ICONS)/phonebook_icon.h $(COMMON) \
                    $(TRANSPORT) $(HEADERS) \
                    | $(BUILD)
 	grc65 -t $(TARGET) -o $(BUILD)/termres.h -s $(BUILD)/termres.s term/term.grc
@@ -121,10 +126,10 @@ $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/scre
 	    -o $(BUILD)/term/emu-adm.o term/emu.c
 	$(CL65) -t $(TARGET) -c -o $(BUILD)/term/vt-vt.o term/vt.s
 	$(CL65) -t $(TARGET) --asm-define EMU_ADM -c -o $(BUILD)/term/vt-adm.o term/vt.s
-	$(CL65) $(CFLAGS) -I term -I $(BUILD) --code-name OVERLAY5 --rodata-name OVERLAY5 --bss-name FARBSS -c \
-	    -o $(BUILD)/term/lang.c.o term/lang.c
-	$(CL65) $(CFLAGS) -I term --code-name OVERLAY6 --rodata-name OVERLAY6 --bss-name FARBSS -c \
-	    -o $(BUILD)/term/xfer.c.o term/xfer.c
+	for f in $(TERM_REC5) common/datafile.c; do $(CL65) $(CFLAGS) -I term -I $(BUILD) --code-name OVERLAY5 \
+	    --rodata-name OVERLAY5 --bss-name FARBSS -c -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
+	for f in term/xfer.c common/datafile.c; do $(CL65) $(CFLAGS) -I term --code-name OVERLAY6 --rodata-name OVERLAY6 \
+	    --bss-name FARBSS -Dsave_data=x_save_data -c -o $(BUILD)/term/x$$(basename $$f).o $$f || exit 1; done
 	$(CL65) -t $(TARGET) -c -o $(BUILD)/term/xfer.s.o term/xfer.s
 	$(CL65) $(CFLAGS) -I term --code-name OVERLAY8 --rodata-name OVERLAY8 --bss-name FARBSS $(XLIST) -c \
 	    -o $(BUILD)/term/xask.c.o term/xask.c

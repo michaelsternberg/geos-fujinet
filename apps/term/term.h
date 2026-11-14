@@ -69,6 +69,9 @@ typedef struct {
 
 enum { K_NONE, K_CPM, K_TELNET, K_SSH, K_TCP, K_URL };
 enum { E_ADM3A, E_VT100, E_ATASCII };   /* the emulations (ATASCII: 40 columns, the Atari's font) */
+/* VT100's character sets: what arrives from 128 on is UTF-8 (the font's upper half the user's language's letters)
+   or IBM PC code page 437, a glyph each (ANSI BBSes; the upper half Ice-T's IBM PC glyphs) */
+enum { CS_UTF8, CS_IBM };
 
 /* the phone book: "Phone Book", a data file of a header and up to PB_MAX entries (pb.c). While its screen is up
    it's in the screen copy's memory (the terminal's screen starts again when a connection is made) */
@@ -87,7 +90,7 @@ typedef struct {
     opts_t opts;                        /* this entry's options (the colours too) */
     char prompt[2][9];                  /* auto-login's: the name's, the password's, their last 8 characters at most
                                            (empty: the defaults, ogin: and assword:) */
-    unsigned char spare[1];
+    unsigned char charset;              /* VT100's characters from 128 on: CS_UTF8, CS_IBM (0 in older entries) */
 } pb_entry_t;                           /* 160 bytes */
 typedef struct {
     char magic[4];                      /* "FTPB" */
@@ -128,6 +131,8 @@ void status_text(const char *s);        /* s on the terminal's status line */
 extern unsigned char srow[ROWS];
 extern unsigned char cur_r, cur_c, cur_attr, wrap_next;
 extern unsigned char kind, emul;
+extern unsigned char charset;           /* the session's (VT100's: CS_UTF8, CS_IBM) */
+extern unsigned char font_cs;           /* the set screen.s's font's upper half has now (record 5's font_load) */
 extern opts_t opt, opt_def;              /* the session's options; the defaults (Terminal Prefs) */
 extern unsigned bell_at;                /* the bell started (scr_frames | 1), 0 none */
 extern unsigned char bell_len;          /* for how many frames */
@@ -143,15 +148,14 @@ void draw_cell(unsigned char r, unsigned char c, unsigned char inv);
 void cursor(unsigned char on);
 void colors(void);                      /* opt's (the text moved from a background too close) */
 void show_colors(const opts_t *o);      /* o's as they are */
-void reset_colors(opts_t *o);           /* GEOS's colours in o */
 void set_colors(unsigned char bg, unsigned char fg);    /* (screen.s's scr_color, and the pointer's colour) */
-void step_lum(unsigned char *v, unsigned char other, signed char step);     /* (past those too close to other's) */
 /* the user's language (record 5, lang.c, at start-up: FujiNet Prefs' lang): its letters' glyphs in screen.s's font
    from LANG_GLYPH on, their code points, and the keys typed with SELECT for them (emu.c) */
 #define LANG_MAX 30
 #define LANG_GLYPH 136
 extern unsigned char lang_n, lang_key[LANG_MAX];
 extern unsigned lang_cp[LANG_MAX];
+extern unsigned char lang_437[LANG_MAX];    /* each letter in code page 437, or its plain letter (lang.c) */
 /* the language chosen (Terminal Prefs'): "" as FujiNet Prefs' (News, Weather), "en" none, "pl"...; the language
    menu (in the terminal's and the phone book's menus: "as News, Weather", English, the languages) and its items'
    names (lang.c marks the one chosen) */
@@ -181,14 +185,16 @@ void pb_redraw(void);
 void pb_key(unsigned char k);
 void pb_click(void);
 unsigned char pb_prepare(void);
-unsigned char pb_save(void);
 void pb_load(void);
-void pb_saved(void);                    /* pb_save, and a message if it failed */
+void pb_saved(void);                    /* the phone book to be saved (pb_dirty): term.c's poll, record 5's pb_store */
+extern unsigned char pb_dirty;
+#define PB_NAME "Phone Book"
+#define PB_CLASS "FujiTerm Book V1.0"
 
 /* record 3: the options dialog for o and its emulation (*e), 1 if OK; the desk accessories found */
-unsigned char opts_dialog(opts_t *o, unsigned char *e, const char *title);
+unsigned char opts_dialog(opts_t *o, unsigned char *e, unsigned char *cs, const char *title);
 unsigned char pb_edit(unsigned char new);       /* the entry dialog (pbedit.c): pb_sel's, or a new one */
-void keys_help(void);                   /* help.c: help -> keys... */
+void keys_help(void);                   /* help.c (record 5): help -> keys... */
 void choice_box(unsigned char top, unsigned char bot, unsigned left, unsigned right, const char *text);
 /* crypt.c: the key (kept until quit); opened, sealed; the master password set or forgotten (1: the phone book is
    to be saved); the connection's saved password typed (tx) */
@@ -207,6 +213,8 @@ void da_scan(void);
 unsigned char opts_save(void);
 void opts_load(void);
 void lang_load(void);
+void pb_store(void);                    /* the phone book saved, a message if it failed (record 5: save_data) */
+void font_load(void);                   /* the font's upper half for charset (record 5) */
 void lang_set(unsigned char n);
 
 /* record 8 (xask.c): an XMODEM transfer's file asked for: sending, chosen from the drive's data files; receiving,
