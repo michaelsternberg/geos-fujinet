@@ -7,14 +7,15 @@ A Markdown file made into a geoWrite 2.1 document, a convert file (.cvt) for GEO
 B), the GEOS Store, or CVT Install.
 
 Headings (University, bold), paragraphs (Roma 12), **bold**, *italic*, lists (-, *, +, 1.) and task lists
-(- [ ], - [x]) with a hanging indent, > quotes (indented, italic), code blocks (University 10) and `code`
-(as plain text); links as their text. Letters outside ASCII are spelled in ASCII. Images are left out (their alt
-text in brackets).
+(- [ ], - [x]) with a hanging indent, > quotes (indented, italic), code blocks and `code` in Commodore 10,
+monospaced (`code` in a heading: in the heading's font); links as their text. Letters outside ASCII are spelled
+in ASCII. Images are left out (their alt text in brackets).
 
 The document is geoWrite 2.1's ("Write Image V2.0"): a VLIR file, a record a page (0-60), each page's text with
 its escapes: $11 a ruler (margins, tabs, paragraph indent, alignment), $17 a font (ID and size, style), $0D a
 paragraph's end, $0C a page's end and $00 the document's. The tool lays out the lines with the fonts' own widths
-(geos-atari's ramdisk/cvt-320k fonts, the ones on GEOS_FUJINET.ATR) to put the page breaks where geoWrite would.
+(geos-atari's ramdisk/cvt-320k fonts and platforms/atari/cvt/COMMODOR.CVT, the ones on GEOS_FUJINET.ATR) to put
+the page breaks where geoWrite would. A code block's line longer than 57 characters wraps.
 """
 
 import argparse
@@ -30,10 +31,12 @@ sys.path.insert(0, os.path.join(GEOS_ATARI, "tools"))
 import geosimg  # noqa: E402
 
 FONT_DIR = os.path.join(GEOS_ATARI, "ramdisk", "cvt-320k")
-FONT_FILES = {1: "UNIVERSI.CVT", 2: "CALIFORN.CVT", 3: "ROMA.CVT"}
-UNIVERSITY, CALIFORNIA, ROMA = 1, 2, 3
+COMMODORE_CVT = os.path.join(HERE, "..", "platforms", "atari", "cvt", "COMMODOR.CVT")
+FONT_FILES = {1: "UNIVERSI.CVT", 2: "CALIFORN.CVT", 3: "ROMA.CVT", 26: COMMODORE_CVT}
+UNIVERSITY, CALIFORNIA, ROMA, COMMODORE = 1, 2, 3, 26
 
 BOLD, ITALIC, UNDERLINE = 0x40, 0x10, 0x80
+INLINE_CODE = 0x100         # a run's style bit (not geoWrite's): `code`, in CODE's font
 ESC_RULER, NEWCARDSET, CR, PAGE_BREAK = 0x11, 0x17, 0x0D, 0x0C
 
 RIGHT = 479                 # the right margin (pixels from the left one): a 6" line, geoWrite's own
@@ -45,7 +48,7 @@ LEADING = 2                 # geoWrite's lines: the font's height and 2 (Roma 12
 
 BODY = (ROMA, 12)
 HEADING = {1: (UNIVERSITY, 18), 2: (UNIVERSITY, 14), 3: (UNIVERSITY, 12)}
-CODE = (UNIVERSITY, 10)
+CODE = (COMMODORE, 10)          # every character 8 pixels wide
 
 APP_DATA, VLIR = 7, 1
 CLASS = b"Write Image V2.0"
@@ -103,8 +106,8 @@ def ascii_text(s):
 INLINE = re.compile(r"(\\.)|(`+)(.+?)\2|!\[([^\]]*)\]\([^)]*\)|\[([^\]]*)\]\([^)]*\)|(\*\*|__)|(\*|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9]))")
 
 
-def runs(text, base=0):
-    """Markdown inline text: [(text, style)], ASCII."""
+def runs(text, base=0, code=INLINE_CODE):
+    """Markdown inline text: [(text, style)], ASCII; `code`'s style has code (INLINE_CODE, or 0: as the text)."""
     out, style, pos = [], base, 0
 
     def put(s, st):
@@ -121,7 +124,7 @@ def runs(text, base=0):
         if m.group(1):
             put(m.group(1)[1], style)
         elif m.group(2):
-            put(m.group(3).strip(), style)
+            put(m.group(3).strip(), style | code)
         elif m.group(4) is not None:
             put("[" + (m.group(4) or "picture") + "]", style)
         elif m.group(5) is not None:
@@ -179,7 +182,7 @@ def parse(md):
         m = re.match(r"^(#{1,6})\s+(.*?)\s*#*$", s)
         if m:
             level = min(len(m.group(1)), 3)
-            add(Para(HEADING[level], runs(m.group(2), BOLD), space=bool(paras), keep=True))
+            add(Para(HEADING[level], runs(m.group(2), BOLD, 0), space=bool(paras), keep=True))
             gap = False
             i += 1
             continue
@@ -220,6 +223,11 @@ def parse(md):
 
 # --- layout ---
 
+def run_font(p, style):
+    """a run's font and geoWrite style: `code` in CODE's"""
+    return (CODE if style & INLINE_CODE else p.font), style & 0xff
+
+
 def wrap(fonts, p):
     """A paragraph's lines (as geoWrite wraps them): how many."""
     words = []                                  # (text, style) pieces: words and the spaces after them
@@ -230,13 +238,14 @@ def wrap(fonts, p):
     x = max(fonts.width(p.prefix + " ", p.font), p.left - p.first) if p.prefix else 0
     n, empty = 1, True                          # lines; nothing on this one yet (but the prefix)
     for w, style in words:
-        ww = fonts.width(w.rstrip(), p.font, style)
+        f, st = run_font(p, style)
+        ww = fonts.width(w.rstrip(), f, st)
         if x + ww > width and not empty:
             n, width, x = n + 1, RIGHT - p.left, 0
         while x + ww > width:                   # a word longer than a line: broken
             n, ww, x = n + 1, ww - (width - x), 0
             width = RIGHT - p.left
-        x += fonts.width(w, p.font, style)
+        x += fonts.width(w, f, st)
         empty = False
     return n
 
@@ -306,7 +315,7 @@ def page_bytes(page, last):
             font(p.font, 0)
             out.extend(p.prefix.encode() + b"\t")
         for text, style in p.runs:
-            font(p.font, style)
+            font(*run_font(p, style))
             out.extend(text.encode("ascii"))
         if not p.runs and not p.prefix:
             font(p.font, 0)

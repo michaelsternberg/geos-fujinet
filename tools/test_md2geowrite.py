@@ -36,6 +36,12 @@ class TestMd2GeoWrite(unittest.TestCase):
         self.assertIn(m.cardset(m.BODY, m.ITALIC) + b"italic", t)
         self.assertIn(m.cardset(m.HEADING[1], m.BOLD), pages("# H\n")[3][0])
 
+    def test_code_is_monospaced(self):
+        t = pages("Type `RUN` now\n\n```\nx = 1\n```\n")[3][0]
+        self.assertIn(m.cardset(m.CODE, 0) + b"RUN" + m.cardset(m.BODY, 0) + b" now", t)
+        self.assertIn(m.cardset(m.CODE, 0) + b"x = 1", t)
+        self.assertEqual(m.CODE, (m.COMMODORE, 10))
+
     def test_task_list_hangs_on_a_tab(self):
         t = pages("- [ ] check this\n- [x] done\n")[3][0]
         self.assertIn(b"[  ]\tcheck this\r", t)
@@ -61,7 +67,9 @@ class TestMd2GeoWrite(unittest.TestCase):
 
     def test_ascii(self):
         self.assertEqual(m.ascii_text("café ‘q’ → Straße"), "cafe 'q' -> Strasse")
-        self.assertEqual(m.runs("[a link](http://x) and `code` \\*"), [("a link and code *", 0)])
+        self.assertEqual(m.runs("[a link](http://x) and `code` \\*"),
+                         [("a link and ", 0), ("code", m.INLINE_CODE), (" *", 0)])
+        self.assertEqual(m.runs("`code` x", m.BOLD, 0), [("code x", m.BOLD)])
 
 
 if __name__ == "__main__":
