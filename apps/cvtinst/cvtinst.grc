@@ -1,0 +1,8 @@
+; CVT Install: a convert (.cvt) file on a GEOS disk made into the GEOS file it holds
+
+HEADER APPLICATION "CVT Install" "CVT Install" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "Makes a convert (.cvt) file on the disk, a download say, into the GEOS file it holds."
+icon "build/icons/cvtinst.raw"
+}

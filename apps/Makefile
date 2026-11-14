@@ -23,12 +23,12 @@ ICONS     = build/icons
 # News's and Weather's fonts, a language's letters with accents each (common/font.c): "FujiNet Fonts", made from
 # GEOS's system font in geos-atari's kernal (the same on every GEOS) by ../tools/mkfont.py: no copy kept here
 GEOS_ATARI ?= ../../geos-atari
-APPS      = fconfig wifi news weather store atrexport atrimport filecopy
+APPS      = fconfig wifi news weather store atrexport atrimport filecopy cvtinst
 # apps/common as a library: a program gets only the modules it uses (the list, the prefs, the fonts, the Text Scrap,
 # the password dialog...). memset.s is linked as it is: cc65's GEOS memset is GEOS's FillRam, which takes memset's
 # arguments wrongly (a wrong destination, a byte left on the C stack), and this one must win over it
 LIBSRC    = common/fujinet.c common/net.c common/http.c common/ui.c common/uiwin.c common/uiwrap.c common/uilist.c common/prefs.c common/font.c common/scrap.c \
-            common/password.c common/datafile.c common/disk.s
+            common/password.c common/datafile.c common/cvt.c common/disk.s
 COMMON    = $(BUILD)/common.lib common/memset.s
 HEADERS   = $(wildcard common/*.h transport/$(PLATFORM)/*.h)
 CFLAGS    = -t $(TARGET) -O -I common -I transport/$(PLATFORM) -I $(ICONS) -DFN_SERVER='"$(FN_SERVER)"'

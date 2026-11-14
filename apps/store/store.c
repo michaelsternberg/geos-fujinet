@@ -4,7 +4,7 @@
  *   GET <server>/v1/index?platform=..  INDEX|1, PKG|file|name|class|blocks|category|description...
  *   GET <server>/v1/pkg/<file>?platform=..  the program as a convert (.cvt) file
  *
- * A program is written to the disk as it arrives (a .cvt can be bigger than memory): its blocks are allocated
+ * A program is written to the disk as it arrives (a .cvt can be bigger than memory; common/cvt.c): its blocks are allocated
  * with SetNextFree and written with PutBlock, then the header (and a VLIR file's index), the directory entry,
  * and PutDirHead last. If anything fails before that, GetDirHead drops the allocations.
  * An installed program is told by its name; it's out of date when its GEOS class (name and version) differs.
@@ -17,14 +17,10 @@
 #include "fujinet.h"
 #include "ui.h"
 #include "prefs.h"
+#include "cvt.h"
 
 #define VERSION "1.1"
 #define MAXPKG 48
-
-/* lib/disk.s */
-unsigned char __fastcall__ disk_alloc(struct tr_se *ts);
-unsigned char disk_free_slot(void);
-extern struct tr_se disk_slot_ts;
 
 static struct window win = { 18, 194, 4, 315 };
 static struct window listArea;
@@ -37,28 +33,13 @@ struct pkgtab {
 };
 #define ptab (*(struct pkgtab *)PKG_RAM)
 
-struct instate {
-    unsigned char phase;        /* 0 directory entry, 1 header, 2 VLIR record block, 3 data, 4 done */
-    unsigned pos;               /* bytes into this part */
-    unsigned char entry[254], header[254], recs[254], idx[254];
-    unsigned char vlir;
-    unsigned char rec;          /* VLIR: the record arriving */
-    unsigned recLen, recValid;  /* its bytes in the file and the ones that count */
-    unsigned nblocks;
-    unsigned char err;
-    /* the chain being written */
-    unsigned char blk[256];
-    unsigned char used;         /* bytes in blk after the link */
-    unsigned char have, full;
-    struct tr_se cur, first, next;
-};
 /* $6000-$7FFF: data (the list of programs, $6000-$77FF), in (the install state, $7800-$7D0C), the programs'
    fields (ptab, $7D0D-$7EEC), piece (the download, a piece at a time, $7F00-$7FFF) */
-#define in (*(struct instate *)(FREE_RAM + DATA_SIZE))
-#define PKG_RAM (FREE_RAM + DATA_SIZE + sizeof(struct instate))
+#define PKG_RAM (CVT_RAM + sizeof(struct cvt_state))
 #define PIECE_OFS 0x1f00
 #define piece (FREE_RAM + PIECE_OFS)
-typedef char ptab_fits[(DATA_SIZE + sizeof(struct instate) + sizeof(struct pkgtab) <= PIECE_OFS) ? 1 : -1];
+typedef char ptab_fits[(DATA_SIZE + sizeof(struct cvt_state) + sizeof(struct pkgtab) <= PIECE_OFS) ? 1 : -1];
+typedef char cvt_after_data[(CVT_RAM == FREE_RAM + DATA_SIZE) ? 1 : -1];
 #define pfile ptab.file
 #define pname ptab.name
 #define pclass ptab.cls
@@ -306,206 +287,18 @@ static void load(void)
     showList();
 }
 
-/* --- writing a convert file to the disk as it arrives --- */
-
-
-static void writeBlk(void)
-{
-    if (!in.err)
-        in.err = PutBlock(&in.cur, (char *)in.blk);
-}
-
-static void alloc(struct tr_se *ts)
-{
-    *ts = in.cur;
-    if (!in.err) {
-        in.err = disk_alloc(ts);
-        ++in.nblocks;
-    }
-}
-
-static void chainStart(void)
-{
-    in.have = 0;
-    in.full = 0;
-}
-
-static void chainByte(unsigned char b)
-{
-    if (in.full) {      /* the block is full and there's more: on to a new one */
-        alloc(&in.next);
-        in.blk[0] = in.next.track;
-        in.blk[1] = in.next.sector;
-        writeBlk();
-        in.cur = in.next;
-        in.used = 0;
-        in.full = 0;
-    }
-    if (!in.have) {
-        alloc(&in.cur);
-        in.first = in.cur;
-        in.have = 1;
-        in.used = 0;
-    }
-    in.blk[2 + in.used++] = b;
-    if (in.used == 254)
-        in.full = 1;
-}
-
-/* the chain's last block: (0, index of its last byte), lastByte 0: as many as there are */
-static void chainEnd(unsigned char lastByte)
-{
-    if (!in.have) {
-        /* no data: one empty block */
-        alloc(&in.cur);
-        in.first = in.cur;
-        in.used = 0;
-    }
-    in.blk[0] = 0;
-    in.blk[1] = lastByte ? lastByte : in.used + 1;
-    writeBlk();
-}
-
-static void nextRecord(void)
-{
-    /* records without data keep their entry (0,0 or 0,$ff) */
-    while (in.rec < 127 && in.recs[2 * in.rec] == 0) {
-        in.idx[2 * in.rec] = 0;
-        in.idx[2 * in.rec + 1] = in.recs[2 * in.rec + 1];
-        ++in.rec;
-    }
-    if (in.rec >= 127) {
-        in.phase = 4;
-        return;
-    }
-    in.recLen = in.recs[2 * in.rec] * 254u;
-    in.recValid = in.recLen - 254u + in.recs[2 * in.rec + 1] - 1u;
-    in.pos = 0;
-    chainStart();
-}
-
 static unsigned long got;
 static unsigned long total;
 
+/* the download, a piece at a time: written to the disk as it comes (common/cvt.c) */
 static unsigned char received(char *d, unsigned len, void *ctx)
 {
-    unsigned i;
-    unsigned char b;
     (void)ctx;
-
     got += len;
-    for (i = 0; i < len && !in.err; ++i) {
-        b = d[i];
-        switch (in.phase) {
-        case 0:
-            in.entry[in.pos++] = b;
-            if (in.pos == 254) {
-                if (memcmp(in.entry + 33, " formatted GEOS file", 20)) {
-                    in.err = 0xfe;      /* not a convert file */
-                    return 0;
-                }
-                in.vlir = in.entry[21] == 1;
-                in.phase = 1;
-                in.pos = 0;
-            }
-            break;
-        case 1:
-            in.header[in.pos++] = b;
-            if (in.pos == 254) {
-                in.pos = 0;
-                in.phase = in.vlir ? 2 : 3;
-                chainStart();
-            }
-            break;
-        case 2:
-            in.recs[in.pos++] = b;
-            if (in.pos == 254) {
-                in.rec = 0;
-                in.phase = 3;
-                nextRecord();
-            }
-            break;
-        case 3:
-            if (!in.vlir) {
-                chainByte(b);
-                break;
-            }
-            if (in.pos < in.recValid)
-                chainByte(b);
-            if (++in.pos == in.recLen) {
-                chainEnd(in.recs[2 * in.rec + 1]);
-                in.idx[2 * in.rec] = in.first.track;
-                in.idx[2 * in.rec + 1] = in.first.sector;
-                ++in.rec;
-                nextRecord();
-            }
-            break;
-        }
-    }
+    cvt_bytes((unsigned char *)d, len);
     sprintf(row, "Installing... %luK of %luK", got / 1024, total / 1024);
     ui_status(&win, row);
-    return !in.err;
-}
-
-static unsigned char finish(void)
-{
-    unsigned char off;
-    struct tr_se hdrTs, dataTs;
-
-    if (in.phase < 3)
-        return 0xfe;
-    if (!in.vlir) {
-        chainEnd(0);
-    } else if (in.phase == 3) {
-        /* a convert file may end with its last record's last block cut after the bytes that count */
-        if (in.pos < in.recValid)
-            return 0xfe;        /* cut short */
-        chainEnd(in.recs[2 * in.rec + 1]);
-        in.idx[2 * in.rec] = in.first.track;
-        in.idx[2 * in.rec + 1] = in.first.sector;
-        ++in.rec;
-        nextRecord();
-        if (in.phase != 4)
-            return 0xfe;        /* records missing */
-    }
-    dataTs = in.first;
-    /* header block */
-    alloc(&hdrTs);
-    in.blk[0] = 0;
-    in.blk[1] = 0xff;
-    memcpy(in.blk + 2, in.header, 254);
-    in.cur = hdrTs;
-    writeBlk();
-    if (in.vlir) {
-        while (in.rec < 127) {         /* records not in the file */
-            in.idx[2 * in.rec] = 0;
-            in.idx[2 * in.rec + 1] = 0;
-            ++in.rec;
-        }
-        alloc(&dataTs);
-        in.blk[0] = 0;
-        in.blk[1] = 0xff;
-        memcpy(in.blk + 2, in.idx, 254);
-        in.cur = dataTs;
-        writeBlk();
-    }
-    if (in.err)
-        return in.err;
-    /* directory entry: the convert file's, with this disk's blocks */
-    in.entry[1] = dataTs.track;
-    in.entry[2] = dataTs.sector;
-    in.entry[19] = hdrTs.track;
-    in.entry[20] = hdrTs.sector;
-    in.entry[28] = in.nblocks & 0xff;
-    in.entry[29] = in.nblocks >> 8;
-    off = disk_free_slot();
-    if (!off)
-        return FULL_DIRECTORY;
-    memcpy((char *)0x8000 + off, in.entry, 30);     /* diskBlkBuf */
-    in.err = PutBlock(&disk_slot_ts, (char *)0x8000);
-    if (in.err)
-        return in.err;
-    return PutDirHead();
+    return !cvt.err;
 }
 
 /* files in the directory: DESK TOP shows 18 pages of 8 (as on a 1541) */
@@ -560,17 +353,17 @@ static void install(unsigned char n)
         ui_message("There's no room for it on the disk.", pname[n]);
         return;
     }
-    memset(&in, 0, sizeof(in));
+    cvt_begin();
     got = 0;
     total = pblocks[n] * 254ul + 254;
     url_encode(q, pfile[n], sizeof(q));
     sprintf(url, "%s/v1/pkg/%s?platform=" FN_PLATFORM, prefs.server, q);
     ui_status(&win, "Installing...");
-    if (http_stream(url, piece, 256, received, 0) < 0 || in.err) {
-        err = in.err;
+    if (http_stream(url, piece, 256, received, 0) < 0 || cvt.err) {
+        err = cvt.err;
         GetDirHead();       /* forget the blocks */
         showList();
-        if (err == 0xfe)
+        if (err == CVT_NOT)
             ui_message("That isn't a GEOS program.", pname[n]);
         else if (err)
             ui_message("The disk had an error.", "Nothing was installed.");
@@ -578,13 +371,13 @@ static void install(unsigned char n)
             ui_error("The download failed, nothing was installed.");
         return;
     }
-    err = finish();
+    err = cvt_finish();
     if (err) {
         GetDirHead();
         showList();
         ui_message(err == FULL_DIRECTORY ? "The directory is full." :
-                   err == 0xfe ? "The download was incomplete." : "The disk had an error.",
-                   err != 0xfe && target == 9 ? "Is drive B read-only? Nothing was installed." :
+                   err == CVT_NOT ? "The download was incomplete." : "The disk had an error.",
+                   err != CVT_NOT && target == 9 ? "Is drive B read-only? Nothing was installed." :
                    "Nothing was installed.");
         return;
     }

@@ -1,7 +1,10 @@
 #!/usr/bin/python3
 """md2geowrite: a Markdown file as a geoWrite document (a .cvt), text only.
 
-    tools/md2geowrite.py docs/hardware-checklist.md [-o OUT.cvt] [--name "GEOS NAME"]
+    tools/md2geowrite.py FILE.md [-o OUT.cvt] [--name "GEOS NAME"]
+
+A Markdown file made into a geoWrite 2.1 document, a convert file (.cvt) for GEOS: for geos-tnfsd's folder (drive
+B), the GEOS Store, or CVT Install.
 
 Headings (University, bold), paragraphs (Roma 12), **bold**, *italic*, lists (-, *, +, 1.) and task lists
 (- [ ], - [x]) with a hanging indent, > quotes (indented, italic), code blocks (University 10) and `code`
@@ -353,10 +356,15 @@ def convert(md, name, note=b"", fonts=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("md")
-    ap.add_argument("-o", "--out", help="the .cvt (default: the Markdown's name, .cvt)")
-    ap.add_argument("--name", help="its GEOS name, 16 characters at most (default: the file's name)")
+    ap = argparse.ArgumentParser(
+        description=__doc__.split("\n\n", 2)[2], formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="examples:\n"
+               "  tools/md2geowrite.py docs/hardware-checklist.md -o ~/mygeos/checklist.cvt --name \"HW Checklist\"\n"
+               "      (in a geos-tnfsd folder: on drive B at once, open it in geoWrite and print it)\n\n"
+               "GEOS_ATARI=dir: geos-atari (default next to this checkout), for its fonts and tools/geosimg.py.")
+    ap.add_argument("md", help="the Markdown file")
+    ap.add_argument("-o", "--out", help="the .cvt to write (default: the Markdown's name, .cvt)")
+    ap.add_argument("--name", help="its GEOS name, 16 characters at most (default: the Markdown's name)")
     a = ap.parse_args(argv)
     stem = os.path.splitext(os.path.basename(a.md))[0]
     name = ascii_text(a.name or stem)[:16]

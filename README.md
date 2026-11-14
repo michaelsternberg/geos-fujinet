@@ -14,6 +14,7 @@ the Apple II.
 | ATR Export | writes a disk image (`.ATR`, as the FujiNet Terminal downloads one from a BBS) to an Atari disk in D2:, D3: or D4: (FujiNet's or a real drive), a form: the source image, the target drive (what's in it shown as it's chosen), "Format Dn:" (to the image's single, enhanced, double or double-sided double density), Export with a progress bar. Never writes D1:, a GEOS disk, or D2: while GEOS uses it as drive B; puts back the $1A bytes XMODEM's padding took off an image's end. The first of the Atari Disk Tools (ATR Import, a disk to an image, is to come) |
 | ATR Import | the other way: an Atari floppy in D2:, D3: or D4: (single, enhanced, double or double-sided double density) read into a disk image on drive A or B, `DISK001.ATR` on (the name typed if wanted), for the terminal to send, or FujiNet or a PC to use (on a geos-tnfsd drive it's the folder's plain `.ATR`). A sector that can't be read stops it, or (unticked) is filled with zeros and listed, in the message and the file's info |
 | DOS File Copy | copies files between a GEOS disk and an Atari DOS disk in D2:, D3: or D4:, both ways: a downloaded `.XEX` onto a DOS floppy to load from DOS, a program off one for the terminal to send. Two panels (GEOS's files, the DOS disk's, sorted by name; a GEOS file's size in the DOS disk's sectors), Copy -> and <- Copy; the file menu renames or deletes a file on the DOS disk. DOS 2.0S, 2.0D, 2.5 and MyDOS double-sided double density (1440 sectors); the data written first, the directory and the allocation table last, so a copy stopped or failed leaves the DOS disk as it was. Checked against atr's own check and dir2atr's MyDOS disks |
+| CVT Install | makes a convert file (`.cvt`, the C64 GEOS world's way of putting a GEOS file on the internet) that's on a GEOS disk as a plain file, an XMODEM download or a file DOS File Copy took off a DOS disk, into the GEOS program, desk accessory, font or document it holds, on the same disk (drive A or B); then offers to delete the `.cvt`. Written as the GEOS Store writes a download (common/cvt.c), so a failure leaves the disk as it was; the `$1A`s XMODEM's padding took off a file's end are put back |
 | FujiNet Epson | a printer driver: geoWrite, geoPaint and the rest print on FujiNet's printer (set to "Epson 80" on its web page, which makes a PDF) or an Epson FX-80 |
 
 They look like any GEOS program: the system font, GEOS's patterns, menus and dialog boxes. News, Weather and the
@@ -32,16 +33,19 @@ spells the rest in ASCII. Without the file the apps use the system font and plai
       common/              the same on every platform, a library (a program links the modules it calls):
                            FujiNet's commands (fujinet.c), N1: (net.c), HTTP (http.c), screen pieces (ui.c,
                            uiwrap.c, uilist.c, password.c), the shared settings "FujiNet Prefs" (prefs.c), a data
-                           file written (datafile.c), GEOS disk calls (disk.s)
+                           file written (datafile.c), a convert file written to the disk as it comes (cvt.c), GEOS
+                           disk calls (disk.s)
       transport/<platform> how the platform reaches FujiNet: fn_present(), fn_cmd(), and platform.h (device IDs,
                            free memory for downloads)
-      fconfig/ wifi/ news/ weather/ store/    the programs (atrexport/, atrimport/, filecopy/: the Atari Disk Tools)
+      fconfig/ wifi/ news/ weather/ store/    the programs (atrexport/, atrimport/, filecopy/: the Atari Disk Tools;
+                           cvtinst/: CVT Install)
       printer/             FujiNet Epson (epson.s); where its bytes go is transport/<platform>/prn.inc
       icons/               their file icons and Weather's pictures as text (tools/mkicon.py)
     platforms/<platform>/  the disk with GEOS and the programs, and tests in an emulator
     server/                the server (Python's standard library), its tests and deployment
     tools/                 mkicon.py, mkfont.py (FujiNet Fonts), calendar2000.py, geos-tnfsd.py (a folder as
-                           drive B), md2geowrite.py (a Markdown file as a geoWrite document, text only)
+                           drive B), md2geowrite.py (a Markdown file as a geoWrite document, text only),
+                           d64cvt.py (a C64 disk image's GEOS files as .cvt files; each script's --help)
 
 ## The Atari
 

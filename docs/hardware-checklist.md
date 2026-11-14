@@ -44,6 +44,7 @@ double-sided double density. On a FujiNet D2: first, then a real drive if there 
 ## 5. The terminal
 - [ ] Download a `.XEX` and an `.ATR` over XMODEM from a BBS; copy the `.XEX` to a DOS disk; export the `.ATR`
 - [ ] Send a file taken off a DOS disk back over XMODEM
+- [ ] Download a GEOS program as a `.cvt` over XMODEM; CVT Install lists it, installs it, it runs from DESK TOP
 
 ## Note for each problem
 The step, the disk (DOS, density, real drive or FujiNet), what the screen showed (a photo), the geos-tnfsd log
