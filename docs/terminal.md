@@ -571,6 +571,27 @@ drew them with its `fonts/vtibm.fnt`; the terminal now does too.
   menu's boxes and its ■ all as on a PC. In Intl it takes it for UTF-8 (its test character one column wide):
   shown in the nearest glyphs, ■ and a few others as ?.
 
+## Intl: Western Europe's letters (2026-11-14)
+
+The Intl set had only the user's language's letters (Polish, Czech, German); every other accented letter was shown
+without its accent. The font's upper half had 92 of its 128 glyphs blank in Intl, so they now hold Western
+Europe's letters, always, whatever the language:
+
+- **Which:** Latin-1's letters but Icelandic's Ð Þ ð þ (still D, P, d, p), and Œ œ Ÿ € ¡ ¿ « »: 66, for French,
+  Spanish, Italian, Portuguese, Catalan, Dutch, Danish, Norwegian, Swedish, German. £ ° ± · were VT100's line
+  drawing glyphs already. 26 glyphs left.
+- **Drawn:** Ice-T's IBM PC glyphs where code page 437 has the letter (34 of them, and ¡ ¿ « »: as ANSI shows
+  them), `font/west.txt` for the rest (28, drawn in their style: an accented capital 4 rows high under its accent,
+  as Ice-T's Ä and Ü; O 5). `tools/mkvtfont.py hi` builds the whole Intl set (512 bytes, record 5) and emu.c's
+  `latin1` table (each U+00A0-00FF's glyph number: a slot, an ASCII stand-in, or a line drawing glyph).
+- **With a language:** its letters (136-165, the high halves of pairs 8-37) are put over the set by `font_load`,
+  keeping the low halves (200-229: Western letters). A language's letter comes first (`uput`), so Czech's é is
+  Czech's. Typing them is still the language's (SELECT+key).
+- **Room:** record 2 +62 bytes (about 660 left), record 5 +470 (about 3.3K left), record 0 nothing.
+- **Tested** in atari800 + FujiNet-PC: French, Spanish, Portuguese, Danish, Swedish, German, Italian, Dutch, € £
+  « », every capital and small letter; the same as the PC build; and with Polish as the language, its letters and
+  the Western ones both.
+
 ## Later
 
 - Session capture to a text file, and paste from the GEOS text scrap.

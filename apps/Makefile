@@ -81,9 +81,10 @@ $(BUILD)/vtfont.s: term/font/vt.fnt ../tools/mkvtfont.py | $(BUILD)
 $(BUILD)/vtlang.h: term/font/lang.txt ../tools/mkvtlang.py | $(BUILD)
 	$(PYTHON) ../tools/mkvtlang.py $< $@
 
-# the font's upper half for each character set (record 5's lang.c): Ice-T's two-letter glyphs, its IBM PC font
-$(BUILD)/vthi.h: term/font/vtibm.fnt ../tools/mkvtfont.py | $(BUILD)
-	$(PYTHON) ../tools/mkvtfont.py hi $< $@
+# the font's upper half for each character set (record 5's lang.c): Ice-T's two-letter glyphs and Western Europe's
+# letters (its IBM PC font's, and term/font/west.txt's), its IBM PC font; and the Latin-1 letters' glyphs (emu.c)
+$(BUILD)/vthi.h: term/font/vtibm.fnt term/font/west.txt ../tools/mkvtfont.py | $(BUILD)
+	$(PYTHON) ../tools/mkvtfont.py hi term/font/vtibm.fnt term/font/west.txt $@
 
 TERM_SRC = term/screen.c term/screen.s term/shadow.s term/emucall.s $(BUILD)/vtfont.s
 
@@ -120,7 +121,7 @@ $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/scre
 	rm -f $(BUILD)/term/*.o
 	for f in $(TERM_REC1); do $(CL65) $(CFLAGS) -I term --code-name OVERLAY1 --rodata-name OVERLAY1 --bss-name FARBSS -c \
 	    -o $(BUILD)/term/$$(basename $$f).o $$f || exit 1; done
-	$(CL65) $(CFLAGS) -I term --code-name OVERLAY2 --rodata-name OVERLAY2 --bss-name FARBSS $(EMU_VT) -c \
+	$(CL65) $(CFLAGS) -I term -I $(BUILD) --code-name OVERLAY2 --rodata-name OVERLAY2 --bss-name FARBSS $(EMU_VT) -c \
 	    -o $(BUILD)/term/emu-vt.o term/emu.c
 	$(CL65) $(CFLAGS) -I term --code-name OVERLAY4 --rodata-name OVERLAY4 --bss-name FARBSS $(EMU_ADM) -c \
 	    -o $(BUILD)/term/emu-adm.o term/emu.c

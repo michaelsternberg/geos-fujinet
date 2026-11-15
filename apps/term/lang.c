@@ -10,7 +10,7 @@
  * or a language without letters of its own: none (lang_n 0), letters shown without their accents as before.
  *
  * The font's upper half (glyphs 128-255, screen.s's _vt_hi) is the session's character set's (font_load): for
- * UTF-8 hosts Ice-T's two-letter glyphs and the language's letters, for an ANSI BBS (code page 437) Ice-T's IBM PC
+ * UTF-8 hosts Ice-T's two-letter glyphs, Western Europe's letters and the language's, for an ANSI BBS (code page 437) Ice-T's IBM PC
  * glyphs (tools/mkvtfont.py: build/vthi.h). SELECT+key sends a letter in code page 437 then, or its plain letter
  * if it hasn't got it (lang_437).
  */
@@ -21,6 +21,7 @@
 #include "screen.h"
 #include "term.h"
 #include "vtlang.h"
+#define VT_HI_FONT                      /* (the two sets: tools/mkvtfont.py) */
 #include "vthi.h"
 #include "termprefs_icon.h"             /* (build/icons: icons/termprefs.txt) */
 #include "phonebook_icon.h"             /* (build/icons: icons/phonebook.txt) */
@@ -138,12 +139,11 @@ void font_load(void)
         memcpy(vt_hi, vt_ibm, sizeof(vt_ibm));
         return;
     }
-    memset(vt_hi, 0, sizeof(vt_ibm));
-    memcpy(vt_hi, vt_intl, VT_INTL_SIZE);
-    for (i = 0; i < lang_n; ++i) {      /* (their glyphs in the high nibbles of pairs 8 on: 136-165) */
-        p = vt_hi + (LANG_GLYPH - 128 + i) * 8;
+    memcpy(vt_hi, vt_intl, sizeof(vt_intl));
+    for (i = 0; i < lang_n; ++i) {      /* (their glyphs in the high nibbles of pairs 8 on: 136-165; the low ones */
+        p = vt_hi + (LANG_GLYPH - 128 + i) * 8;     /* Western Europe's letters) */
         for (r = 0; r < 8; ++r)
-            p[r] = lang_glyphs[lang_at + i][r] & 0xf0;
+            p[r] = (p[r] & 0x0f) | (lang_glyphs[lang_at + i][r] & 0xf0);
     }
 }
 

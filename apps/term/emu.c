@@ -394,21 +394,16 @@ static void adm_byte(unsigned char c)
 /* ---------------------------------------------------------------- UTF-8 (VT100) */
 
 /* A host with a UTF-8 locale sends UTF-8 whatever TERM says (apt's progress bar: U+2588...). A character is one cell,
-   in the nearest glyph the font has: box drawing as VT100's line drawing, blocks as an inverse space or the
-   checkerboard, accented Latin letters as the letter, typographic punctuation as ASCII; others ?, and ?? for those
-   beyond U+FFFF (emoji, which hosts take for two columns). Below: a byte as it is, or $80 | a letter of the line
+   in the nearest glyph the font has: the language's letters, Western Europe's (Latin-1's but Icelandic's, Œ œ Ÿ €
+   ¡ ¿ « »: the Intl set's, build/vthi.h's latin1), box drawing as VT100's line drawing, blocks as an inverse space
+   or the checkerboard, other accented Latin letters as the letter, typographic punctuation as ASCII; others ?, and
+   ?? for those beyond U+FFFF (emoji, which hosts take for two columns). Below: a byte as it is, or $80 | a letter of the line
    drawing set (VT100's ESC ( 0: ` a f g j k l m n q t u v w x y z { | } ~). */
 #define G(c) (0x80 | (c))
 static const char box[128] =            /* U+2500-257F */
     "qqxxqqxxqqxxllllkkkkmmmmjjjjttttttttuuuuuuuuwwwwwwwwvvvvvvvvnnnnnnnnnnnnnnnnqqxxqxlllkkkmmmjjjtttuuuwwwvvvnnnlkjm???qxqxqxqxqxqx";
-static const unsigned char latin1[96] = {   /* U+00A0-00FF */
-    ' ', '!', 'c', G('}'), '*', 'Y', '|', 'S', '"', 'c', 'a', '<', '-', '-', 'r', '-',
-    G('f'), G('g'), '2', '3', '\'', 'u', 'P', G('~'), ',', '1', 'o', '>', '?', '?', '?', '?',
-    'A', 'A', 'A', 'A', 'A', 'A', 'A', 'C', 'E', 'E', 'E', 'E', 'I', 'I', 'I', 'I',
-    'D', 'N', 'O', 'O', 'O', 'O', 'O', 'x', 'O', 'U', 'U', 'U', 'U', 'Y', 'P', 's',
-    'a', 'a', 'a', 'a', 'a', 'a', 'a', 'c', 'e', 'e', 'e', 'e', 'i', 'i', 'i', 'i',
-    'd', 'n', 'o', 'o', 'o', 'o', 'o', '/', 'o', 'u', 'u', 'u', 'u', 'y', 'p', 'y'
-};
+#define VT_HI_LATIN1                    /* (U+00A0-00FF: each one's glyph, tools/mkvtfont.py) */
+#include "vthi.h"
 static unsigned char u_need, u_big;     /* continuation bytes to come; past U+FFFF */
 static unsigned u_cp;
 
@@ -421,10 +416,12 @@ static void uput(unsigned cp)
             put_glyph(LANG_GLYPH + c);
             return;
         }
+    if (cp >= 0xa0 && cp < 0x100) {
+        put_glyph(latin1[cp - 0xa0]);
+        return;
+    }
     c = '?';
-    if (cp >= 0xa0 && cp < 0x100)
-        c = latin1[cp - 0xa0];
-    else if (cp >= 0x2500 && cp < 0x2580)
+    if (cp >= 0x2500 && cp < 0x2580)
         c = G(box[cp - 0x2500]);
     else if (cp >= 0x2588 && cp < 0x258c) {     /* full and nearly full blocks: an inverse space */
         c = ' ';
@@ -447,7 +444,10 @@ static void uput(unsigned cp)
         case 0x203a: case 0x2192: case 0x25b6: c = '>'; break;
         case 0x2191: case 0x25b2: c = '^'; break;
         case 0x2193: case 0x25bc: c = 'v'; break;
-        case 0x20ac: c = 'E'; break;
+        case 0x0152: c = GL_OE; goto glyph;
+        case 0x0153: c = GL_oe; goto glyph;
+        case 0x0178: c = GL_Ydiaer; goto glyph;
+        case 0x20ac: c = GL_EURO; goto glyph;
         case 0x2122: c = 'T'; break;
         case 0x2260: c = G('|'); break;
         case 0x2264: c = G('y'); break;
@@ -458,6 +458,7 @@ static void uput(unsigned cp)
         }
     if (c & 0x80)
         c = vt_gfx[(c & 0x7f) - 95];
+glyph:
     put_glyph(c);
     cur_attr = a;
 }
