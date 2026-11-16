@@ -21,10 +21,12 @@ ATR        = $(BUILD)/GEOS_FUJINET.ATR
 # build/CALENDAR.CVT, its years 20xx (../../tools/calendar2000.py). Games, calculators and the other desk
 # accessories are in the GEOS Store (SAMPLES); not the C64's MPS-803 driver (it prints through the C64's serial
 # bus): FujiNet Epson is the disk's printer. cvt/COMMODOR.CVT: the Commodore font (10 point, every character 8
-# pixels wide: geoWrite's monospaced font), from the GEOS Applications disk (../../tools/d64cvt.py extract)
+# pixels wide: geoWrite's monospaced font), from the GEOS Applications disk (../../tools/d64cvt.py extract).
+# cvt/GEOWRITE.CVT: geoWrite for the Atari (ramdisk/cvt-320k's) with its pictures printed right across the line,
+# from geowrite-atari's fix/picture-print (drawPrintedPicture): make; make cvt; build/en/geoWrite.cvt
 BASE       = $(GEOS_ATARI)/ramdisk/cvt-320k
-DISK_CVT   = $(addprefix $(BASE)/,DESKTOP.cvt geoWrite-patched-for-Atari.cvt GEODEX.CVT TEXT_MAN.CVT \
-             CALIFORN.CVT ROMA.CVT DWINELLE.CVT UNIVERSI.CVT) cvt/COMMODOR.CVT
+DISK_CVT   = $(addprefix $(BASE)/,DESKTOP.cvt GEODEX.CVT TEXT_MAN.CVT \
+             CALIFORN.CVT ROMA.CVT DWINELLE.CVT UNIVERSI.CVT) cvt/GEOWRITE.CVT cvt/COMMODOR.CVT
 NOTEPAD    = $(BASE)/NotePad 2.0.cvt
 CALENDAR   = $(BUILD)/CALENDAR.CVT
 # the GEOS Store's programs besides the apps (packages.toml in the packages folder: their categories and
