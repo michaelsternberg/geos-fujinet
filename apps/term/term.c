@@ -487,8 +487,10 @@ blink:
 /* Too close (less than 3 steps apart), the text and the background (and GEOS's menus and dialog boxes, in the same
    colours) can't be read: the text is moved 4 steps away then. The pointer (player 0, peach at start-up: lost on some
    backgrounds) is the background's colour XOR $88: half the brightness range away from it, and the hue across the
-   colour wheel. */
+   colour wheel. The text prompt (player 1, GEOS's dark green: a dialog's text field, the XMODEM file's name) the
+   same. */
 #define COLPM0 (*(volatile unsigned char *)0xd012)
+#define COLPM1 (*(volatile unsigned char *)0xd013)
 
 static unsigned char too_close(unsigned char a, unsigned char b)
 {
@@ -499,7 +501,7 @@ static unsigned char too_close(unsigned char a, unsigned char b)
 void set_colors(unsigned char bg, unsigned char fg)
 {
     scr_color(bg, fg);
-    COLPM0 = bg ^ 0x88;
+    COLPM1 = COLPM0 = bg ^ 0x88;
 }
 
 void show_colors(const opts_t *o)
@@ -768,7 +770,8 @@ static void quit(void)
     if (!suspended)
         scr_close();
     scr_color(0x9a, 0x94);
-    COLPM0 = 0x3c;                      /* (GEOS's pointer colour) */
+    COLPM0 = 0x3c;                      /* (GEOS's pointer and text prompt colours) */
+    COLPM1 = 0xc4;
     EnterDeskTop();
 }
 
