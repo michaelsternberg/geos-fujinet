@@ -178,7 +178,63 @@ class TnfsdTest(unittest.TestCase):
         vol = geosimg.Volume.format(geosimg.DEFAULT_TRACKS, "T")
         self.assertEqual(vol.add_cvt(cvt)[0], "Roma")       # a GEOS file again
         self.assertEqual(vol.check(), [])
-        self.assertEqual(sorted(os.listdir(self.dir)), ["CALIFORN.CVT", "GEOTILE.CVT", "Roma.cvt"])  # nothing else
+        self.assertEqual(sorted(f for f in os.listdir(self.dir) if f != tnfsd.ORDER),
+                         ["CALIFORN.CVT", "GEOTILE.CVT", "Roma.cvt"])       # nothing else
+
+    @staticmethod
+    def move(v, name, ts, k):
+        """DESK TOP moving an icon: its entry into slot k of directory block ts, its old slot cleared"""
+        old, off, e = v.find(name)
+        b = v.block(*old)
+        b[off:off + geosimg.DIR_ENTRY_LEN] = bytes(geosimg.DIR_ENTRY_LEN)
+        v.put(*old, b)
+        b = v.block(*ts)
+        at = geosimg.FRST_FILE_ENTRY + k * geosimg.ENTRY_SPACING
+        b[at:at + geosimg.DIR_ENTRY_LEN] = e
+        v.put(*ts, b)
+
+    def test_moved_icons_stay_where_they_are_after_a_rebuild(self):
+        def change(v):
+            self.move(v, "GeoTile", (1, 1), 5)
+            self.move(v, "California", v.border_block(), 2)
+        self.geos_writes(change)
+        self.assertTrue(self.disk.write_back())
+        self.assertIn(tnfsd.ORDER, os.listdir(self.dir))
+        shutil.copy(os.path.join(CVT, "ROMA.CVT"), self.dir)       # the folder changes: a rebuild
+        self.disk.build()
+        vol = self.disk.volume()
+        self.assertEqual(vol.layout()["pages"], [["Roma", None, None, None, None, "GeoTile", None, None]])
+        self.assertEqual(vol.layout()["border"], [None, None, "California", None, None, None, None, None])
+        self.assertEqual(vol.check(), [])
+
+    def test_order_of_many_pages(self):
+        for f in sorted(os.listdir(CVT))[:20]:
+            shutil.copy(os.path.join(CVT, f), self.dir)
+        self.disk.build()
+        vol = self.disk.volume()
+        blocks = list(vol.dir_blocks())
+        self.assertGreater(len(blocks), 2)
+        self.assertEqual({t for t, _ in blocks}, {1})           # the directory on track 1, as DESK TOP has it
+        first = vol.layout()["pages"][0][0]
+        self.geos_writes(lambda v: self.move(v, first, blocks[2], 7))
+        self.assertTrue(self.disk.write_back())
+        self.disk.build()
+        pages = self.disk.volume().layout()["pages"]
+        self.assertEqual(pages[0][0], None)
+        self.assertEqual(pages[2][7], first)
+        self.assertEqual(self.disk.volume().check(), [])
+
+    def test_directory_off_track_1_is_a_problem(self):
+        vol = geosimg.Volume.format(geosimg.DEFAULT_TRACKS, "T")
+        new = vol.alloc()                                       # a block of track 2: as an old geosimg did
+        b = vol.block(1, 1)
+        b[0:2] = bytes(new)
+        vol.put(1, 1, b)
+        empty = bytearray(256)
+        empty[1] = 0xff
+        vol.put(*new, empty)
+        vol.update_free()
+        self.assertEqual(vol.check(), [f"directory block {new} isn't on track 1: DESK TOP writes it to (1,{new[1]})"])
 
     def test_geos_deletes_a_file(self):
         self.geos_writes(lambda v: v.delete("GeoTile"))

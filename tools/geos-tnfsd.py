@@ -40,6 +40,10 @@ waiting in a dialog, or one that stopped), that's logged, with what's wrong, and
 .geos-trash/drive-B-<time>-unfinished.atr; the folder is still watched, and its changes are read in once GEOS
 has finished.
 
+Where DESK TOP shows each file (its page and place, or the border) is kept: when GEOS has changed it (an icon
+moved), it's written to .geos-tnfsd-order.json in the folder, and each build puts the files back there; new files
+take the first free places, as GEOS gives them.
+
 Restarting geos-tnfsd (Ctrl+C, or kill) keeps FujiNet's connection: it's saved in .geos-tnfsd-sessions.json
 when the server stops and taken up when it starts, so the Atari carries on without a reboot (open drive B again
 on DESK TOP: it's built afresh). A connection from before a start without that file (the server was killed
@@ -78,6 +82,7 @@ S_IFDIR, S_IFREG = 0o040000, 0o100000
 
 TRASH = ".geos-trash"
 STATE = ".geos-tnfsd-sessions.json"     # FujiNet's connections when the server stopped: taken up again on a start
+ORDER = ".geos-tnfsd-order.json"        # where DESK TOP shows each file (pages, border), as GEOS last left it
 STUCK = 60.0                            # seconds drive B can stay half-written (GEOS idle) before that's reported
 UNSAFE = set('/\\:*?"<>|')
 
@@ -166,6 +171,7 @@ class Disk:
         self.dirty = False          # GEOS wrote since the last write-back
         self.lastwrite = 0.0        # time.monotonic() of GEOS's last write
         self.problems = []          # what the last write-back found wrong with the disk (it waited)
+        self.layout = None          # the pages and border as last built or saved (ORDER)
         self.build()
 
     def scan(self):
@@ -209,6 +215,12 @@ class Disk:
                 added.append(f"{name} ({blocks})")
             except (OSError, geosimg.GeosError) as e:
                 skipped.append(f"{fn}: {e}")
+        order = self.read_order()
+        if order:
+            try:
+                vol.arrange(order.get("pages", []), order.get("border", []))
+            except (geosimg.GeosError, TypeError) as e:
+                self.log(f"{ORDER}: {e} (files in alphabetical order)")
         vol.set_header_field(geosimg.OFF_BIG_SERIAL, self.serial)
         last = self.first + self.tracks * 256 - 1
         image = bytearray(geosimg.atr_offset(self.first))
@@ -218,6 +230,7 @@ class Disk:
             self.image = image
             self.files = files
             self.known = known
+            self.layout = vol.layout()
             self.dirty = False
             self.fresh = self.stale = False
             self.mtime = int(time.time())
@@ -293,6 +306,9 @@ class Disk:
                 if self.trash(fn):
                     trashed.append(f"{name} ({fn})")
                     touched.add(fn)
+            layout = vol.layout()
+            if layout != self.layout:
+                self.write_order(layout)
             now = {f[0]: f for f in self.scan()}
             # written by us: not a change to read in; only those (another change to the folder meanwhile stays one)
             files = [f for f in (self.files or []) if f[0] not in touched]
@@ -304,6 +320,30 @@ class Disk:
         for x in trashed:
             self.log(f"deleted on the Atari, moved to {TRASH}/: {x}")
         return True
+
+    def read_order(self):
+        """The pages and border from ORDER, or None"""
+        try:
+            with open(os.path.join(self.folder, ORDER)) as f:
+                order = json.load(f)
+            if isinstance(order, dict) and isinstance(order.get("pages", []), list):
+                return order
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as e:
+            self.log(f"{ORDER}: {e} (files in alphabetical order)")
+        return None
+
+    def write_order(self, layout):
+        """The pages and border as GEOS left them, for the next build (a restart, the folder changed)"""
+        tmp = os.path.join(self.folder, ORDER + ".tmp")
+        try:
+            with open(tmp, "w") as f:
+                json.dump(layout, f, indent=1)
+            os.replace(tmp, os.path.join(self.folder, ORDER))
+            self.layout = layout
+        except OSError as e:
+            self.log(f"{ORDER}: {e}")
 
     def keep_aside(self):
         """GEOS wrote from an earlier view: nothing to the folder; the image as it left it into the trash, and drive
