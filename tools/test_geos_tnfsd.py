@@ -236,6 +236,37 @@ class TnfsdTest(unittest.TestCase):
         vol.update_free()
         self.assertEqual(vol.check(), [f"directory block {new} isn't on track 1: DESK TOP writes it to (1,{new[1]})"])
 
+    def test_repack_puts_the_directory_on_track_1(self):
+        vol = geosimg.Volume.format(geosimg.DEFAULT_TRACKS, "OLD", 0x4321)
+        vol.cursor = 0
+        for f in sorted(os.listdir(CVT))[:12]:
+            vol.add_cvt(read(os.path.join(CVT, f)))
+        old = list(vol.dir_blocks())[1]                         # page 2 moved off track 1, as an old geosimg had it
+        new = vol.alloc()
+        vol.put(*new, vol.block(*old))
+        vol.set_free(vol.index(*old), True)
+        b = vol.block(1, 1)
+        b[0:2] = bytes(new)
+        vol.put(1, 1, b)
+        self.move(vol, sorted(vol.layout()["pages"][0])[-1], vol.border_block(), 4)
+        vol.update_free()
+        self.assertEqual(len(vol.check()), 1)
+        layout = vol.layout()
+        re = geosimg.repack(vol)
+        self.assertEqual(re.check(), [])
+        self.assertEqual({t for t, _ in re.dir_blocks()}, {1})
+        self.assertEqual(re.layout(), layout)
+        self.assertEqual(re.get_header_field(geosimg.OFF_BIG_VOLID), 0x4321)
+        self.assertEqual(re.get_header_field(geosimg.OFF_BIG_SERIAL), 1)
+
+    def test_repack_refuses_a_damaged_disk(self):
+        vol = self.disk.volume()
+        _, off, e = vol.find("GeoTile")
+        vol.set_free(vol.index(e[geosimg.OFF_DE_TR_SC], e[geosimg.OFF_DE_TR_SC + 1]), True)
+        vol.update_free()
+        with self.assertRaises(geosimg.GeosError):
+            geosimg.repack(vol)
+
     def test_geos_deletes_a_file(self):
         self.geos_writes(lambda v: v.delete("GeoTile"))
         self.assertTrue(self.disk.write_back())
