@@ -10,7 +10,7 @@ FN_SERVER  ?= N:HTTP://localhost:8089
 PYTHON     ?= python3
 
 APPS_DIR   = ../../apps
-APPS       = fconfig config wifi headlines weather store
+APPS       = fconfig config wifi headlines scores weather store
 APP_CVT    = $(foreach a,$(APPS),$(APPS_DIR)/build/atari/$(a).cvt) $(APPS_DIR)/build/atari/epson.cvt \
              $(APPS_DIR)/build/atari/fonts.cvt
 XEX        = $(GEOS_ATARI)/build/atari_130_bigsio/GEOS_BIGSIO.XEX

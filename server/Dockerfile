@@ -5,7 +5,7 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin geosnet
 WORKDIR /srv
 COPY geosnet ./geosnet
-COPY serve.py feeds.toml ./
+COPY serve.py feeds.toml leagues.toml ./
 COPY packages ./packages
 USER geosnet
 EXPOSE 8080

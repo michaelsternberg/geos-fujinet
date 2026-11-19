@@ -24,7 +24,7 @@ ICONS     = build/icons
 # Headlines' and Weather's fonts, a language's letters with accents each (common/font.c): "FujiNet Fonts", made from
 # GEOS's system font in geos-atari's kernal (the same on every GEOS) by ../tools/mkfont.py: no copy kept here
 GEOS_ATARI ?= ../../geos-atari
-APPS      = fconfig config wifi headlines weather store atrexport atrimport filecopy cvtinst
+APPS      = fconfig config wifi headlines scores weather store atrexport atrimport filecopy cvtinst
 # apps/common as a library: a program gets only the modules it uses (the list, the prefs, the fonts, the Text Scrap,
 # the password dialog...). memset.s is linked as it is: cc65's GEOS memset is GEOS's FillRam, which takes memset's
 # arguments wrongly (a wrong destination, a byte left on the C stack), and this one must win over it

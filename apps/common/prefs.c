@@ -36,6 +36,7 @@ static const entry entries[] = {
     { "lat", prefs.lat, sizeof(prefs.lat) },
     { "lon", prefs.lon, sizeof(prefs.lon) },
     { "headlines", prefs.headlines, sizeof(prefs.headlines) },
+    { "scores", prefs.scores, sizeof(prefs.scores) },
     { "store", prefs.store, sizeof(prefs.store) },
 };
 #define NENTRIES (sizeof(entries) / sizeof(entries[0]))

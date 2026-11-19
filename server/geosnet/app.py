@@ -1,9 +1,11 @@
-"""The HTTP server for the GEOS FujiNet apps (Headlines, Weather, GEOS Store).
+"""The HTTP server for the GEOS FujiNet apps (Headlines, Weather, Scores, GEOS Store).
 
     GET /v1/ping                                    OK|1
     GET /v1/headlines?src=bbc&region=uk&lang=en&n=15     headlines.py
     GET /v1/geo?q=Paris&lang=en                     weather.py: places
     GET /v1/weather?lat=48.85&lon=2.35&name=Paris&region=eu&temp=c&wind=kmh&clock=24&datefmt=dmy.&lang=fr
+    GET /v1/scores?league=nhl&region=us             scores.py: a league's games (and the region's in season)
+    GET /v1/game?league=nhl&id=401892728&region=us  scores.py: a game's line score, scoring, leaders
     GET /v1/index?platform=atari                    packages.py (the platform's programs, packages/<platform>/)
     GET /v1/pkg/<file>.cvt?platform=atari           a package
 
@@ -13,6 +15,7 @@ When an upstream source fails, the last answer it gave for that URL is served if
 says when it was made: "updated ..."), and the failure is logged (its error, never the URL: it has places in it).
 """
 
+import gzip
 import http.server
 import os
 import re
@@ -22,7 +25,7 @@ import tomllib
 import urllib.parse
 import urllib.request
 
-from . import charset, headlines, regional, weather
+from . import charset, headlines, regional, scores, weather
 from .packages import Packages
 from .text import record
 
@@ -80,13 +83,18 @@ def place_name(raw, lang):
 def web_fetch(url, timeout=10):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+        data = r.read()
+    if data[:2] == b"\x1f\x8b":     # gzip, asked for or not (ESPN's API)
+        data = gzip.decompress(data)
+    return data
 
 
 class Service:
-    def __init__(self, feeds_path, packages_dir, fetch=web_fetch, ttl=600):
+    def __init__(self, feeds_path, packages_dir, fetch=web_fetch, ttl=600, leagues_path=None):
         with open(feeds_path, "rb") as f:
             self.feeds = tomllib.load(f).get("feed", [])
+        leagues_path = leagues_path or os.path.join(os.path.dirname(feeds_path), "leagues.toml")
+        self.leagues = scores.load_leagues(leagues_path) if os.path.exists(leagues_path) else []
         self.packages_dir = packages_dir
         self.platforms = {}
         self.cache = Cache(ttl)
@@ -103,8 +111,8 @@ class Service:
             self.platforms[platform] = Packages(folder)
         return self.platforms[platform]
 
-    def fetch(self, url):
-        return self.cache.get(url, lambda: self.raw_fetch(url))
+    def fetch(self, url, ttl=None):
+        return self.cache.get(url, lambda: self.raw_fetch(url), ttl)
 
     def handle(self, path, query):
         """(status, content type, body bytes) for a GET."""
@@ -122,6 +130,10 @@ class Service:
             if path == "/v1/headlines":
                 n = max(1, min(20, int(one("n", "15") or 15)))
                 body = headlines.headlines_response(self.fetch, self.feeds, one("src"), s, n)
+            elif path == "/v1/scores":
+                body = scores.scores_response(self.fetch, self.leagues, one("league"), s)
+            elif path == "/v1/game":
+                body = scores.game_response(self.fetch, self.leagues, one("league"), one("id"), s)
             elif path == "/v1/geo":
                 body = weather.geo_response(self.fetch, one("q"), s)
             elif path == "/v1/weather":

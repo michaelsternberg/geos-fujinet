@@ -1,7 +1,7 @@
 # The GEOS FujiNet apps' server
 
-Headlines, Weather and the GEOS Store (../apps) ask this server, not the news sites and weather services
-themselves: it fetches the feeds and Open-Meteo, and answers the 6502 with short ASCII lines it can show as they
+Headlines, Weather, Scores and the GEOS Store (../apps) ask this server, not the news sites, weather and sports
+services themselves: it fetches the feeds, Open-Meteo and ESPN, and answers the 6502 with short ASCII lines it can show as they
 are. A feed or API that changes is then fixed here, not on every Atari's disk.
 
 Python 3.11 or later, its standard library only.
@@ -20,6 +20,8 @@ fields separated by `|` (`geosnet/app.py`):
 | `GET /v1/headlines?src=bbc&n=15&<settings>` | `HEADLINES\|1`, `SRC\|id\|name` (the region's sources), `FEED\|id\|name\|updated`, `ITEM\|headline\|when\|summary` |
 | `GET /v1/geo?q=Paris&lang=en` | `GEO\|1`, `PLACE\|lat\|lon\|name, region, country` |
 | `GET /v1/weather?lat=..&lon=..&name=..[&days=N]&<settings>` | `WX\|1`, `LOC`, `NOW\|icon\|temp\|desc\|feels\|wind (from where, e.g. NW)\|humidity\|updated`, `GUST\|gusts`, `DAY\|icon\|day\|high\|low\|desc\|precip\|chance` for N days from today (at most 16; without `days` the 3 after today, as Weather 1.0 asks) |
+| `GET /v1/scores?league=nhl&<settings>` | `SCORES\|1`, `LG\|id\|name\|games` (the region's leagues in season), `LEAGUE\|id\|name\|updated\|time zone`, `DAY\|date`, `G\|game id\|team\|score\|@, v or -\|score\|team\|status`: the one league's games only |
+| `GET /v1/game?league=nhl&id=<game id>&<settings>` | `GAME\|1`, `HEAD\|team\|score\|sep\|score\|team\|status\|when`, `COLS` and `ROW`s (the line score), `SEC\|heading` and its `TXT\|line`s (scoring, leaders, where) |
 | `GET /v1/index?platform=atari` | `INDEX\|1`, `PKG\|file\|name\|class\|blocks\|category\|description` |
 | `GET /v1/pkg/<file>.cvt?platform=atari` | a GEOS convert file |
 
@@ -45,6 +47,16 @@ Weather app sends back (`name=`) comes in those codes too, or in UTF-8 from a br
 `feeds.toml`: per region and language (the Headlines app's "edition"), RSS 2.0, RSS 1.0 or Atom; tech news
 (Ars Technica, Hackaday) in every region. Only headlines, the feeds' own short summaries, the source and the time
 are shown, no article text.
+
+## Scores
+
+`leagues.toml`: per region, from ESPN's public site API (`site.api.espn.com`, no key, but unofficial: it can change
+without notice, and its terms are unclear). A league is offered only while it has games around today: a day's
+league (NBA, NHL, MLB) its last game day's results and today's games (or the next day's); football (soccer) the
+matchdays from 3 days ago to 5 ahead; a weekly one (NFL, the UEFA cups) its current list and the last 3 days'
+results. Times are in the region's time zone (ET, UK, CET: zoneinfo, or a fixed offset without it). Only the
+league asked for is sent, so another league's results stay unseen; the menu has its name and number of games.
+No Polish or Czech league: ESPN has none.
 
 ## Weather
 
@@ -76,5 +88,5 @@ one request.
     fly deploy
     fly scale count 2 --region iad,ams
 
-Then build the disk for that server: `make -C platforms/atari FN_SERVER=N:HTTPS://<app>.fly.dev`. Headlines, Weather and the
+Then build the disk for that server: `make -C platforms/atari FN_SERVER=N:HTTPS://<app>.fly.dev`. Headlines, Weather, Scores and the
 GEOS Store also have "options", "server..." to change it (kept in FujiNet Prefs).

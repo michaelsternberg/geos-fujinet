@@ -1,0 +1,8 @@
+; Scores for GEOS: a league's games and scores through FujiNet, one league at a time
+
+HEADER APPLICATION "Scores" "Scores" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "Scores of the leagues in season in North America and Europe, one league at a time. Data: ESPN."
+icon "build/icons/scores.raw"
+}

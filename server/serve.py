@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Server for the GEOS FujiNet apps (Headlines, Weather, GEOS Store), Python's standard library only.
+"""Server for the GEOS FujiNet apps (Headlines, Weather, Scores, GEOS Store), Python's standard library only.
 
     python3 server/serve.py [--host 0.0.0.0] [--port 8080] [--feeds server/feeds.toml] [--packages server/packages]
 

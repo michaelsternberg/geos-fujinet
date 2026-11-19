@@ -1,4 +1,4 @@
-"""Tests of the GEOS apps' server: regional formats, transliteration, feeds, weather, packages.
+"""Tests of the GEOS apps' server: regional formats, transliteration, feeds, weather, scores, packages.
 
     python3 -m unittest discover -s server/tests
 """
@@ -12,7 +12,7 @@ import unittest
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from geosnet import app, charset, headlines, packages, regional, text, weather  # noqa: E402
+from geosnet import app, charset, headlines, packages, regional, scores, text, weather  # noqa: E402
 
 RSS = b"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel><title>Test</title>
@@ -274,6 +274,109 @@ def make_cvt(name, klass, info, data, vlir=False):
         recs[0:4] = bytes([2, 100, 1, 50])
         return bytes(entry + header + recs + bytes(3 * 254))
     return bytes(entry + header + data)
+
+
+def _team(tid, abbr, name, side, score, lines=()):
+    return {"homeAway": side, "score": score, "team": {"id": tid, "abbreviation": abbr, "displayName": name},
+            "linescores": [{"displayValue": str(v)} for v in lines]}
+
+
+def _event(eid, date, state, detail, away, home):
+    return {"id": eid, "date": date,
+            "status": {"type": {"state": state, "name": "STATUS_SCHEDULED" if state == "pre" else "STATUS_FINAL",
+                                "shortDetail": detail, "detail": detail}},
+            "competitions": [{"competitors": [home, away]}]}
+
+
+class TestScores(unittest.TestCase):
+    """ESPN's answers made up, for a day-by-day league (NHL), a matchday one (soccer) and a weekly one (NFL)"""
+    NOW = datetime.datetime(2026, 11, 18, 23, 0, tzinfo=datetime.timezone.utc)     # 18:00 in New York
+
+    def setUp(self):
+        nhl = scores.API + "hockey/nhl/scoreboard"
+        epl = scores.API + "soccer/eng.1/scoreboard"
+        nfl = scores.API + "football/nfl/scoreboard"
+        mlb = scores.API + "baseball/mlb/scoreboard"
+        bos, la = _team("1", "BOS", "Boston Bruins", "home", "0"), _team("8", "LA", "Los Angeles Kings", "away", "3")
+        self.answers = {
+            nhl: {"leagues": [{"calendarType": "day", "calendar": ["2026-11-17T08:00Z", "2026-11-18T08:00Z"]}],
+                  "day": {"date": "2026-11-18"},
+                  "events": [_event("2", "2026-11-19T00:00Z", "pre", "11/18 - 7:00 PM EST",
+                                    _team("8", "LA", "", "away", "0"), _team("1", "BOS", "", "home", "0"))]},
+            nhl + "?dates=20261117": {"events": [_event("1", "2026-11-18T00:00Z", "post", "Final", la, bos)]},
+            epl: {"leagues": [{"calendarType": "day", "calendar": ["2026-11-08T08:00Z", "2026-11-21T08:00Z"]}],
+                  "events": []},
+            epl + "?dates=20261121": {"events": [_event("5", "2026-11-21T15:00Z", "pre", "Sat",
+                                                       _team("3", "FUL", "", "away", "0"),
+                                                       _team("4", "MNC", "", "home", "0"))]},
+            nfl: {"leagues": [{"calendarType": "list"}],
+                  "events": [_event("7", "2026-11-20T01:15Z", "pre", "Thu", _team("5", "IND", "", "away", "0"),
+                                    _team("6", "HOU", "", "home", "0"))]},
+            nfl + "?dates=20261116": {"events": [_event("6", "2026-11-17T01:15Z", "post", "Final",
+                                                       _team("9", "CIN", "", "away", "20"),
+                                                       _team("10", "WSH", "", "home", "17"))]},
+            mlb: {"leagues": [{"calendarType": "day", "calendar": ["2026-10-28T07:00Z"]}], "events": []},
+            scores.API + "hockey/nhl/summary?event=1": {
+                "header": {"competitions": [{"date": "2026-11-18T00:00Z", "status": {"type": {
+                    "state": "post", "shortDetail": "Final"}},
+                    "competitors": [_team("1", "BOS", "Boston Bruins", "home", "0", (0, 0, 0)),
+                                    _team("8", "LA", "Los Angeles Kings", "away", "3", (1, 1, 1))]}]},
+                "plays": [{"scoringPlay": True, "period": {"number": 1}, "clock": {"displayValue": "15:46"},
+                           "team": {"id": "8"}, "text": "Mats Zuccarello Goal (2) Wrist Shot"},
+                          {"scoringPlay": False, "text": "Faceoff"}],
+                "gameInfo": {"venue": {"fullName": "TD Garden"}}},
+        }
+        self.leagues = [
+            {"id": "nhl", "name": "NHL", "path": "hockey/nhl", "sport": "hockey", "kind": "na", "regions": ["us"],
+             "order": 30},
+            {"id": "mlb", "name": "MLB", "path": "baseball/mlb", "sport": "baseball", "kind": "na",
+             "regions": ["us"], "order": 40},
+            {"id": "nfl", "name": "NFL", "path": "football/nfl", "sport": "football", "kind": "na",
+             "regions": ["us"], "order": 10},
+            {"id": "epl", "name": "Premier League", "path": "soccer/eng.1", "sport": "soccer", "kind": "soccer",
+             "regions": ["uk", "us"], "order": 60},
+        ]
+
+    def fetch(self, url, ttl=None):
+        if url not in self.answers:
+            return json.dumps({"code": 400}).encode()
+        return json.dumps(self.answers[url]).encode()
+
+    def test_menu_has_leagues_in_season_with_counts_only(self):
+        body = scores.scores_response(self.fetch, self.leagues, "nhl", regional.settings(q(region="us")), self.NOW)
+        lines = body.splitlines()
+        self.assertEqual([ln for ln in lines if ln.startswith("LG|")],
+                         ["LG|nfl|NFL|2", "LG|nhl|NHL|2", "LG|epl|Premier League|1"])    # no MLB: out of season
+        self.assertIn("LEAGUE|nhl|NHL|11/18 6:00 PM|ET", lines)
+        # only the NHL's games: the other leagues' scores aren't sent
+        self.assertFalse([ln for ln in lines if "CIN" in ln or "MNC" in ln])
+
+    def test_day_league_yesterday_and_today(self):
+        body = scores.scores_response(self.fetch, self.leagues, "nhl", regional.settings(q(region="us")), self.NOW)
+        games = body.splitlines()[body.splitlines().index("LEAGUE|nhl|NHL|11/18 6:00 PM|ET") + 1:]
+        self.assertEqual(games, ["DAY|Tue 11/17", "G|1|LA|3|-|0|BOS|Final",
+                                 "DAY|Wed 11/18", "G|2|LA||@||BOS|7:00 PM"])
+
+    def test_soccer_home_first_and_weekly_league_with_last_days(self):
+        uk = scores.scores_response(self.fetch, self.leagues, "epl", regional.settings(q(region="uk")), self.NOW)
+        self.assertIn("G|5|MNC||v||FUL|15:00", uk.splitlines())
+        us = scores.scores_response(self.fetch, self.leagues, "nfl", regional.settings(q(region="us")), self.NOW)
+        self.assertIn("G|6|CIN|20|-|17|WSH|Final", us.splitlines())     # last Monday's, the list moved on
+        self.assertIn("G|7|IND||@||HOU|8:15 PM", us.splitlines())
+
+    def test_unknown_league_gives_the_first(self):
+        body = scores.scores_response(self.fetch, self.leagues, "xyz", regional.settings(q(region="us")), self.NOW)
+        self.assertIn("LEAGUE|nfl|NFL|11/18 6:00 PM|ET", body.splitlines())
+
+    def test_game_page(self):
+        body = scores.game_response(self.fetch, self.leagues, "nhl", "1", regional.settings(q(region="us")),
+                                    self.NOW)
+        self.assertEqual(body.splitlines(), [
+            "GAME|1", "HEAD|Los Angeles Kings|3|-|0|Boston Bruins|Final|Tue 11/17 7:00 PM ET",
+            "COLS||1|2|3|T", "ROW|LA|1|1|1|3", "ROW|BOS|0|0|0|0",
+            "SEC|Scoring", "TXT|1st 15:46 LA Mats Zuccarello Goal (2) Wrist Shot", "SEC|Where", "TXT|TD Garden"])
+        with self.assertRaises(ValueError):
+            scores.game_response(self.fetch, self.leagues, "nhl", "1;x", regional.settings(q(region="us")))
 
 
 class TestPackages(unittest.TestCase):

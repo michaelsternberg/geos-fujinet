@@ -1,0 +1,149 @@
+# Leagues for the GEOS Scores app, per region (us, ca, uk, eu, or all). The scores come from ESPN's public site API
+# (site.api.espn.com/apis/site/v2/sports/<path>/scoreboard and /summary: no key, but unofficial, so it can change).
+# kind: how a game is shown: "na" (North American sports) away team first, "away @ home"; "soccer" home team first,
+# "home v away". order: lower first in the app's league menu. A league is only offered while it has games in the
+# days around today: the menu has the ones in season.
+
+[[league]]
+id = "nfl"
+name = "NFL"
+path = "football/nfl"
+sport = "football"
+kind = "na"
+regions = ["us", "ca"]
+order = 10
+
+[[league]]
+id = "nba"
+name = "NBA"
+path = "basketball/nba"
+sport = "basketball"
+kind = "na"
+regions = ["us", "ca"]
+order = 20
+
+[[league]]
+id = "nhl"
+name = "NHL"
+path = "hockey/nhl"
+sport = "hockey"
+kind = "na"
+regions = ["us", "ca"]
+order = 30
+
+[[league]]
+id = "mlb"
+name = "MLB"
+path = "baseball/mlb"
+sport = "baseball"
+kind = "na"
+regions = ["us", "ca"]
+order = 40
+
+[[league]]
+id = "mls"
+name = "MLS"
+path = "soccer/usa.1"
+sport = "soccer"
+kind = "soccer"
+regions = ["us", "ca"]
+order = 50
+
+[[league]]
+id = "cfl"
+name = "CFL"
+path = "football/cfl"
+sport = "football"
+kind = "na"
+regions = ["ca"]
+order = 5
+
+[[league]]
+id = "epl"
+name = "Premier League"
+path = "soccer/eng.1"
+sport = "soccer"
+kind = "soccer"
+regions = ["uk", "eu", "us", "ca"]
+order = 60
+
+[[league]]
+id = "efl"
+name = "Championship"
+path = "soccer/eng.2"
+sport = "soccer"
+kind = "soccer"
+regions = ["uk"]
+order = 61
+
+[[league]]
+id = "spfl"
+name = "Scottish Prem."
+path = "soccer/sco.1"
+sport = "soccer"
+kind = "soccer"
+regions = ["uk"]
+order = 62
+
+[[league]]
+id = "bundesliga"
+name = "Bundesliga"
+path = "soccer/ger.1"
+sport = "soccer"
+kind = "soccer"
+regions = ["eu", "uk"]
+order = 63
+
+[[league]]
+id = "laliga"
+name = "La Liga"
+path = "soccer/esp.1"
+sport = "soccer"
+kind = "soccer"
+regions = ["eu", "uk"]
+order = 64
+
+[[league]]
+id = "seriea"
+name = "Serie A"
+path = "soccer/ita.1"
+sport = "soccer"
+kind = "soccer"
+regions = ["eu", "uk"]
+order = 65
+
+[[league]]
+id = "ligue1"
+name = "Ligue 1"
+path = "soccer/fra.1"
+sport = "soccer"
+kind = "soccer"
+regions = ["eu"]
+order = 66
+
+[[league]]
+id = "eredivisie"
+name = "Eredivisie"
+path = "soccer/ned.1"
+sport = "soccer"
+kind = "soccer"
+regions = ["eu"]
+order = 67
+
+[[league]]
+id = "ucl"
+name = "Champions League"
+path = "soccer/uefa.champions"
+sport = "soccer"
+kind = "soccer"
+regions = ["all"]
+order = 80
+
+[[league]]
+id = "uel"
+name = "Europa League"
+path = "soccer/uefa.europa"
+sport = "soccer"
+kind = "soccer"
+regions = ["uk", "eu"]
+order = 81
