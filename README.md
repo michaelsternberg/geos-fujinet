@@ -7,6 +7,7 @@ the Apple II.
 | Program | What it does |
 |---|---|
 | FConfig | FujiNet's network settings, as FujiNet's FCONFIG shows them (SSID, hostname, addresses, MAC, BSSID, firmware); copies them to the Text Scrap for geoWrite |
+| FujiNet Config | FujiNet's 8 hosts and 8 drive slots, as FujiNet's CONFIG shows them: edits and clears hosts, ejects drives, mounts them read only or read/write. A double click on a host opens its folders and disk images (a filter such as `*.atr`, at most 200 entries a folder); a double click on an image asks for the drive (D2:-D8:, with what each holds) and whether it's writable, mounts it and goes back to the slots. D1: (GEOS's own disk) and its host are locked. Needs geos-atari's SIO call version 4 (frames over 256 bytes) |
 | WiFi Setup | scans for networks (strongest first), asks for the password, connects; FujiNet keeps the network |
 | Headlines | headlines and their short summaries from news sources in the US, Canada, the UK and Europe, in English, German, French, Spanish, Italian, Polish or Czech, and tech news (Ars Technica, Hackaday, heise) |
 | Weather | now and 15 days from today, three a page, for a place (a name or a postal code), in the region's units, dates and times; it keeps the place and opens with it |

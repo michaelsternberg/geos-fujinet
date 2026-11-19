@@ -1,0 +1,8 @@
+; FujiNet Config for GEOS: the host and drive slots of FujiNet, and the disk images on a host
+
+HEADER APPLICATION "FujiNet Config" "FujiNetCfg" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "Hosts, drives and disk images, as FujiNet's CONFIG has them. D1: (GEOS's disk) is locked."
+icon "build/icons/config.raw"
+}
