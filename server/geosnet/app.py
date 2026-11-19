@@ -1,7 +1,7 @@
-"""The HTTP server for the GEOS FujiNet apps (News, Weather, GEOS Store).
+"""The HTTP server for the GEOS FujiNet apps (Headlines, Weather, GEOS Store).
 
     GET /v1/ping                                    OK|1
-    GET /v1/news?src=bbc&region=uk&lang=en&n=15     news.py
+    GET /v1/headlines?src=bbc&region=uk&lang=en&n=15     headlines.py
     GET /v1/geo?q=Paris&lang=en                     weather.py: places
     GET /v1/weather?lat=48.85&lon=2.35&name=Paris&region=eu&temp=c&wind=kmh&clock=24&datefmt=dmy.&lang=fr
     GET /v1/index?platform=atari                    packages.py (the platform's programs, packages/<platform>/)
@@ -22,7 +22,7 @@ import tomllib
 import urllib.parse
 import urllib.request
 
-from . import charset, news, regional, weather
+from . import charset, headlines, regional, weather
 from .packages import Packages
 from .text import record
 
@@ -119,9 +119,9 @@ class Service:
         try:
             if path == "/v1/ping":
                 return 200, "text/plain", b"OK|1\n"
-            if path == "/v1/news":
+            if path == "/v1/headlines":
                 n = max(1, min(20, int(one("n", "15") or 15)))
-                body = news.news_response(self.fetch, self.feeds, one("src"), s, n)
+                body = headlines.headlines_response(self.fetch, self.feeds, one("src"), s, n)
             elif path == "/v1/geo":
                 body = weather.geo_response(self.fetch, one("q"), s)
             elif path == "/v1/weather":

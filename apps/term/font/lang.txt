@@ -4,7 +4,7 @@
 # with the 4th column the gap; lowercase letters stand in rows 2-6 (an accent above in rows 0-1), capitals in rows
 # 1-6 (an accent in row 0), descenders and the ogonek in row 7.
 #
-# A language: "@ code Name" (code: FujiNet Prefs' lang, as News and Weather have it; Name: in the language menu, in
+# A language: "@ code Name" (code: FujiNet Prefs' lang, as Headlines and Weather have it; Name: in the language menu, in
 # GEOS's system font, which has none of these letters), then its letters, each with the key
 # typed with SELECT for it (SHIFT included: the capital's key is the shifted one). Up to 30 letters a language.
 # (SELECT, not OPTION: OPTION is GEOS's command key, the Commodore key's stand-in for menu shortcuts.)

@@ -9,7 +9,7 @@ description = "FujiNet's network settings: SSID, address, DNS, firmware. Copies 
 category = "FujiNet"
 description = "Scans for WiFi networks and connects FujiNet to one."
 
-[package.news]
+[package.headlines]
 category = "FujiNet"
 description = "Headlines from news sources in North America and Europe."
 
@@ -27,7 +27,7 @@ description = "Egyptian Siege (Seega), the ancient Egyptian board game."
 
 [package.fonts]
 category = "FujiNet"
-description = "News's and Weather's letters with accents, a font for each of their languages."
+description = "Headlines' and Weather's letters with accents, a font for each of their languages."
 
 [package.epson]
 category = "Printers"

@@ -35,7 +35,7 @@ static const entry entries[] = {
     { "place", prefs.place, sizeof(prefs.place) },
     { "lat", prefs.lat, sizeof(prefs.lat) },
     { "lon", prefs.lon, sizeof(prefs.lon) },
-    { "news", prefs.news, sizeof(prefs.news) },
+    { "headlines", prefs.headlines, sizeof(prefs.headlines) },
     { "store", prefs.store, sizeof(prefs.store) },
 };
 #define NENTRIES (sizeof(entries) / sizeof(entries[0]))
@@ -64,7 +64,7 @@ void prefs_region(const char *region)
         strcpy(prefs.datefmt, "mdy"); strcpy(prefs.clock, "12");
     }
     set(prefs.region, region, sizeof(prefs.region));
-    prefs.news[0] = 0;      /* the region's first source */
+    prefs.headlines[0] = 0;      /* the region's first source */
 }
 
 static void defaults(void)

@@ -1,7 +1,7 @@
 # GEOS + FujiNet on the Atari: geos-atari's GEOS on a big SIO disk (README-BigSIO.md there) with the FujiNet apps
 #   make [FN_SERVER=N:HTTPS://host] [GEOS_ATARI=dir]     build/GEOS_FUJINET.ATR, for D1: of a FujiNet
 #   make packages                                       the GEOS Store's programs: ../../server/packages/atari
-#   make test-app APP=news AT="70 80" [PRESS=..] [CLICK=..]   an app as DESK TOP in atari800 + FujiNet-PC
+#   make test-app APP=headlines AT="70 80" [PRESS=..] [CLICK=..]   an app as DESK TOP in atari800 + FujiNet-PC
 #   make test-printer                                   a test page through FujiNet Epson: build/test-printer/*.png
 #   make data                                           build/DATA.ATR, an empty disk for D2: (GEOS's drive B)
 
@@ -10,7 +10,7 @@ FN_SERVER  ?= N:HTTP://localhost:8089
 PYTHON     ?= python3
 
 APPS_DIR   = ../../apps
-APPS       = fconfig wifi news weather store
+APPS       = fconfig wifi headlines weather store
 APP_CVT    = $(foreach a,$(APPS),$(APPS_DIR)/build/atari/$(a).cvt) $(APPS_DIR)/build/atari/epson.cvt \
              $(APPS_DIR)/build/atari/fonts.cvt
 XEX        = $(GEOS_ATARI)/build/atari_130_bigsio/GEOS_BIGSIO.XEX
@@ -71,7 +71,7 @@ packages: apps
 test-printer: apps geos
 	$(PYTHON) tests/run_prntest.py --keep $(BUILD)/test-printer
 
-APP ?= news
+APP ?= headlines
 AT  ?= 75
 test-app: apps geos
 	$(PYTHON) tests/run_app.py $(APPS_DIR)/build/atari/$(APP).cvt --at $(AT) \

@@ -1,6 +1,6 @@
 # The GEOS FujiNet apps' server
 
-News, Weather and the GEOS Store (../apps) ask this server, not the news sites and weather services
+Headlines, Weather and the GEOS Store (../apps) ask this server, not the news sites and weather services
 themselves: it fetches the feeds and Open-Meteo, and answers the 6502 with short ASCII lines it can show as they
 are. A feed or API that changes is then fixed here, not on every Atari's disk.
 
@@ -17,7 +17,7 @@ fields separated by `|` (`geosnet/app.py`):
 | Request | Answer |
 |---|---|
 | `GET /v1/ping` | `OK\|1` |
-| `GET /v1/news?src=bbc&n=15&<settings>` | `NEWS\|1`, `SRC\|id\|name` (the region's sources), `FEED\|id\|name\|updated`, `ITEM\|headline\|when\|summary` |
+| `GET /v1/headlines?src=bbc&n=15&<settings>` | `HEADLINES\|1`, `SRC\|id\|name` (the region's sources), `FEED\|id\|name\|updated`, `ITEM\|headline\|when\|summary` |
 | `GET /v1/geo?q=Paris&lang=en` | `GEO\|1`, `PLACE\|lat\|lon\|name, region, country` |
 | `GET /v1/weather?lat=..&lon=..&name=..[&days=N]&<settings>` | `WX\|1`, `LOC`, `NOW\|icon\|temp\|desc\|feels\|wind (from where, e.g. NW)\|humidity\|updated`, `GUST\|gusts`, `DAY\|icon\|day\|high\|low\|desc\|precip\|chance` for N days from today (at most 16; without `days` the 3 after today, as Weather 1.0 asks) |
 | `GET /v1/index?platform=atari` | `INDEX\|1`, `PKG\|file\|name\|class\|blocks\|category\|description` |
@@ -42,7 +42,7 @@ Weather app sends back (`name=`) comes in those codes too, or in UTF-8 from a br
 
 ## News sources
 
-`feeds.toml`: per region and language (the News app's "edition"), RSS 2.0, RSS 1.0 or Atom; tech news
+`feeds.toml`: per region and language (the Headlines app's "edition"), RSS 2.0, RSS 1.0 or Atom; tech news
 (Ars Technica, Hackaday) in every region. Only headlines, the feeds' own short summaries, the source and the time
 are shown, no article text.
 
@@ -58,7 +58,7 @@ Open-Meteo is free for non-commercial use; keep its credit in the Weather app's 
 per file); a platform without a folder gets "no programs". `make -C platforms/atari packages` copies the apps and
 geos-atari's programs that aren't on the disk (games, calculators, desk accessories) and its fonts from its
 `ramdisk/` to `packages/atari` (the list: `SAMPLES` in platforms/atari/Makefile).
-The Store offers an update when a program's GEOS class (its name and version, "News        V1.0") changes.
+The Store offers an update when a program's GEOS class (its name and version, "Headlines   V1.2") changes.
 
 ## Privacy
 
@@ -76,5 +76,5 @@ one request.
     fly deploy
     fly scale count 2 --region iad,ams
 
-Then build the disk for that server: `make -C platforms/atari FN_SERVER=N:HTTPS://<app>.fly.dev`. News, Weather and the
+Then build the disk for that server: `make -C platforms/atari FN_SERVER=N:HTTPS://<app>.fly.dev`. Headlines, Weather and the
 GEOS Store also have "options", "server..." to change it (kept in FujiNet Prefs).

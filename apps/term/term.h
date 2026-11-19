@@ -156,8 +156,8 @@ void set_colors(unsigned char bg, unsigned char fg);    /* (screen.s's scr_color
 extern unsigned char lang_n, lang_key[LANG_MAX];
 extern unsigned lang_cp[LANG_MAX];
 extern unsigned char lang_437[LANG_MAX];    /* each letter in code page 437, or its plain letter (lang.c) */
-/* the language chosen (Terminal Prefs'): "" as FujiNet Prefs' (News, Weather), "en" none, "pl"...; the language
-   menu (in the terminal's and the phone book's menus: "as News, Weather", English, the languages) and its items'
+/* the language chosen (Terminal Prefs'): "" as FujiNet Prefs' (Headlines, Weather), "en" none, "pl"...; the language
+   menu (in the terminal's and the phone book's menus: "as Headlines, Weather", English, the languages) and its items'
    names (lang.c marks the one chosen) */
 #define LANG_CHOICES 5
 extern char term_lang[3];

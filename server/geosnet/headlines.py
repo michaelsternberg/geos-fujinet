@@ -1,8 +1,8 @@
-"""Headlines from RSS/Atom feeds for the GEOS News app.
+"""Headlines from RSS/Atom feeds for the GEOS Headlines app.
 
 Only what feeds publish for this: headline, short summary, source and time; no article text.
 
-    NEWS|1
+    HEADLINES|1
     SRC|<id>|<name>                         the region's sources (for the app's source menu)
     FEED|<id>|<name>|<updated>              the one shown
     ITEM|<headline>|<when>|<summary>
@@ -76,10 +76,10 @@ def parse_feed(data):
     return items
 
 
-def news_response(fetch, feeds, source_id, s, n=15, now=None):
+def headlines_response(fetch, feeds, source_id, s, n=15, now=None):
     lang = s["lang"]
     sources = sources_for(feeds, s["region"], lang)
-    lines = [record("NEWS", 1)]
+    lines = [record("HEADLINES", 1)]
     for f in sources:
         lines.append(record("SRC", f["id"], f["name"]))
     src = next((f for f in sources if f["id"] == source_id), sources[0] if sources else None)

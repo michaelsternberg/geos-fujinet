@@ -8,7 +8,7 @@ the Apple II.
 |---|---|
 | FConfig | FujiNet's network settings, as FujiNet's FCONFIG shows them (SSID, hostname, addresses, MAC, BSSID, firmware); copies them to the Text Scrap for geoWrite |
 | WiFi Setup | scans for networks (strongest first), asks for the password, connects; FujiNet keeps the network |
-| News | headlines and their short summaries from news sources in the US, Canada, the UK and Europe, in English, German, French, Spanish, Italian, Polish or Czech, and tech news (Ars Technica, Hackaday, heise) |
+| Headlines | headlines and their short summaries from news sources in the US, Canada, the UK and Europe, in English, German, French, Spanish, Italian, Polish or Czech, and tech news (Ars Technica, Hackaday, heise) |
 | Weather | now and 15 days from today, three a page, for a place (a name or a postal code), in the region's units, dates and times; it keeps the place and opens with it |
 | GEOS Store | installs, updates and deletes GEOS programs from the server, on drive A or (when GEOS has one) drive B |
 | ATR Export | writes a disk image (`.ATR`, as the FujiNet Terminal downloads one from a BBS) to an Atari disk in D2:, D3: or D4: (FujiNet's or a real drive), a form: the source image, the target drive (what's in it shown as it's chosen), "Format Dn:" (to the image's single, enhanced, double or double-sided double density), Export with a progress bar. Never writes D1:, a GEOS disk, or D2: while GEOS uses it as drive B; puts back the $1A bytes XMODEM's padding took off an image's end. The first of the Atari Disk Tools (ATR Import, a disk to an image, is to come) |
@@ -17,11 +17,11 @@ the Apple II.
 | CVT Install | makes a convert file (`.cvt`, the C64 GEOS world's way of putting a GEOS file on the internet) that's on a GEOS disk as a plain file, an XMODEM download or a file DOS File Copy took off a DOS disk, into the GEOS program, desk accessory, font or document it holds, on the same disk (drive A or B); then offers to delete the `.cvt`. Written as the GEOS Store writes a download (common/cvt.c), so a failure leaves the disk as it was; the `$1A`s XMODEM's padding took off a file's end are put back |
 | FujiNet Epson | a printer driver: geoWrite, geoPaint and the rest print on FujiNet's printer (set to "Epson 80" on its web page, which makes a PDF) or an Epson FX-80 |
 
-They look like any GEOS program: the system font, GEOS's patterns, menus and dialog boxes. News, Weather and the
+They look like any GEOS program: the system font, GEOS's patterns, menus and dialog boxes. Headlines, Weather and the
 Store talk to a small server (`server/`), which reads the feeds and [Open-Meteo](https://open-meteo.com) and
 answers in short ASCII lines. Classic FujiNet firmware.
 
-News and Weather show the letters with accents of their language (ą ł ż, č ř ů, ä ß, é ç, ñ ¿ ...): "FujiNet
+Headlines and Weather show the letters with accents of their language (ą ł ż, č ř ů, ä ß, é ç, ñ ¿ ...): "FujiNet
 Fonts" on the disk is GEOS's system font with a language's letters added, a font for each (`tools/mkfont.py`,
 made from geos-atari's system font at build time). A GEOS font holds at most 127 characters, so 31 more than
 ASCII: the server sends a language's letters as those codes (`server/geosnet/charset.py`, `charset=geos1`) and
@@ -37,7 +37,7 @@ spells the rest in ASCII. Without the file the apps use the system font and plai
                            disk calls (disk.s)
       transport/<platform> how the platform reaches FujiNet: fn_present(), fn_cmd(), and platform.h (device IDs,
                            free memory for downloads)
-      fconfig/ wifi/ news/ weather/ store/    the programs (atrexport/, atrimport/, filecopy/: the Atari Disk Tools;
+      fconfig/ wifi/ headlines/ weather/ store/    the programs (atrexport/, atrimport/, filecopy/: the Atari Disk Tools;
                            cvtinst/: CVT Install)
       printer/             FujiNet Epson (epson.s); where its bytes go is transport/<platform>/prn.inc
       icons/               their file icons and Weather's pictures as text (tools/mkicon.py)
@@ -183,7 +183,7 @@ character), clicks to a point (96,112 is YES/OK in GEOS's standard dialog box). 
 `geos-atari/tools/geosimg.py check` can look at it afterwards.
 
 On real hardware: put GEOS_FUJINET.ATR on the FujiNet, mount it in D1: read/write, boot; then FConfig (matches
-FujiNet's own FCONFIG; paste into geoWrite), WiFi Setup, News and Weather (with the server deployed and the disk
+FujiNet's own FCONFIG; paste into geoWrite), WiFi Setup, Headlines and Weather (with the server deployed and the disk
 built for it), the Store (install a program, run it, delete it).
 
 ## Known limits

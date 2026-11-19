@@ -23,7 +23,7 @@ unsigned char ui_window(struct window *w, const char *title);
 /* clear the inside of a window (below its title bar) */
 void ui_clear(struct window *w);
 /* the font for the text below: NULL (the default) the system font; one with the same ASCII and more from code 128
-   (the News and Weather apps' GEOS-1 font, tools/mkfont.py) */
+   (the Headlines and Weather apps' GEOS-1 font, tools/mkfont.py) */
 void ui_font(struct fontdesc *font);
 /* text at a baseline */
 void ui_text(const char *s, unsigned char y, unsigned x);

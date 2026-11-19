@@ -2,8 +2,8 @@
  * FujiNet Terminal, record 5: the file "Terminal Prefs" (the defaults for new phone book entries, and the language)
  * and the user's language.
  *
- * The language: Terminal Prefs' (the language menu: term.c's langMenu), or if that's "as News, Weather" FujiNet
- * Prefs' lang ("lang=pl", as News and Weather have it; looked for on the program's drive, then on the other one:
+ * The language: Terminal Prefs' (the language menu: term.c's langMenu), or if that's "as Headlines, Weather" FujiNet
+ * Prefs' lang ("lang=pl", as Headlines and Weather have it; looked for on the program's drive, then on the other one:
  * the apps' disk is usually drive A, a program being tried out drive B). Its letters (tools/mkvtlang.py from
  * font/lang.txt: build/vtlang.h) go into screen.s's font from glyph LANG_GLYPH on, and their code points and keys
  * into lang_cp and lang_key for emu.c: what arrives as UTF-8 is shown in them, and SELECT+key sends them. English,
@@ -32,13 +32,13 @@
 #error the languages' letters don't fit the font
 #endif
 #if LANGS + 2 != LANG_CHOICES
-#error term.h's LANG_CHOICES: "as News, Weather", English and the languages
+#error term.h's LANG_CHOICES: "as Headlines, Weather", English and the languages
 #endif
 
 /* ---------------------------------------------------------------- Terminal Prefs */
 
 /* the file: the default options (opts_t), then the language (2 characters; none in a file from before it was there:
-   "as News, Weather") */
+   "as Headlines, Weather") */
 static struct {
     opts_t o;
     char lang[2];
@@ -109,14 +109,14 @@ static const char *prefs_lang(void)
     return p ? p + sizeof(key) - 1 : "";
 }
 
-/* the language menu's items, the language chosen marked with a * (as News's menus) */
+/* the language menu's items, the language chosen marked with a * (as Headlines' menus) */
 static void marks(void)
 {
     unsigned char i;
     const char *name;
 
     for (i = 0; i < LANG_CHOICES; ++i) {
-        name = i == 0 ? "as News, Weather" : i == 1 ? "English" : lang_menu[i - 2];
+        name = i == 0 ? "as Headlines, Weather" : i == 1 ? "English" : lang_menu[i - 2];
         lang_names[i][0] = 0;
         if (i == 0 ? !term_lang[0]
             : i == 1 ? term_lang[0] == 'e' && term_lang[1] == 'n'

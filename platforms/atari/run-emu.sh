@@ -16,13 +16,13 @@
 #                       with ../../tools/geos-tnfsd.py running here; TNFS_DISK=name, default BUILD.ATR)
 #   KEEP=1              write back to DISK.ATR (and DISK2.ATR) itself (default: copies, named when atari800 quits)
 #   PREFS=0             a copy starts without the last session's FujiNet Prefs (the apps' settings: Weather's place,
-#                       units, News's source...; kept in build/prefs.cvt when atari800 quits, put on the next copy)
+#                       units, Headlines' source...; kept in build/prefs.cvt when atari800 quits, put on the next copy)
 #   GEOS_ATARI=dir      geos-atari (tools/geosimg.py), default next to this checkout
 #   TIMEZONE=tz         FujiNet's time zone, which GEOS's clock gets at start-up (a POSIX TZ string; default this
 #                       PC's, from /etc/localtime, e.g. CST6CDT,M3.2.0,M11.1.0)
 #
 # The pointer: the PC's mouse stands in for the joystick in port 1 (moving it pushes the stick, its button is
-# fire), MOUSESPEED=1-9 (default 3); or the numeric keypad's 8, 4, 6, 2 and Right Ctrl. News, Weather and the Store
+# fire), MOUSESPEED=1-9 (default 3); or the numeric keypad's 8, 4, 6, 2 and Right Ctrl. Headlines, Weather and the Store
 # need the server: python3 server/serve.py --port 8089 (the disk's default, N:HTTP://localhost:8089).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)

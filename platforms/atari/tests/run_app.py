@@ -1,14 +1,14 @@
 #!/usr/bin/python3
 """Run a GEOS app (.cvt) in atari800 + FujiNet-PC as DESK TOP of a big SIO disk, with screenshots.
 
-    tests/run_app.py ../../apps/build/atari/news.cvt --at 40 60 [--hsio 3] [--instance 8] [--keep DIR]
+    tests/run_app.py ../../apps/build/atari/headlines.cvt --at 40 60 [--hsio 3] [--instance 8] [--keep DIR]
         --press 70:17 72:13      keys at given seconds (17 down, 16 up, 13 RETURN, or a character)
         --click 80:96,112        a click (96,112 is YES/OK in GEOS's standard dialog box)
         --printer                FujiNet-PC's printer an Epson 80; its PDF to DIR/paper.pdf at the end
 
 The app is renamed DESK TOP on the disk (as syn-ack-wire's tools/run-geos.sh does), so GEOS starts straight into it.
 Uses geos-atari (GEOS_ATARI, default ../../../geos-atari from here): its `make bigsio`, tools/mkbigatr.py and
-tools/emushot.py. Start the apps' server for News, Weather and the Store: python3 server/serve.py --port 8089.
+tools/emushot.py. Start the apps' server for Headlines, Weather and the Store: python3 server/serve.py --port 8089.
 """
 
 import argparse

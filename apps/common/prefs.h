@@ -1,5 +1,5 @@
 /*
- * FujiNet for GEOS: the settings News and Weather share, in the data file "FujiNet Prefs" (key=value lines)
+ * FujiNet for GEOS: the settings Headlines and Weather share, in the data file "FujiNet Prefs" (key=value lines)
  */
 
 #ifndef PREFS_H
@@ -20,7 +20,7 @@ typedef struct {
     char server[48];    /* N:HTTPS://host[:port] of the apps' server */
     char place[41];     /* the Weather app's place */
     char lat[10], lon[10];
-    char news[16];      /* the News app's source */
+    char headlines[16]; /* the Headlines app's source */
     char store[2];      /* the GEOS Store's drive to install on: a, b (empty: the one it runs from) */
 } prefs_t;
 

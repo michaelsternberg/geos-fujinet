@@ -1,4 +1,4 @@
-# News sources for the GEOS News app, per region (us, ca, uk, eu, or all) and language (the app's "edition").
+# News sources for the GEOS Headlines app, per region (us, ca, uk, eu, or all) and language (the app's "edition").
 # RSS 2.0, RSS 1.0 or Atom. Only headlines and the feeds' own short summaries are shown, with the source's name.
 # utc_offset: the hours the app's times are shown in for that source (its home time zone, roughly). order: lower
 # first; "all" regions' sources (tech news) come after a region's own.

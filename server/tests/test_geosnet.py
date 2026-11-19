@@ -12,7 +12,7 @@ import unittest
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from geosnet import app, charset, news, packages, regional, text, weather  # noqa: E402
+from geosnet import app, charset, headlines, packages, regional, text, weather  # noqa: E402
 
 RSS = b"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel><title>Test</title>
@@ -152,27 +152,27 @@ class TestRegional(unittest.TestCase):
         self.assertEqual(regional.time(t, regional.settings(q(region="eu"))), "14:05")
 
 
-class TestNews(unittest.TestCase):
+class TestHeadlines(unittest.TestCase):
     def test_feed_formats(self):
-        self.assertEqual(news.parse_feed(RSS)[1][0], "Second")
-        self.assertEqual(news.parse_feed(ATOM)[0][0], "Atom entry")
-        self.assertEqual(news.parse_feed(RDF)[0][0], "RDF item")
-        self.assertIsNotNone(news.parse_feed(RDF)[0][1])
+        self.assertEqual(headlines.parse_feed(RSS)[1][0], "Second")
+        self.assertEqual(headlines.parse_feed(ATOM)[0][0], "Atom entry")
+        self.assertEqual(headlines.parse_feed(RDF)[0][0], "RDF item")
+        self.assertIsNotNone(headlines.parse_feed(RDF)[0][1])
 
     def test_sources_by_region_and_language(self):
-        ids = [f["id"] for f in news.sources_for(FEEDS, "uk", "en")]
+        ids = [f["id"] for f in headlines.sources_for(FEEDS, "uk", "en")]
         self.assertEqual(ids, ["bbc", "ars"])
-        self.assertEqual([f["id"] for f in news.sources_for(FEEDS, "eu", "de")], ["ts"])
-        self.assertEqual([f["id"] for f in news.sources_for(FEEDS, "eu", "cs")], ["ct24"])
+        self.assertEqual([f["id"] for f in headlines.sources_for(FEEDS, "eu", "de")], ["ts"])
+        self.assertEqual([f["id"] for f in headlines.sources_for(FEEDS, "eu", "cs")], ["ct24"])
         # no Italian sources: English ones
-        self.assertEqual([f["id"] for f in news.sources_for(FEEDS, "us", "it")], ["ars"])
+        self.assertEqual([f["id"] for f in headlines.sources_for(FEEDS, "us", "it")], ["ars"])
 
     def test_response(self):
         s = regional.settings(q(region="eu", lang="de"))
         now = datetime.datetime(2026, 11, 6, 10, 0, tzinfo=datetime.timezone.utc)
-        body = news.news_response(lambda url: RSS, FEEDS, "ts", s, now=now)
+        body = headlines.headlines_response(lambda url: RSS, FEEDS, "ts", s, now=now)
         lines = body.splitlines()
-        self.assertEqual(lines[0], "NEWS|1")
+        self.assertEqual(lines[0], "HEADLINES|1")
         self.assertIn("SRC|ts|tagesschau", lines)
         self.assertTrue(lines[2].startswith("FEED|ts|tagesschau|6.11. 11:00"))
         item = lines[3].split("|")
@@ -279,18 +279,18 @@ def make_cvt(name, klass, info, data, vlir=False):
 class TestPackages(unittest.TestCase):
     def test_index(self):
         with tempfile.TemporaryDirectory() as d:
-            write(os.path.join(d, "news.cvt"), make_cvt("News", "News        V1.0", "Headlines", b"x" * 600))
+            write(os.path.join(d, "headlines.cvt"), make_cvt("Headlines", "Headlines   V1.0", "Headlines", b"x" * 600))
             write(os.path.join(d, "big.cvt"), make_cvt("Big", "Big V2.1", "A VLIR app", b"", vlir=True))
             write(os.path.join(d, "junk.cvt"), b"not a convert file")
             write(os.path.join(d, "packages.toml"),
-                '[package.news]\ncategory = "Internet"\ndescription = "Headlines from the news"\n')
+                '[package.headlines]\ncategory = "Internet"\ndescription = "Headlines from the news"\n')
             p = packages.Packages(d)
             lines = p.index_response().splitlines()
             self.assertEqual(lines[0], "INDEX|1")
-            self.assertEqual(lines[1], "PKG|news.cvt|News|News        V1.0|4|Internet|Headlines from the news")
+            self.assertEqual(lines[1], "PKG|headlines.cvt|Headlines|Headlines   V1.0|4|Internet|Headlines from the news")
             self.assertEqual(lines[2], "PKG|big.cvt|Big|Big V2.1|5|Other|A VLIR app")
             self.assertEqual(len(lines), 3)
-            self.assertIsNotNone(p.file("NEWS.CVT"))
+            self.assertIsNotNone(p.file("HEADLINES.CVT"))
             self.assertIsNone(p.file("../serve.py"))
 
 
@@ -316,9 +316,9 @@ class TestService(unittest.TestCase):
 
     def test_routes(self):
         self.assertEqual(self.svc.handle("/v1/ping", "")[2], b"OK|1\n")
-        st, _, body = self.svc.handle("/v1/news", "region=uk&src=bbc")
+        st, _, body = self.svc.handle("/v1/headlines", "region=uk&src=bbc")
         self.assertEqual(st, 200)
-        self.assertTrue(body.startswith(b"NEWS|1\nSRC|bbc|BBC News\nFEED|bbc|"))
+        self.assertTrue(body.startswith(b"HEADLINES|1\nSRC|bbc|BBC News\nFEED|bbc|"))
         st, _, body = self.svc.handle("/v1/weather", "lat=48.853&lon=2.349&name=Paris&region=eu")
         self.assertEqual(st, 200)
         self.assertIn(b"NOW|rain|11C|", body)
@@ -337,18 +337,18 @@ class TestService(unittest.TestCase):
 
     def test_platforms(self):
         os.mkdir(os.path.join(self.tmp.name, "atari"))
-        write(os.path.join(self.tmp.name, "atari", "news.cvt"), make_cvt("News", "News V1.0", "x", b"x" * 300))
+        write(os.path.join(self.tmp.name, "atari", "headlines.cvt"), make_cvt("Headlines", "Headlines V1.0", "x", b"x" * 300))
         st, _, body = self.svc.handle("/v1/index", "platform=atari")
         self.assertEqual(st, 200)
-        self.assertIn(b"PKG|news.cvt|News|", body)
+        self.assertIn(b"PKG|headlines.cvt|Headlines|", body)
         self.assertEqual(self.svc.handle("/v1/index", "")[0], 200)              # atari unless told
-        self.assertEqual(self.svc.handle("/v1/pkg/news.cvt", "platform=atari")[0], 200)
+        self.assertEqual(self.svc.handle("/v1/pkg/headlines.cvt", "platform=atari")[0], 200)
         self.assertEqual(self.svc.handle("/v1/index", "platform=c64")[0], 404)  # nothing for it yet
         self.assertEqual(self.svc.handle("/v1/index", "platform=../atari")[0], 404)
 
     def test_cache(self):
-        self.svc.handle("/v1/news", "region=uk")
-        self.svc.handle("/v1/news", "region=uk")
+        self.svc.handle("/v1/headlines", "region=uk")
+        self.svc.handle("/v1/headlines", "region=uk")
         self.assertEqual(len(self.calls), 1)
 
     def test_upstream_failure(self):

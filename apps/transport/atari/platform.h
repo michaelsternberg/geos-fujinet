@@ -15,7 +15,7 @@
    the C64's back buffer area $6000-$7FFF is free for programs: the apps' downloads go there */
 #define FREE_RAM ((char *)0x6000)
 #define FREE_RAM_SIZE 0x1c00
-/* and News's and Weather's font for their language (font.c), at its end */
+/* and Headlines' and Weather's font for their language (font.c), at its end */
 #define FONT_RAM ((char *)0x7c00)
 #define FONT_RAM_SIZE 0x400
 

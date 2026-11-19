@@ -1,7 +1,7 @@
 /*
- * News for GEOS: headlines from the apps' server (server/geosnet/news.py), which reads the sources' feeds
+ * Headlines for GEOS: headlines from the apps' server (server/geosnet/headlines.py), which reads the sources' feeds
  *
- *   GET <server>/v1/news?src=<id>&n=12&region=..&lang=..   NEWS|1, SRC|id|name..., FEED|id|name|updated,
+ *   GET <server>/v1/headlines?src=<id>&n=12&region=..&lang=..   HEADLINES|1, SRC|id|name..., FEED|id|name|updated,
  *                                                          ITEM|headline|when|summary...
  */
 
@@ -13,7 +13,7 @@
 #include "font.h"
 #include "prefs.h"
 
-#define VERSION "1.1"
+#define VERSION "1.2"
 #define MAXITEMS 15
 #define MAXSRC 8
 
@@ -41,7 +41,7 @@ static void menuServer(void);
 
 static struct menu geosMenu = {
     { 0, 0, 0, 0 }, 1 | VERTICAL,
-    { { "News info", MENU_ACTION, menuInfo } }
+    { { "Headlines info", MENU_ACTION, menuInfo } }
 };
 
 static struct menu fileMenu = {
@@ -184,7 +184,7 @@ static void showHeadlines(void)
 {
     static char t[48];
     reading = 0xff;
-    sprintf(t, "News - %s", feedName[0] ? feedName : "");
+    sprintf(t, "Headlines - %s", feedName[0] ? feedName : "");
     ui_window(&win, t);
     ui_list_draw(&heads);
     if (updated[0]) {
@@ -222,14 +222,14 @@ static void load(void)
     heads.count = 0;
     heads.top = 0;
     heads.sel = 0xff;
-    ui_window(&win, "News");
+    ui_window(&win, "Headlines");
     ui_status(&win, "Getting the headlines...");
-    url_encode(srcq, prefs.news, sizeof(srcq));
-    sprintf(url, "%s/v1/news?n=%u&src=%s&%s", prefs.server, MAXITEMS, srcq, prefs_query());
+    url_encode(srcq, prefs.headlines, sizeof(srcq));
+    sprintf(url, "%s/v1/headlines?n=%u&src=%s&%s", prefs.server, MAXITEMS, srcq, prefs_query());
     got = http_get(url, data, FREE_RAM_SIZE);
     if (got < 0) {
         ui_status(&win, "");
-        ui_error("Can't get the news. Is WiFi set up?");
+        ui_error("Can't get the headlines. Is WiFi set up?");
         showHeadlines();
         return;
     }
@@ -245,8 +245,8 @@ static void load(void)
             split(p, f, 4);
             strncpy(feedName, f[2], sizeof(feedName) - 1);
             strncpy(updated, f[3], sizeof(updated) - 1);
-            if (!prefs.news[0])
-                strncpy(prefs.news, f[1], sizeof(prefs.news) - 1);
+            if (!prefs.headlines[0])
+                strncpy(prefs.headlines, f[1], sizeof(prefs.headlines) - 1);
         } else if (!strncmp(p, "ITEM|", 5) && nitems < MAXITEMS) {
             if (split(p, f, 4) == 4) {
                 title[nitems] = f[1];
@@ -298,7 +298,7 @@ static void keyPress(void)
 static void menuInfo(void)
 {
     GotoFirstMenu();
-    ui_about("News " VERSION, "Headlines through FujiNet");
+    ui_about("Headlines " VERSION, "From news sources, through FujiNet");
 }
 
 static void menuRefresh(void)
@@ -322,7 +322,7 @@ static void __fastcall__ menuSource(unsigned char n)
 {
     GotoFirstMenu();
     if (n < nsrc) {
-        strncpy(prefs.news, srcId[n], sizeof(prefs.news) - 1);
+        strncpy(prefs.headlines, srcId[n], sizeof(prefs.headlines) - 1);
         prefs_save();
         load();
     }
@@ -341,7 +341,7 @@ static void __fastcall__ menuLang(unsigned char n)
     GotoFirstMenu();
     strcpy(prefs.lang, langs[n]);
     font_lang(prefs.lang);
-    prefs.news[0] = 0;
+    prefs.headlines[0] = 0;
     prefs_save();
     load();
 }
@@ -367,7 +367,7 @@ void main(void)
     ui_menu(&mainMenu);
     if (!fn_present()) {
         fn_error = FN_NODRIVER;
-        ui_error("News talks to FujiNet through");
+        ui_error("Headlines talks to FujiNet through");
         EnterDeskTop();
     }
     layout();

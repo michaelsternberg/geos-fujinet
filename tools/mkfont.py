@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The apps' fonts: GEOS's system font (BSW 9, from geos-atari's kernal) with a language's GEOS-1 letters and
 signs (server/geosnet/charset.py) as codes 128-158, drawn from the system font's own letters; one a language, as
-the records of a GEOS data file, "FujiNet Fonts" (News and Weather load their language's with LoadCharSet).
+the records of a GEOS data file, "FujiNet Fonts" (Headlines and Weather load their language's with LoadCharSet).
 
     mkfont.py BSWFONT.S OUT.cvt                 "FujiNet Fonts", a record a language (regional.LANGS's order)
     mkfont.py BSWFONT.S --show [CHARS]          glyphs as text, to look at (default: all languages' letters)
@@ -251,7 +251,7 @@ def main():
         show(glyphs, a.show or "".join(dict.fromkeys("".join(SETS.values()))))
         return
     fonts = [build(glyphs, baseline, SETS[lang]) for lang in LANGS]
-    info = "News's and Weather's letters with accents: a font for each language (" + " ".join(LANGS) + ")."
+    info = "Headlines' and Weather's letters with accents: a font for each language (" + " ".join(LANGS) + ")."
     data = cvt(fonts, info=info)
     open(a.out, "wb").write(data)
     print(f"{a.out}: {len(fonts)} fonts, " + ", ".join(f"{lang} {len(f)}" for lang, f in zip(LANGS, fonts))

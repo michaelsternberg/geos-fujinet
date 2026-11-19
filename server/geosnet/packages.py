@@ -4,7 +4,7 @@
     PKG|<file>|<name>|<class>|<blocks>|<category>|<description>
     ...
 
-<class> is the GEOS class string ("News V1.0"): the app compares it with an installed file's to offer updates.
+<class> is the GEOS class string ("Headlines V1.2"): the app compares it with an installed file's to offer updates.
 packages.toml next to the files can add a category and description (otherwise the header's info text is used).
 """
 
