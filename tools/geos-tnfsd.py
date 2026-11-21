@@ -200,7 +200,7 @@ class Disk:
             self.volid = random.randrange(1, 0x10000)
         vol = geosimg.Volume.format(self.tracks, self.name[:16], self.volid)
         added, skipped, known = [], [], {}
-        for fn, _, _ in files:
+        for fn, size, _ in files:
             if len(added) >= 144:
                 skipped.append(f"{fn} (DESK TOP shows 144 files)")
                 continue
@@ -213,8 +213,8 @@ class Disk:
                 name, blocks = vol.add_cvt(cvt)
                 known[name] = (entry_norm(vol.to_cvt(name)), fn)
                 added.append(f"{name} ({blocks})")
-            except (OSError, geosimg.GeosError) as e:
-                skipped.append(f"{fn}: {e}")
+            except (OSError, geosimg.GeosError) as e:     # (the volume as it was: the others still go on)
+                skipped.append(f"{fn} ({(size + 1023) // 1024}K): {e}")
         order = self.read_order()
         if order:
             try:

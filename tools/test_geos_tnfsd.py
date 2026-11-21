@@ -423,6 +423,21 @@ class TnfsdTest(unittest.TestCase):
         self.assertTrue(self.disk.write_back())             # (unchanged: nothing written)
         self.assertEqual(read(os.path.join(self.dir, "GAME.XEX")), data)
 
+    def test_a_file_too_big_leaves_the_others_room(self):
+        # (first in alphabetical order: its blocks were kept, every file after it "disk full")
+        free = self.disk.volume().free_count()             # (without it)
+        write(os.path.join(self.dir, "BIG.ATR"), bytes(self.disk.volume().usable() * 254 + 1))
+        logged = []
+        self.disk.log = logged.append
+        self.disk.build()
+        vol = self.disk.volume()
+        self.assertIsNone(vol.find("BIG.ATR"))
+        self.assertIsNotNone(vol.find("California"))
+        self.assertIsNotNone(vol.find("GeoTile"))
+        self.assertEqual(vol.check(), [])
+        self.assertEqual(vol.free_count(), free)
+        self.assertTrue(any("BIG.ATR" in m and "disk full" in m for m in logged))
+
     def test_long_plain_name_is_cut(self):
         write(os.path.join(self.dir, "A VERY LONG FILE NAME.ATR"), b"x" * 10)
         self.disk.build()
