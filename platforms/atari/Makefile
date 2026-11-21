@@ -12,7 +12,7 @@ PYTHON     ?= python3
 APPS_DIR   = ../../apps
 APPS       = fconfig config wifi headlines scores weather store
 APP_CVT    = $(foreach a,$(APPS),$(APPS_DIR)/build/atari/$(a).cvt) $(APPS_DIR)/build/atari/epson.cvt \
-             $(APPS_DIR)/build/atari/fonts.cvt
+             $(APPS_DIR)/build/atari/fonts.cvt $(APPS_DIR)/build/atari/term.cvt
 XEX        = $(GEOS_ATARI)/build/atari_130_bigsio/GEOS_BIGSIO.XEX
 BUILD      = build
 ATR        = $(BUILD)/GEOS_FUJINET.ATR
@@ -29,8 +29,10 @@ DISK_CVT   = $(addprefix $(BASE)/,DESKTOP.cvt GEODEX.CVT TEXT_MAN.CVT \
              CALIFORN.CVT ROMA.CVT DWINELLE.CVT UNIVERSI.CVT) cvt/GEOWRITE.CVT cvt/COMMODOR.CVT
 NOTEPAD    = $(BASE)/NotePad 2.0.cvt
 CALENDAR   = $(BUILD)/CALENDAR.CVT
-# the FujiNet programs in the GEOS Store only, not on the disk: the Terminal and the disk tools
-STORE_ONLY = term atrexport atrimport cvtinst filecopy
+# "PC Tools": the PC's Python tools in brief, a geoWrite document from ../../docs/tools.md
+TOOLS_DOC  = $(BUILD)/TOOLS.CVT
+# the FujiNet programs in the GEOS Store only, not on the disk: the disk tools
+STORE_ONLY = atrexport atrimport cvtinst filecopy
 STORE_CVT  = $(foreach a,$(STORE_ONLY),$(APPS_DIR)/build/atari/$(a).cvt)
 # the GEOS Store's programs besides the apps (packages.toml in the packages folder: their categories and
 # descriptions); the fonts are on the disk and in the Store
@@ -53,9 +55,9 @@ geos:
 	@test -d $(GEOS_ATARI) || { echo "no geos-atari at $(GEOS_ATARI): GEOS_ATARI=dir"; exit 1; }
 	$(MAKE) -C $(GEOS_ATARI) bigsio
 
-$(ATR): apps geos $(CALENDAR) | $(BUILD)
+$(ATR): apps geos $(CALENDAR) $(TOOLS_DOC) | $(BUILD)
 	$(PYTHON) $(GEOS_ATARI)/tools/mkbigatr.py --name FUJINET --xex $(XEX) -o $@ $(APP_CVT) $(CALENDAR) $(DISK_CVT) \
-	    "$(NOTEPAD)"
+	    "$(NOTEPAD)" $(TOOLS_DOC)
 	$(PYTHON) $(GEOS_ATARI)/tools/geosimg.py check $@
 
 data: $(BUILD)/DATA.ATR
@@ -66,6 +68,9 @@ $(BUILD)/DATA.ATR: | geos $(BUILD)
 
 $(CALENDAR): $(GEOS_ATARI)/ramdisk/cvt-320k/CALENDAR.CVT ../../tools/calendar2000.py | $(BUILD)
 	$(PYTHON) ../../tools/calendar2000.py "$<" $@
+
+$(TOOLS_DOC): ../../docs/tools.md ../../tools/md2geowrite.py | $(BUILD)
+	$(PYTHON) ../../tools/md2geowrite.py $< --name "PC Tools" -o $@
 
 packages: apps
 	mkdir -p ../../server/packages/atari
