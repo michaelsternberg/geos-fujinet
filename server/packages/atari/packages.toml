@@ -97,6 +97,10 @@ description = "Wristwatch: a clock, and sets GEOS's date and time."
 category = "Desk Accessories"
 description = "Info View: shows a file's info box from within any program."
 
+[package.FONTVIEW]
+category = "Fonts"
+description = "FontViewer: shows what the fonts on a disk look like. By Roger L. Lawhorn."
+
 [package.SHOW-FON]
 category = "Desk Accessories"
 description = "Show Font: shows the letters of a font in each of its sizes (in German)."

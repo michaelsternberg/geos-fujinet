@@ -36,7 +36,9 @@ STORE_CVT  = $(foreach a,$(STORE_ONLY),$(APPS_DIR)/build/atari/$(a).cvt)
 # descriptions); the fonts are on the disk and in the Store
 SAMPLES    = $(GEOS_ATARI)/ramdisk/cvt-128k/EGYPTIAN.CVT $(GEOS_ATARI)/ramdisk/cvt-128k/Yahtzee.cvt \
 	     $(addprefix $(BASE)/,GEOTILE.CVT GEOTACTO.CVT SOLO_POK.CVT STATESNC.CVT WRISTWAT.CVT INFO_VIE.CVT \
-	     SHOW-FON.CVT SELECT_A.CVT PROGRMMR.CVT HEX-DEC-.CVT ROMA.CVT CALIFORN.CVT DWINELLE.CVT UNIVERSI.CVT)
+	     SHOW-FON.CVT SELECT_A.CVT PROGRMMR.CVT HEX-DEC-.CVT ROMA.CVT CALIFORN.CVT DWINELLE.CVT UNIVERSI.CVT) \
+	     cvt/FONTVIEW.CVT
+# cvt/FONTVIEW.CVT: FontViewer (Roger L. Lawhorn, 1990), from the GeoPrint disk (../../tools/d64cvt.py extract)
 # SYN-ACK WIRE and its instructions (it finds them by their class), from a syn-ack-wire checkout's
 # make geos build/geos/synack-help.cvt (left out when they aren't built)
 SYN_ACK_WIRE ?= $(abspath ../../../syn-ack-wire/client)
