@@ -5,6 +5,14 @@
 category = "FujiNet"
 description = "FujiNet's network settings: SSID, address, DNS, firmware. Copies them to the Text Scrap."
 
+[package.config]
+category = "FujiNet"
+description = "FujiNet's hosts and drive slots: browse a host's disk images, mount them in D2:-D8:."
+
+[package.term]
+category = "FujiNet"
+description = "FujiNet Terminal: CP/M, telnet, SSH and TCP in 80 columns, with a phone book and XMODEM."
+
 [package.wifi]
 category = "FujiNet"
 description = "Scans for WiFi networks and connects FujiNet to one."
@@ -104,3 +112,19 @@ description = "Programmer's calculator."
 [package.HEX-DEC-]
 category = "Calculators"
 description = "Hexadecimal, decimal and binary calculator."
+
+[package.atrexport]
+category = "Tools"
+description = "ATR Export: writes a disk image (.ATR) to an Atari disk in D2:, D3: or D4:."
+
+[package.atrimport]
+category = "Tools"
+description = "ATR Import: reads an Atari disk in D2:, D3: or D4: into a disk image (.ATR) on a GEOS disk."
+
+[package.cvtinst]
+category = "Tools"
+description = "CVT Install: makes a convert file (.cvt) on the disk, a download say, into the GEOS file it holds."
+
+[package.filecopy]
+category = "Tools"
+description = "DOS File Copy: copies files between a GEOS disk and an Atari DOS 2.0, 2.5 or MyDOS disk."

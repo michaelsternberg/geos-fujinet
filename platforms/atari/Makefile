@@ -29,6 +29,9 @@ DISK_CVT   = $(addprefix $(BASE)/,DESKTOP.cvt GEODEX.CVT TEXT_MAN.CVT \
              CALIFORN.CVT ROMA.CVT DWINELLE.CVT UNIVERSI.CVT) cvt/GEOWRITE.CVT cvt/COMMODOR.CVT
 NOTEPAD    = $(BASE)/NotePad 2.0.cvt
 CALENDAR   = $(BUILD)/CALENDAR.CVT
+# the FujiNet programs in the GEOS Store only, not on the disk: the Terminal and the disk tools
+STORE_ONLY = term atrexport atrimport cvtinst filecopy
+STORE_CVT  = $(foreach a,$(STORE_ONLY),$(APPS_DIR)/build/atari/$(a).cvt)
 # the GEOS Store's programs besides the apps (packages.toml in the packages folder: their categories and
 # descriptions); the fonts are on the disk and in the Store
 SAMPLES    = $(GEOS_ATARI)/ramdisk/cvt-128k/EGYPTIAN.CVT $(GEOS_ATARI)/ramdisk/cvt-128k/Yahtzee.cvt \
@@ -64,7 +67,7 @@ $(CALENDAR): $(GEOS_ATARI)/ramdisk/cvt-320k/CALENDAR.CVT ../../tools/calendar200
 
 packages: apps
 	mkdir -p ../../server/packages/atari
-	cp $(APP_CVT) ../../server/packages/atari/
+	cp $(APP_CVT) $(STORE_CVT) ../../server/packages/atari/
 	@test -n "$(SYNACK_CVT)" || echo "no SYN-ACK WIRE: make -C $(SYN_ACK_WIRE) geos build/geos/synack-help.cvt"
 	for f in $(SAMPLES) $(SYNACK_CVT); do b=$$(basename "$$f"); cp "$$f" "../../server/packages/atari/$${b%.*}.cvt"; done
 
