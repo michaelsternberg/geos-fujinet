@@ -58,6 +58,26 @@ results. Times are in the region's time zone (ET, UK, CET: zoneinfo, or a fixed 
 league asked for is sent, so another league's results stay unseen; the menu has its name and number of games.
 No Polish or Czech league: ESPN has none.
 
+### A game's page
+
+A double click on a game (or RETURN on the one selected) asks `/v1/game` for it, from ESPN's summary of the
+game (kept 60 seconds, so a game being played is at most a minute behind). The page, top to bottom:
+
+- the teams' full names and their scores, the game's status (final, the period or inning being played) and when
+  it starts or started, in the region's time zone
+- the line score: each team's points per period (quarter, period, inning or half), numbered 1, 2, 3...; OT for
+  overtime and SO for a hockey shootout; then the total (T)
+- **Scoring**: each scoring play, its period, clock and team (baseball's without a clock), at most 30; football
+  (soccer)'s is **Goals and red cards**: the minute, the team, a goal, own goal, penalty or red card and the
+  player. Basketball has none (too many baskets): its leaders tell the game
+- **Leaders** (basketball, American football, baseball): each team's best in up to three of its statistics;
+  before the game, **Season leaders**
+- **Where**: the stadium or arena
+
+A game not yet played has no scores or status: the teams, when, the season leaders and where. Long lines are
+broken at spaces to fit the window; ↑ and ↓ (or the scroll bar) scroll a long page, and a click, RETURN, ESC or
+the space bar go back to the scores. Names are in the app's language's letters, as Headlines' are.
+
 ## Weather
 
 [Open-Meteo](https://open-meteo.com) for places (a name or a postal code; a name many places have gives the app a
