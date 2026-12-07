@@ -50,6 +50,11 @@ are shown, no article text.
 
 ## Scores
 
+**Off by default** (`serve.py --scores` or `SCORES=1` turns it on): ESPN's API answers a server at home, but its CDN
+(Akamai) refuses data-centre addresses with 403, fly.io's among them (found in December 2026). Without it,
+`/v1/scores` and `/v1/game` answer `ERR|No scores on this server`. The Scores app is built (`apps/scores`) but
+is neither on the disk nor in the GEOS Store.
+
 `leagues.toml`: per region, from ESPN's public site API (`site.api.espn.com`, no key, but unofficial: it can change
 without notice, and its terms are unclear). A league is offered only while it has games around today: a day's
 league (NBA, NHL, MLB) its last game day's results and today's games (or the next day's); football (soccer) the

@@ -25,10 +25,6 @@ description = "Scans for WiFi networks and connects FujiNet to one."
 category = "FujiNet"
 description = "Headlines from news sources in North America and Europe."
 
-[package.scores]
-category = "FujiNet"
-description = "Scores of the leagues in season, one league at a time. Data: ESPN."
-
 [package.weather]
 category = "FujiNet"
 description = "Weather now and for 15 days from today, anywhere. Data: Open-Meteo.com."

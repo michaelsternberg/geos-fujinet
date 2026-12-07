@@ -6,6 +6,8 @@
     GET /v1/weather?lat=48.85&lon=2.35&name=Paris&region=eu&temp=c&wind=kmh&clock=24&datefmt=dmy.&lang=fr
     GET /v1/scores?league=nhl&region=us             scores.py: a league's games (and the region's in season)
     GET /v1/game?league=nhl&id=401892728&region=us  scores.py: a game's line score, scoring, leaders
+                                                    (only with serve.py --scores: ESPN's API refuses data-centre
+                                                    addresses, fly.io's among them, with 403)
     GET /v1/index?platform=atari                    packages.py (the platform's programs, packages/<platform>/)
     GET /v1/pkg/<file>.cvt?platform=atari           a package
 
@@ -90,11 +92,12 @@ def web_fetch(url, timeout=10):
 
 
 class Service:
-    def __init__(self, feeds_path, packages_dir, fetch=web_fetch, ttl=600, leagues_path=None):
+    def __init__(self, feeds_path, packages_dir, fetch=web_fetch, ttl=600, leagues_path=None, scores_on=True):
         with open(feeds_path, "rb") as f:
             self.feeds = tomllib.load(f).get("feed", [])
         leagues_path = leagues_path or os.path.join(os.path.dirname(feeds_path), "leagues.toml")
         self.leagues = scores.load_leagues(leagues_path) if os.path.exists(leagues_path) else []
+        self.scores_on = scores_on
         self.packages_dir = packages_dir
         self.platforms = {}
         self.cache = Cache(ttl)
@@ -130,6 +133,8 @@ class Service:
             if path == "/v1/headlines":
                 n = max(1, min(20, int(one("n", "15") or 15)))
                 body = headlines.headlines_response(self.fetch, self.feeds, one("src"), s, n)
+            elif path in ("/v1/scores", "/v1/game") and not self.scores_on:
+                return 404, "text/plain", (record("ERR", "No scores on this server") + "\n").encode()
             elif path == "/v1/scores":
                 body = scores.scores_response(self.fetch, self.leagues, one("league"), s)
             elif path == "/v1/game":
@@ -188,11 +193,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
               f"{args[1] if len(args) > 1 else ''}", flush=True)
 
 
-def serve(host, port, feeds_path, packages_dir):
-    Handler.service = Service(feeds_path, packages_dir)
+def serve(host, port, feeds_path, packages_dir, scores_on=False):
+    Handler.service = Service(feeds_path, packages_dir, scores_on=scores_on)
     httpd = http.server.ThreadingHTTPServer((host, port), Handler)
     httpd.daemon_threads = True
-    print(f"geosnet on {host}:{port}, packages in {packages_dir}/<platform>", flush=True)
+    print(f"geosnet on {host}:{port}, packages in {packages_dir}/<platform>"
+          f"{', scores from ESPN' if scores_on else ', no scores'}", flush=True)
     httpd.serve_forever()
 
 

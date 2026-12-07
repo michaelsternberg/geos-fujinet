@@ -10,7 +10,7 @@ FN_SERVER  ?= N:HTTP://localhost:8089
 PYTHON     ?= python3
 
 APPS_DIR   = ../../apps
-APPS       = fconfig config clock wifi headlines scores weather store
+APPS       = fconfig config clock wifi headlines weather store
 APP_CVT    = $(foreach a,$(APPS),$(APPS_DIR)/build/atari/$(a).cvt) $(APPS_DIR)/build/atari/epson.cvt \
              $(APPS_DIR)/build/atari/fonts.cvt $(APPS_DIR)/build/atari/term.cvt
 XEX        = $(GEOS_ATARI)/build/atari_130_bigsio/GEOS_BIGSIO.XEX
@@ -31,6 +31,8 @@ NOTEPAD    = $(BASE)/NotePad 2.0.cvt
 CALENDAR   = $(BUILD)/CALENDAR.CVT
 # "PC Tools": the PC's Python tools in brief, a geoWrite document from ../../docs/tools.md
 TOOLS_DOC  = $(BUILD)/TOOLS.CVT
+# Scores (apps/scores) is built but neither on the disk nor in the GEOS Store: ESPN's API refuses the server's
+# data-centre address (server/serve.py --scores)
 # the FujiNet programs in the GEOS Store only, not on the disk: the disk tools
 STORE_ONLY = atrexport atrimport cvtinst filecopy
 STORE_CVT  = $(foreach a,$(STORE_ONLY),$(APPS_DIR)/build/atari/$(a).cvt)

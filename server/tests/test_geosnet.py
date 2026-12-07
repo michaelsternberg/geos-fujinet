@@ -417,6 +417,14 @@ class TestService(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_scores_off(self):
+        # serve.py without --scores: an answer at once, ESPN not asked
+        svc = app.Service(os.path.join(self.tmp.name, "feeds.toml"), self.tmp.name, self.svc.fetch, scores_on=False)
+        for path in ("/v1/scores", "/v1/game"):
+            st, _, body = svc.handle(path, "league=nfl&id=1&region=us")
+            self.assertEqual((st, body), (404, b"ERR|No scores on this server\n"))
+        self.assertEqual(self.calls, [])
+
     def test_routes(self):
         self.assertEqual(self.svc.handle("/v1/ping", "")[2], b"OK|1\n")
         st, _, body = self.svc.handle("/v1/headlines", "region=uk&src=bbc")
