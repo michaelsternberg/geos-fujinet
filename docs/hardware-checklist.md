@@ -5,6 +5,11 @@ Before writing to a disk, keep a copy of it (an ATR on the PC, or a spare floppy
 
 ## 0. Start-up
 - [ ] GEOS boots from D1: at high speed; DESK TOP opens; the clock shows FujiNet's time
+- [ ] If the clock stayed at GEOS's default date: open FujiNet Clock at once and note its first read (the status,
+      the bytes, which check says BAD), then "repeat every 2 s" for a minute; "copy to Text Scrap" for the report.
+      Status 138/139/144: the command or its answer didn't get through (the bus, its speed). Status 1 with a value
+      BAD (a year of 70 or over 99, say): FujiNet answered, but its clock wasn't set yet at start-up. All ok now:
+      it was the start-up's timing; "set GEOS's clock" sets it
 - [ ] FConfig shows the network settings; WiFi Setup shows the current network
 
 ## 1. geos-tnfsd (a folder as drive B)

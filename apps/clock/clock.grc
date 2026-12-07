@@ -1,0 +1,8 @@
+; FujiNet Clock for GEOS: FujiNet's clock as GEOS's start-up reads it
+
+HEADER APPLICATION "FujiNet Clock" "FujiNetClock" "V1.0" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "FujiNet's clock as GEOS reads it at start-up, byte by byte, with its checks."
+icon "build/icons/clock.raw"
+}

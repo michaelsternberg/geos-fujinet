@@ -9,6 +9,10 @@ description = "FujiNet's network settings: SSID, address, DNS, firmware. Copies 
 category = "FujiNet"
 description = "FujiNet's hosts and drive slots: browse a host's disk images, mount them in D2:-D8:."
 
+[package.clock]
+category = "FujiNet"
+description = "FujiNet's clock as GEOS reads it at start-up: the answer byte by byte, its checks."
+
 [package.term]
 category = "FujiNet"
 description = "FujiNet Terminal: CP/M, telnet, SSH and TCP in 80 columns, with a phone book and XMODEM."
