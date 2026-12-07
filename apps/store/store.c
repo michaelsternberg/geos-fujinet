@@ -264,7 +264,7 @@ static void load(void)
     sprintf(url, "%s/v1/index?platform=" FN_PLATFORM, prefs.server);
     if (http_get(url, data, DATA_SIZE) < 0) {
         ui_status(&win, "");
-        ui_error("Can't get the programs. Is WiFi set up?");
+        ui_net_error("Can't get the list of programs.", prefs.server);
         return;
     }
     for (p = data; p && *p; p = nl) {

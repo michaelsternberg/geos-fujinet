@@ -28,7 +28,7 @@ APPS      = fconfig config clock wifi headlines scores weather store atrexport a
 # apps/common as a library: a program gets only the modules it uses (the list, the prefs, the fonts, the Text Scrap,
 # the password dialog...). memset.s is linked as it is: cc65's GEOS memset is GEOS's FillRam, which takes memset's
 # arguments wrongly (a wrong destination, a byte left on the C stack), and this one must win over it
-LIBSRC    = common/fujinet.c common/slots.c common/net.c common/http.c common/ui.c common/uiwin.c common/uiwrap.c common/uilist.c common/prefs.c common/font.c common/scrap.c \
+LIBSRC    = common/fujinet.c common/slots.c common/net.c common/http.c common/ui.c common/uinet.c common/uiwin.c common/uiwrap.c common/uilist.c common/prefs.c common/font.c common/scrap.c \
             common/password.c common/datafile.c common/cvt.c common/disk.s $(PLATLIB)
 COMMON    = $(BUILD)/common.lib common/memset.s
 HEADERS   = $(wildcard common/*.h transport/$(PLATFORM)/*.h)

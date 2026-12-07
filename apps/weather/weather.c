@@ -220,7 +220,7 @@ static int get(const char *what)
     int got = http_get(url, data, DATA_SIZE);
     if (got < 0) {
         ui_status(&win, "");
-        ui_error(what);
+        ui_net_error(what, prefs.server);
         return -1;
     }
     return got;
@@ -354,7 +354,7 @@ static void showWeather(void)
     url_encode(buf.name, prefs.place, sizeof(buf.name));
     sprintf(url, "%s/v1/weather?lat=%s&lon=%s&name=%s&days=%u&%s", prefs.server, prefs.lat, prefs.lon,
             buf.name, MAXDAYS, prefs_query());
-    if (get("Can't get the weather. Is WiFi set up?") < 0)
+    if (get("Can't get the weather.") < 0)
         return;
     while ((s = nextLine(&p)) != 0) {
         if (!strncmp(s, "LOC|", 4)) {
@@ -414,7 +414,7 @@ static void askPlace(void)
     ui_status(&win, "Looking for the place...");
     url_encode(qe, q, sizeof(buf.qe));
     sprintf(url, "%s/v1/geo?q=%s&lang=%s%s", prefs.server, qe, prefs.lang, prefs_charset ? "&charset=geos1" : "");
-    if (get("Can't look up places. Is WiFi set up?") < 0)
+    if (get("Can't look up places.") < 0)
         return;
     while ((s = nextLine(&p)) != 0) {
         if (!strncmp(s, "PLACE|", 6) && n < MAXPLACES && split(s, 4) == 4) {

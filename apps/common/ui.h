@@ -37,6 +37,11 @@ void ui_status(struct window *w, const char *s);
 
 /* dialog boxes */
 void ui_error(const char *what);            /* what failed, and FujiNet's error (fn_error) */
+/* a request to the apps' server failed: what failed, the server's host (from N:HTTPS://host[:port]), FujiNet's
+   error (common/uinet.c) */
+void ui_net_error(const char *what, const char *server);
+/* (ui.c's) FujiNet's error (fn_error) as a line of text */
+const char *ui_fn_reason(void);
 void ui_message(const char *l1, const char *l2);
 void ui_about(const char *name, const char *l2);
 /* text input, returns 0 if cancelled */

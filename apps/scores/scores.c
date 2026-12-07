@@ -325,7 +325,7 @@ static void loadGame(unsigned char n)
     sprintf(url, "%s/v1/game?league=%s&id=%s&%s", prefs.server, leagueId, rowp[n], prefs_query());
     got = http_get(url, gdata, FREE_RAM_SIZE - LISTSIZE);
     if (got < 0) {
-        ui_error("Can't get the game. Is WiFi set up?");
+        ui_net_error("Can't get the game.", prefs.server);
         showScores();
         return;
     }
@@ -387,7 +387,7 @@ static void load(void)
     got = http_get(url, data, LISTSIZE);
     if (got < 0) {
         ui_status(&win, "");
-        ui_error("Can't get the scores. Is WiFi set up?");
+        ui_net_error("Can't get the scores.", prefs.server);
         labels();
         showScores();
         return;

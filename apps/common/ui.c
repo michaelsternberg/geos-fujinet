@@ -72,7 +72,7 @@ unsigned char ui_char_width(char c)
 
 static char errline[40];
 
-void ui_error(const char *what)
+const char *ui_fn_reason(void)
 {
     switch (fn_error) {
     case FN_NODRIVER:
@@ -89,7 +89,12 @@ void ui_error(const char *what)
         utoa(fn_error, errline + 14, 10);
         strcat(errline, ".");
     }
-    DlgBoxOk((char *)what, errline);
+    return errline;
+}
+
+void ui_error(const char *what)
+{
+    DlgBoxOk((char *)what, (char *)ui_fn_reason());
 }
 
 void ui_message(const char *l1, const char *l2)

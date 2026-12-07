@@ -229,7 +229,7 @@ static void load(void)
     got = http_get(url, data, FREE_RAM_SIZE);
     if (got < 0) {
         ui_status(&win, "");
-        ui_error("Can't get the headlines. Is WiFi set up?");
+        ui_net_error("Can't get the headlines.", prefs.server);
         showHeadlines();
         return;
     }
