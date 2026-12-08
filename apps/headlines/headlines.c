@@ -18,7 +18,7 @@
 #include "prefs.h"
 #include "article.h"
 
-#define VERSION "1.3"
+#define VERSION "1.4"
 #define MAXITEMS 15
 #define MAXSRC 8
 
@@ -299,6 +299,8 @@ static void load(void)
         }
     }
     heads.count = nitems;
+    if (nitems)
+        heads.sel = 0;      /* the first story selected: the cursor keys and RETURN work at once */
     /* back from a story: it selected again, found by its headline (row: bold code, then it), as the feed may have
        changed meanwhile; the list where it was, or scrolled to it */
     if (keepSel != 0xff)

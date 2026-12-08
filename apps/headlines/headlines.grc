@@ -1,6 +1,6 @@
 ; Headlines for GEOS: headlines through FujiNet
 
-HEADER APPLICATION "Headlines" "Headlines" "V1.3" {
+HEADER APPLICATION "Headlines" "Headlines" "V1.4" {
 dostype USR
 author "geos-atari FujiNet edition"
 info "Headlines and their pictures from news sources in North America and Europe, through FujiNet."
