@@ -9,13 +9,14 @@ with the feed's address again, which teaches it, and repeats its request.
     GET /v1/reader/defaults                         FEED|<id>|<name>|<url>|<lang>  the feeds offered to start with
     GET /v1/reader/find?url=<site or feed>          FEED|... the feeds found there (a feed itself, the page's own
                                                     feed links, or the usual places: /feed/, /rss.xml...), or ERR
-    GET /v1/reader/counts?f=<id>.<key>,<id>.<key>   COUNT|<id>|<new>|<flag> for each, or UNKNOWN|<id>
+    GET /v1/reader/counts?f=<id>.<key>,<id>.<key>   COUNT|<id>|<new>|<flag>|<newest> for each, or UNKNOWN|<id>
           key: the newest post the app has seen (an ITEM's key), empty for none; new: the posts newer than it
-          (at most MAX_ITEMS); flag: "" , "+" (key no longer in the feed: at least new), "!" (the feed failed)
-    GET /v1/reader/items?id=<id>&n=20&from=0[&pics=1][&max=5119]
+          (at most MAX_ITEMS); flag: "" , "+" (key no longer in the feed: at least new), "!" (the feed failed);
+          newest: the feed's newest post's key now (what the app keeps when the feed is read)
+    GET /v1/reader/items?id=<id>&n=20&from=0[&pics=1][&max=5119][&sum=0]
           FEED|<id>|<name>|<total>|<lang>, ITEM|<key>|<title>|<when>|<summary>|<picture>|<size>  newest first
           (from: the first one, for "More..."; size: the post's text in characters; max: items that don't fit the
-          app's room left out)
+          app's room left out; sum=0: the summaries left empty, for an app that doesn't show them: more fit)
     GET /v1/reader/post?id=<id>&key=<key>&page=1[&max=2500][&pics=1]
           POST|<page>|<pages>|<title>|<when>, then the page's paragraphs in order:
           H|<heading>  T|<text>  P|<picture id>  (a list's items are T lines starting "- ")
@@ -436,17 +437,18 @@ def counts_response(fetch_feed, registry, spec, parallel=map):
         try:
             keys = [i["key"] for i in fetch_feed(url)["items"]]
         except Exception:
-            return record("COUNT", fid, 0, "!")
+            return record("COUNT", fid, 0, "!", "")
+        newest = keys[0] if keys else ""
         if not key:
-            return record("COUNT", fid, len(keys), "")
+            return record("COUNT", fid, len(keys), "", newest)
         if key in keys:
-            return record("COUNT", fid, keys.index(key), "")
-        return record("COUNT", fid, len(keys), "+")
+            return record("COUNT", fid, keys.index(key), "", newest)
+        return record("COUNT", fid, len(keys), "+", newest)
 
     return "\n".join(parallel(one, asks)) + "\n" if asks else record("ERR", "No feeds asked for") + "\n"
 
 
-def items_response(fetch_feed, registry, fid, s, n=20, start=0, picture=None, most=None, now=None):
+def items_response(fetch_feed, registry, fid, s, n=20, start=0, picture=None, most=None, now=None, summaries=True):
     url = registry.url(fid)
     if not url:
         return record("UNKNOWN", fid) + "\n"
@@ -459,7 +461,8 @@ def items_response(fetch_feed, registry, fid, s, n=20, start=0, picture=None, mo
     for it in items[start:start + n]:
         fields = ["ITEM", it["key"], field(ascii_text(html.unescape(it["title"]), lang, cs) or "(untitled)",
                                            TITLE_MAX),
-                  _when_text(it["when"], s, now), field(plain(it["summary"], lang, cs), SUMMARY_MAX),
+                  _when_text(it["when"], s, now),
+                  field(plain(it["summary"], lang, cs), SUMMARY_MAX) if summaries else "",
                   picture(it["picture"]) if picture and it["picture"] else "",
                   str(len(plain(it["body"], lang)))]
         line = "|".join(fields)

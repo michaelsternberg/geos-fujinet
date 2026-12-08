@@ -71,6 +71,9 @@ typedef struct {
 
 void ui_list_init(ui_list *l, struct window *area);
 void ui_list_draw(ui_list *l);
+/* a scroll bar in the area's right 11 pixels, as the list's: its arrows and a thumb for the part shown (of
+   total, from at: pixels; common/uibar.c) */
+void ui_scrollbar(const struct window *a, unsigned shown, unsigned total, unsigned at);
 void ui_list_scroll(ui_list *l, signed char by);
 /* call from otherPressVec: returns 1 if the click was in the list (or its scroll bar) */
 unsigned char ui_list_click(ui_list *l);

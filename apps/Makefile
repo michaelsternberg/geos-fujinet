@@ -28,7 +28,7 @@ APPS      = fconfig config clock wifi headlines scores weather store atrexport a
 # apps/common as a library: a program gets only the modules it uses (the list, the prefs, the fonts, the Text Scrap,
 # the password dialog...). memset.s is linked as it is: cc65's GEOS memset is GEOS's FillRam, which takes memset's
 # arguments wrongly (a wrong destination, a byte left on the C stack), and this one must win over it
-LIBSRC    = common/fujinet.c common/slots.c common/net.c common/http.c common/ui.c common/uinet.c common/uiwin.c common/uiwrap.c common/uilist.c common/article.c common/prefs.c common/font.c common/scrap.c \
+LIBSRC    = common/fujinet.c common/slots.c common/net.c common/http.c common/ui.c common/uinet.c common/uiwin.c common/uiwrap.c common/uilist.c common/uibar.c common/article.c common/prefs.c common/font.c common/scrap.c \
             common/password.c common/datafile.c common/cvt.c common/disk.s $(PLATLIB)
 COMMON    = $(BUILD)/common.lib common/memset.s
 HEADERS   = $(wildcard common/*.h transport/$(PLATFORM)/*.h)
@@ -152,20 +152,26 @@ $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/scre
 	rm -f term/*.o common/*.o transport/*/*.o $(BUILD)/*.o
 
 # FujiNet Reader (reader/reader.h): a VLIR program, a screen per record, records 1 to 3 built into OVERLAY1-3 (their
-# code and constants; their data in record 0's memory). Record 3 has the story's page (common/article.c), built
-# into it: the library's copy then isn't linked. grc65 is run here, as for the Terminal
-READER_REC1 = reader/feeds.c
-READER_REC2 = reader/stories.c
-READER_REC3 = reader/story.c common/article.c
+# code and constants, and their zeroed data at the overlay area's end, OVBSSn: what must outlive the record is
+# put in record 0's BSS by the file itself). grc65 is run here, as for the Terminal
+# the list (common/uilist.c) isn't record 0's: records 1 and 2 have a copy each (record 2's names changed so that
+# both link), record 3 the page's scroll bar (common/uibar.c)
+READER_REC1 = reader/feeds.c common/uilist.c
+READER_REC2 = reader/stories.c common/uilist.c
+READER_REC3 = reader/post.c common/uibar.c
+READER_DEF2 = -Dui_list_init=s_list_init -Dui_list_draw=s_list_draw -Dui_list_scroll=s_list_scroll \
+              -Dui_list_click=s_list_click -Dui_list_key=s_list_key
+READER_DEF3 =
 reader: $(BUILD)/reader.cvt
 $(BUILD)/reader.cvt: reader/reader.c reader/reader.h reader/reader.grc reader/reader.cfg $(READER_REC1) $(READER_REC2) \
-                     $(READER_REC3) $(ICONS)/reader.raw $(COMMON) $(TRANSPORT) $(HEADERS) $(BUILD)/fn_server | $(BUILD)
+                     $(READER_REC3) $(ICONS)/reader.raw $(ICONS)/reader_icon.h $(COMMON) $(TRANSPORT) $(HEADERS) $(BUILD)/fn_server | $(BUILD)
 	grc65 -t $(TARGET) -o $(BUILD)/readerres.h -s $(BUILD)/readerres.s reader/reader.grc
 	mkdir -p $(BUILD)/reader
 	rm -f $(BUILD)/reader/*.o
 	for r in 1 2 3; do for f in $$(case $$r in 1) echo $(READER_REC1);; 2) echo $(READER_REC2);; 3) echo $(READER_REC3);; esac); do \
-	    $(CL65) $(CFLAGS) -I reader --code-name OVERLAY$$r --rodata-name OVERLAY$$r -c \
-	    -o $(BUILD)/reader/$$(basename $$f).o $$f || exit 1; done; done
+	    $(CL65) $(CFLAGS) -I reader --code-name OVERLAY$$r --rodata-name OVERLAY$$r --bss-name OVBSS$$r \
+	    $$(case $$r in 2) echo '$(READER_DEF2)';; 3) echo '$(READER_DEF3)';; esac) -c \
+	    -o $(BUILD)/reader/$$r-$$(basename $$f).o $$f || exit 1; done; done
 	$(CL65) $(CFLAGS) -I reader -I $(BUILD) -C reader/reader.cfg -m $(BUILD)/reader.map -o $@ $(BUILD)/readerres.s \
 	    reader/reader.c $(BUILD)/reader/*.o $(TRANSPORT) $(COMMON)
 	rm -f reader/*.o common/*.o transport/*/*.o $(BUILD)/*.o

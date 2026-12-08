@@ -26,3 +26,8 @@ lang = "en"
 name = "Atariteca"
 url = "https://www.atariteca.net.pe/feeds/posts/default?alt=rss"
 lang = "es"
+
+[[feed]]
+name = "Vintage Computing and Gaming"
+url = "https://www.vintagecomputing.com/index.php/feed"
+lang = "en"

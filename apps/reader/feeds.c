@@ -1,27 +1,201 @@
 /*
- * FujiNet Reader, record 1 (reader.h): the feeds. For now a fixed few of the server's Headlines sources (its id and
- * region); the subscriptions will come from a data file on the disk.
+ * FujiNet Reader, record 1 (reader.h): the feeds and their new posts
+ *
+ * The feeds are the disk's "Reader Feeds" (a GEOS data file, its own class), a line each:
+ *     <id>|<newest post read>|<language>|<name>|<address>\r
+ * made from the server's defaults (/v1/reader/defaults) the first time. Their new posts are asked for once a
+ * session (and with R): /v1/reader/counts, a few feeds a request. Opening a feed marks its posts read: the newest
+ * post's key the server gave with the counts is written to the file.
  */
 
 #include <geos.h>
 #include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "fujinet.h"
 #include "ui.h"
+#include "font.h"
+#include "prefs.h"
+#include "datafile.h"
 #include "reader.h"
+#include "reader_icon.h"        /* (build/icons: icons/reader.txt, as an array) */
 
-#define NFEEDS 6
-static const char *const ids[NFEEDS] = { "npr", "bbc", "cbc", "guardian", "arstechnica", "hackaday" };
-static const char *const regions[NFEEDS] = { "us", "uk", "ca", "uk", "us", "us" };
-static const char *const names[NFEEDS] = { "NPR News", "BBC News", "CBC News", "The Guardian", "Ars Technica",
-                                           "Hackaday" };
+#define MAXFEEDS 24
+#define FILE_MAX 2900           /* the file at most: it's written from a copy after it in BUF */
+#define PER_ASK 9               /* feeds a counts request (FujiNet's 256 characters) */
+
+static const char fname[] = "Reader Feeds";
+static char *fid[MAXFEEDS], *fkey[MAXFEEDS], *flang[MAXFEEDS], *fname_[MAXFEEDS], *furl[MAXFEEDS];
+static unsigned char nfeeds;
+static unsigned fileLen;
+/* the counts, kept from one visit to the next: in record 0's memory (BSS), not this record's (OVBSS1) */
+#pragma bss-name (push, "BSS")
+static unsigned char counted, cnt[MAXFEEDS], cflag[MAXFEEDS];
+static char newest[MAXFEEDS][7];
+#pragma bss-name (pop)
+/* the file's header block while it's written: the end of BUF (FIND_AT, refind's, not in use then) */
+#define hdr (*(struct fileheader *)FIND_AT)
+
+static unsigned char save(void)
+{
+    char *out = BUF + fileLen + 1, *p = out;
+    unsigned char i;
+    for (i = 0; i < nfeeds; ++i)
+        p += sprintf(p, "%s|%s|%s|%s|%s\r", fid[i], fkey[i], flang[i], fname_[i], furl[i]);
+    i = save_data(fname, "Reader Feeds V1.0", reader_icon, out, p - out, &hdr);
+    if (i)
+        ui_message("Couldn't save the feeds.", "(Mounted read-only in FujiNet?)");
+    return i;
+}
+
+/* the file into BUF, its lines into the arrays; 0 if there's none */
+static unsigned char readFile(void)
+{
+    static char *f[5];
+    char *p, *nl;
+    nfeeds = 0;
+    if (FindFile(fname))
+        return 0;
+    if (ReadFile(&dirEntryBuf.n_block, BUF, FILE_MAX) && r7 == (unsigned)BUF)
+        return 0;
+    fileLen = r7 - (unsigned)BUF;
+    BUF[fileLen] = 0;
+    for (p = BUF; *p && nfeeds < MAXFEEDS; p = nl) {
+        nl = strchr(p, '\r');
+        if (nl)
+            *nl++ = 0;
+        else
+            nl = p + strlen(p);
+        if (split(p, f, 5) == 5 && strlen(f[0]) == 8) {
+            fid[nfeeds] = f[0];
+            fkey[nfeeds] = f[1];
+            flang[nfeeds] = f[2];
+            fname_[nfeeds] = f[3];
+            furl[nfeeds++] = f[4];
+        }
+    }
+    return 1;
+}
+
+/* the first time: the server's defaults, written as the file */
+static unsigned char defaults(void)
+{
+    static char *f[5];
+    char *p, *nl;
+    int got;
+    ui_status(&win, "Getting the feeds to start with...");
+    sprintf(url, "%s/v1/reader/defaults", prefs.server);
+    got = http_get(url, BUF, BUF_SIZE / 2);
+    if (got < 0) {
+        ui_status(&win, "");
+        ui_net_error("Can't get the feeds.", prefs.server);
+        return 0;
+    }
+    fileLen = got;
+    nfeeds = 0;
+    for (p = BUF; p && *p && nfeeds < MAXFEEDS; p = nl) {
+        nl = strchr(p, '\n');
+        if (nl)
+            *nl++ = 0;
+        if (!strncmp(p, "FEED|", 5) && split(p, f, 5) == 5) {
+            fid[nfeeds] = f[1];
+            fkey[nfeeds] = "";
+            flang[nfeeds] = f[4];
+            fname_[nfeeds] = f[2];
+            furl[nfeeds++] = f[3];
+        }
+    }
+    return nfeeds && !save() && readFile();
+}
+
+static unsigned char find(const char *id)
+{
+    unsigned char i;
+    for (i = 0; i < nfeeds; ++i)
+        if (!strcmp(fid[i], id))
+            return i;
+    return 0xff;
+}
+
+/* feeds from..to-1's counts asked; the ones the server didn't know marked (cflag 'u') */
+static unsigned char ask(unsigned char from, unsigned char to, unsigned char only_unknown)
+{
+    static char *f[5];
+    char *p, *nl, *ans = BUF + fileLen + 1;
+    unsigned char i, n = 0;
+    int got;
+    p = url + sprintf(url, "%s/v1/reader/counts?f=", prefs.server);
+    for (i = from; i < to; ++i) {
+        if (only_unknown && cflag[i] != 'u')
+            continue;
+        p += sprintf(p, "%s%s.%s", n++ ? "," : "", fid[i], fkey[i]);
+    }
+    if (!n)
+        return 1;
+    got = http_get(url, ans, BUF_SIZE - fileLen - 330);
+    if (got < 0)
+        return 0;
+    for (p = ans; p && *p; p = nl) {
+        nl = strchr(p, '\n');
+        if (nl)
+            *nl++ = 0;
+        n = split(p, f, 5);
+        i = find(f[1]);
+        if (i == 0xff)
+            continue;
+        if (!strcmp(f[0], "COUNT") && n == 5) {
+            cnt[i] = (unsigned char)atoi(f[2]);
+            cflag[i] = f[3][0];
+            strncpy(newest[i], f[4], 6);
+        } else if (!strcmp(f[0], "UNKNOWN"))
+            cflag[i] = 'u';
+    }
+    return 1;
+}
+
+static void count(void)
+{
+    unsigned char i, again = 0;
+    ui_status(&win, "Looking for new posts...");
+    for (i = 0; i < nfeeds; i += PER_ASK)
+        if (!ask(i, i + PER_ASK < nfeeds ? i + PER_ASK : nfeeds, 0)) {
+            ui_net_error("Can't look for new posts.", prefs.server);
+            return;
+        }
+    /* a server that didn't know some (restarted, or another of its machines): told them again, asked again */
+    for (i = 0; i < nfeeds; ++i)
+        if (cflag[i] == 'u') {
+            if (refind(fid[i], furl[i]))
+                again = 1;
+            else
+                cflag[i] = '!';
+        }
+    if (again)
+        ask(0, nfeeds, 1);
+    counted = 1;
+}
 
 static const char *item(unsigned char n)
 {
-    return names[n];
+    return fname_[n];
 }
 
 static void row_draw(unsigned char n, unsigned char y, unsigned left, unsigned right)
 {
-    ui_text_fit(names[n], y, left, right - left);
+    static char c[12];
+    unsigned w;
+    c[0] = 0;
+    if (cflag[n] == '!' || cflag[n] == 'u')
+        strcpy(c, "?");
+    else if (cnt[n])
+        sprintf(c, "%u%s new", cnt[n], cflag[n] == '+' ? "+" : "");
+    w = ui_width(c);
+    ui_text_fit(fname_[n], y, left, right - left - w - 12);
+    if (c[0]) {
+        PutString(CBOLDON, 0, 0);
+        ui_text(c, y, right - w - 4);
+        PutString(CPLAINTEXT, 0, 0);
+    }
 }
 
 static void picked(unsigned char n)
@@ -33,32 +207,67 @@ static void opened(unsigned char n)
 {
     if (n == 0xff)
         return;
-    /* another feed: its stories fetched (stories.c) */
-    if (strcmp(feedId, ids[n])) {
+    if (strcmp(feedId, fid[n])) {       /* another feed: its posts fetched (stories.c) */
         nitems = 0;
         storyN = 0;
-        list.top = 0;
     }
-    strcpy(feedId, ids[n]);
-    strcpy(feedRegion, regions[n]);
-    strcpy(feedName, names[n]);
+    strcpy(feedId, fid[n]);
+    strncpy(feedLang, flang[n], 2);
+    strncpy(feedName, fname_[n], sizeof(feedName) - 1);
+    strncpy(feedUrl, furl[n], sizeof(feedUrl) - 1);
+    /* its posts read from now: the newest one kept */
+    if (newest[n][0] && strcmp(newest[n], fkey[n])) {
+        fkey[n] = newest[n];
+        save();
+    }
+    cnt[n] = 0;
+    cflag[n] = 0;
     want = SCR_STORIES;
+}
+
+static unsigned char key(char k)
+{
+    if (k == 'r' || k == 'R') {
+        counted = 0;
+        feeds_open();
+        return 1;
+    }
+    return ui_list_key(&list, k);
+}
+
+static unsigned char click(void)
+{
+    return ui_list_click(&list);
 }
 
 void feeds_open(void)
 {
     unsigned char i;
+    static char t[48];
+    screenKey = key;
+    screenClick = click;
+    ui_list_init(&list, &listArea);
+    font_lang(prefs.lang);
+    ui_window(&win, "Feeds");
+    if (!readFile() && !defaults()) {
+        nfeeds = 0;
+    }
+    if (!counted && nfeeds)
+        count();
     list.item = item;
     list.draw = row_draw;
     list.picked = picked;
     list.opened = opened;
-    list.count = NFEEDS;
+    list.count = nfeeds;
     list.top = 0;
-    list.sel = 0;
-    for (i = 0; i < NFEEDS; ++i)
-        if (!strcmp(feedId, ids[i]))
+    list.sel = nfeeds ? 0 : 0xff;
+    for (i = 0; i < nfeeds; ++i)
+        if (!strcmp(feedId, fid[i]))
             list.sel = i;
+    if (list.sel != 0xff && list.sel >= list.rows)
+        list.top = list.sel - list.rows + 1;
     ui_window(&win, "Feeds");
     ui_list_draw(&list);
-    ui_status(&win, "RETURN or double-click: the feed's stories");
+    sprintf(t, "%u feeds. RETURN: read; R: look for new posts", nfeeds);
+    ui_status(&win, t);
 }

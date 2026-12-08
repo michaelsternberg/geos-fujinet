@@ -4,12 +4,12 @@
 
 #include <geos.h>
 #include <string.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include "fujinet.h"
 #include "ui.h"
 #include "font.h"
 #include "prefs.h"
-#include "article.h"
 #include "reader.h"
 #include "readerres.h"          /* grc65's OVERLAY_ADDR, OVERLAY_SIZE */
 
@@ -18,10 +18,12 @@ struct window listArea;
 ui_list list;
 unsigned char want;
 char url[256], row[100];
-char feedId[16], feedRegion[4], feedName[32];
+unsigned char (*screenKey)(char key);
+unsigned char (*screenClick)(void);
+char feedId[9], feedLang[3], feedName[41], feedUrl[201];
 unsigned char nitems, dropped, storyN;
 unsigned used;
-char *title[MAXITEMS], *when[MAXITEMS], *summary[MAXITEMS], *picId[MAXITEMS];
+char *title[MAXITEMS], *when[MAXITEMS], *itemKey[MAXITEMS], *size[MAXITEMS];
 
 static char progname[17];
 static unsigned char loaded, screen;
@@ -37,6 +39,27 @@ unsigned char split(char *line, char **f, unsigned char max)
             f[n++] = line + 1;
         }
     return n;
+}
+
+const char *query(void)
+{
+    static char q[72];
+    sprintf(q, "region=%s&datefmt=%s&clock=%s&lang=%s%s", prefs.region, prefs.datefmt, prefs.clock,
+            feedLang[0] ? feedLang : "en", prefs_charset ? "&charset=geos1" : "");
+    return q;
+}
+
+unsigned char refind(const char *id, const char *address)
+{
+    static char enc[200];
+    int got;
+    url_encode(enc, address, sizeof(enc));
+    if (strlen(prefs.server) + strlen(enc) + 22 > sizeof(url) - 1)
+        return 0;
+    sprintf(url, "%s/v1/reader/find?url=%s", prefs.server, enc);
+    got = http_get(url, FIND_AT, 319);
+    /* FEED|<id>|...: the same feed (its address hashes the same) */
+    return got > 14 && !strncmp(FIND_AT, "FEED|", 5) && !strncmp(FIND_AT + 5, id, 8);
 }
 
 /* a screen's record into the overlay area, from this program's file */
@@ -73,12 +96,14 @@ static void go(void)
         if (!load(s))
             return;
         screen = s;
+        screenKey = 0;
+        screenClick = 0;
         if (s == SCR_FEEDS)
             feeds_open();
         else if (s == SCR_STORIES)
             stories_open();
         else
-            story_open();
+            post_open();
     }
 }
 
@@ -86,24 +111,20 @@ static void otherPress(void)
 {
     if (mouseData & 0x80)
         return;
-    if (screen == SCR_STORY) {
-        if (!ui_article_click())
-            want = SCR_STORIES;
-    } else
-        ui_list_click(&list);
+    if (screenClick)
+        screenClick();
     go();
 }
 
 static void keyPress(void)
 {
     char k = keyData;
-    if (screen == SCR_STORY) {
-        if (!ui_article_key(k) && (k == CR || k == KEY_ESC || k == ' '))
-            want = SCR_STORIES;
-    } else if (screen == SCR_STORIES && k == KEY_ESC)
+    if (screenKey && screenKey(k))
+        ;
+    else if (screen == SCR_POST && (k == CR || k == KEY_ESC))
+        want = SCR_STORIES;
+    else if (screen == SCR_STORIES && k == KEY_ESC)
         want = SCR_FEEDS;
-    else
-        ui_list_key(&list, k);
     go();
 }
 
@@ -163,8 +184,6 @@ void main(int argc, char *argv[])
     listArea.bot = win.bot - 14;
     listArea.left = win.left + 4;
     listArea.right = win.right - 4;
-    ui_list_init(&list, &listArea);
-    ui_page.area = listArea;
     otherPressVec = otherPress;
     keyVector = keyPress;
     want = SCR_FEEDS;

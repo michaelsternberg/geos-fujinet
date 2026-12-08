@@ -220,7 +220,7 @@ class Service:
                 return reader.items_response(self.fetch_feed, self.feed_ids, one("id"), s,
                                              max(1, min(reader.MAX_ITEMS, int(one("n", "20") or 20))),
                                              max(0, int(one("from", "0") or 0)), pics,
-                                             max(500, most) if most else None)
+                                             max(500, most) if most else None, summaries=one("sum") != "0")
             if what == "post":
                 return reader.post_response(self.fetch_feed, self.feed_ids, one("id"), one("key"), s,
                                             int(one("page", "1") or 1),

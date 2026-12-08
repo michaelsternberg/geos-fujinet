@@ -148,8 +148,9 @@ class Requests(unittest.TestCase):
         gone = self.reg.add("https://gone.example/rss")
         k2 = reader.item_key("post-2")
         out = reader.counts_response(self.feed, self.reg, f"{blog}.{k2},{pod}.,{pod}.abcdef,{gone}.,12345678.")
-        self.assertEqual(out.splitlines(), [f"COUNT|{blog}|1|", f"COUNT|{pod}|30|", f"COUNT|{pod}|30|+",
-                                            f"COUNT|{gone}|0|!", "UNKNOWN|12345678"])
+        k3, ep = reader.item_key("post-3"), reader.item_key("ep100")
+        self.assertEqual(out.splitlines(), [f"COUNT|{blog}|1||{k3}", f"COUNT|{pod}|30||{ep}",
+                                            f"COUNT|{pod}|30|+|{ep}", f"COUNT|{gone}|0|!|", "UNKNOWN|12345678"])
 
     def test_items(self):
         fid = self.reg.add("https://blog.example/feed/")
@@ -163,6 +164,8 @@ class Requests(unittest.TestCase):
         self.assertEqual(lines[3].split("|")[3], "4/22/16")
         more = reader.items_response(self.feed, self.reg, fid, US, n=1, start=1, now=NOW).splitlines()
         self.assertEqual([l.split("|")[2] for l in more[1:]], ["Middle"])
+        bare = reader.items_response(self.feed, self.reg, fid, US, now=NOW, summaries=False).splitlines()
+        self.assertEqual([l.split("|")[4] for l in bare[1:]], ["", "", ""])
         short = reader.items_response(self.feed, self.reg, fid, US, now=NOW, most=150)
         self.assertLessEqual(len(short), 150)
         self.assertEqual(reader.items_response(self.feed, self.reg, "deadbeef", US), "UNKNOWN|deadbeef\n")

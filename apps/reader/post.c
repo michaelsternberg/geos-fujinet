@@ -1,0 +1,418 @@
+/*
+ * FujiNet Reader, record 3 (reader.h): a post, a page at a time
+ *
+ *   GET <server>/v1/reader/post?id=<id>&key=<key>&page=<n>&max=2000&pics=1&<query>
+ *       POST|<page>|<pages>|<title>|<when>, then H|<heading>, T|<paragraph>, P|<picture id> in order
+ *
+ * The page's blocks in order under the title, scrolling (cursor keys, the scroll bar, the space bar a screen at a
+ * time and on to the next page); N and P the next and previous page. One picture in memory at a time: the page's
+ * first is loaded as it opens (options' pictures on), the others are "Show picture" buttons, and showing one puts
+ * the last one back to its button. A picture needs more memory than the posts' list leaves: the page moves to
+ * BUF's start and the list is dropped (stories.c fetches it again on the way back).
+ * Positions are 16 bits: a page is taller than 255 lines of pixels.
+ */
+
+#include <geos.h>
+#include <string.h>
+#include <stdio.h>
+#include "fujinet.h"
+#include "ui.h"
+#include "prefs.h"
+#include "reader.h"
+
+#pragma static-locals(on)
+
+#define STEP 11             /* a text line */
+#define KEY_STEP (4 * STEP)
+#define BAR_W 11
+#define BUTTON_H 16
+#define BUTTON_W 104
+#define TITLE_Y 10          /* the title's first baseline, from the page's top */
+#define GAP 5               /* between paragraphs */
+#define MAXBLOCKS 64
+#define PIC_W 288
+#define PIC_H 190
+#define PIC_BYTES 4800
+
+static char kind[MAXBLOCKS];            /* 'H' 'T' 'P' */
+static char *btext[MAXBLOCKS];          /* its text (a heading's starting with the bold code), a picture's id */
+static unsigned char blines[MAXBLOCKS];
+static unsigned by[MAXBLOCKS];          /* its top, from the page's top */
+static unsigned char nblocks, pages, titleLines;
+static char *ptitle, *pwhen, *text0;
+static unsigned textLen, whenY, bodyY;
+/* the post being read and its page, kept while its posts are seen: in record 0's memory, not OVBSS3 */
+#pragma bss-name (push, "BSS")
+static char postKey[7];
+static unsigned char page;
+#pragma bss-name (pop)
+static unsigned char shown = 0xff, msgBlock = 0xff, cards, picH;
+static char *picData;
+static char msg[40];
+static unsigned off, height, most;
+static unsigned char top, bot, viewH;
+static unsigned left, right, textX, textW;
+static struct iconpic pic;
+
+static void box(unsigned char t, unsigned char b, unsigned l, unsigned r, unsigned char pattern)
+{
+    SetPattern(pattern);
+    ui_rect(t, b, l, r);
+    Rectangle();
+}
+
+static void drawBar(void)
+{
+    if (most)
+        ui_scrollbar(&listArea, viewH, height, off);
+    else
+        box(top, bot, right - BAR_W + 1, right, 0);
+}
+
+/* n wrapped lines from baseline y0 (from the page's top), those wholly in view */
+static void lines(const char *s, unsigned y0, unsigned char n)
+{
+    unsigned lo = off + 7, hi = off + viewH - 3;        /* where baselines may be */
+    unsigned first = 0, last;
+
+    if (!n || hi < y0 || y0 + (n - 1) * STEP < lo)
+        return;
+    if (lo > y0)
+        first = (lo - y0 + STEP - 1) / STEP;
+    last = (hi - y0) / STEP + 1;
+    if (last > n)
+        last = n;
+    if (first < last)
+        ui_wrap_part(s, (unsigned char)first, (unsigned char)last, top + y0 + first * STEP - off, textX, textW,
+                     STEP, 255);
+}
+
+static unsigned blockH(unsigned char i)
+{
+    if (kind[i] == 'P')
+        return (i == shown ? picH : BUTTON_H) + 6;
+    return blines[i] * STEP + GAP;
+}
+
+static void layout(void)
+{
+    unsigned char i;
+    unsigned y = bodyY;
+    for (i = 0; i < nblocks; ++i) {
+        by[i] = y;
+        y += blockH(i);
+    }
+    height = y + 4;
+    most = height > viewH ? height - viewH : 0;
+    if (off > most)
+        off = most;
+}
+
+static unsigned buttonX(void)
+{
+    return textX + (textW - BUTTON_W) / 2;
+}
+
+static void drawPicture(unsigned char i)
+{
+    unsigned y = by[i] + 2, h = i == shown ? picH : BUTTON_H, skip = 0, end;
+
+    if (y + h <= off || y >= off + viewH)
+        return;
+    if (i == shown) {
+        if (y < off) {
+            skip = off - y;
+            y = off;
+        }
+        end = by[i] + 2 + h;
+        if (end > off + viewH)
+            end = off + viewH;
+        pic.pic_ptr = picData;
+        pic.x = (left + (right - BAR_W - left - cards * 8) / 2) / 8;
+        pic.y = top + y - off;
+        pic.width = cards;
+        pic.height = end - y;
+        BitmapClip(0, 0, skip, &pic);
+        return;
+    }
+    if (y < off || y + BUTTON_H > off + viewH)
+        return;     /* the button or the line only when wholly in view */
+    y = top + y - off;
+    if (i == msgBlock)
+        ui_text(msg, y + 11, textX);
+    else {
+        ui_rect(y, y + BUTTON_H - 1, buttonX(), buttonX() + BUTTON_W - 1);
+        FrameRectangle(0xff);
+        ui_text("Show picture", y + 11, buttonX() + 18);
+    }
+}
+
+static void draw(void)
+{
+    unsigned char i;
+    box(top, bot, left, right - BAR_W, 0);
+    lines(ptitle, TITLE_Y, titleLines);
+    if (pwhen[0])
+        lines(pwhen, whenY, 1);
+    for (i = 0; i < nblocks; ++i) {
+        if (by[i] >= off + viewH)
+            break;
+        if (kind[i] == 'P')
+            drawPicture(i);
+        else
+            lines(btext[i], by[i] + 9, blines[i]);
+    }
+    drawBar();
+}
+
+static void scroll(signed char dir, unsigned step)
+{
+    unsigned o = off;
+    if (dir < 0)
+        o = o > step ? o - step : 0;
+    else
+        o = o + step < most ? o + step : most;
+    if (o != off) {
+        off = o;
+        draw();
+    }
+}
+
+static unsigned number(const char *s)
+{
+    unsigned n = 0;
+    while (*s >= '0' && *s <= '9')
+        n = n * 10 + (*s++ - '0');
+    return n;
+}
+
+/* the posts' list's memory for the page and a picture: the page moved to BUF's start */
+static void room(void)
+{
+    unsigned char i;
+    unsigned d = text0 - BUF;
+    if (dropped || !d)
+        return;
+    memmove(BUF, text0, textLen);
+    for (i = 0; i < nblocks; ++i)
+        btext[i] -= d;
+    ptitle -= d;
+    pwhen -= d;
+    text0 = BUF;
+    dropped = 1;
+}
+
+static void say(unsigned char i, const char *m)
+{
+    msgBlock = i;
+    strncpy(msg, m, sizeof(msg) - 1);
+    layout();
+    draw();
+}
+
+/* block i's picture into memory after the page's text (the last one's place) */
+static void loadPicture(unsigned char i)
+{
+    static char *f[4];
+    char *at, *p, *nl;
+    unsigned max, bytes;
+    unsigned char n;
+    int got;
+
+    shown = 0xff;
+    if (BUF + BUF_SIZE - (text0 + textLen) < PIC_BYTES + 64)
+        room();
+    at = text0 + textLen + 1;
+    max = BUF + BUF_SIZE - at;
+    bytes = max - 64 < PIC_BYTES ? max - 64 : PIC_BYTES;
+    say(i, "Getting the picture...");
+    sprintf(url, "%s/v1/picture?id=%s&w=%u&h=%u&bytes=%u&par=%u&max=%u", prefs.server, btext[i], PIC_W, PIC_H,
+            bytes, PIXEL_ASPECT, max - 1);
+    got = http_get(url, at, max);
+    if (got < 0) {
+        sprintf(row, "No picture: %.27s", ui_fn_reason());
+        say(i, row);
+        return;
+    }
+    nl = strchr(at, '\n');
+    if (!nl) {
+        say(i, "No picture: a bad answer.");
+        return;
+    }
+    *nl = 0;
+    f[0] = at;
+    for (n = 1, p = at; *p && n < 4; ++p)
+        if (*p == '|') {
+            *p = 0;
+            f[n++] = p + 1;
+        }
+    if (n == 4 && !strcmp(f[0], "PIC")) {
+        cards = number(f[1]);
+        picH = number(f[2]);
+        picData = nl + 1;
+        if ((unsigned)got < (unsigned)(picData - at) + number(f[3]) || !cards || !picH
+                || cards * 8 > right - BAR_W - left) {
+            say(i, "No picture: it didn't all come.");
+            return;
+        }
+        shown = i;
+        msgBlock = 0xff;
+        layout();
+        draw();
+        return;
+    }
+    say(i, n > 1 && !strcmp(f[0], "ERR") ? f[1] : "No picture: too big.");
+}
+
+static int get(char *at)
+{
+    sprintf(url, "%s/v1/reader/post?id=%s&key=%s&page=%u&max=%u&pics=1&%s", prefs.server, feedId, postKey, page,
+            PAGE_MAX, query());
+    return http_get(url, at, PAGE_MAX + 240);
+}
+
+/* the page (page) from the server, its blocks laid out and drawn */
+static void fetchPage(void)
+{
+    static char *f[5];
+    char *at = dropped ? BUF : BUF + used, *p, *nl;
+    unsigned char i;
+    int got;
+
+    nblocks = 0;
+    shown = msgBlock = 0xff;
+    off = 0;
+    ui_status(&win, "Getting the page...");
+    got = get(at);
+    if (got > 0 && !strncmp(at, "UNKNOWN|", 8) && refind(feedId, feedUrl))
+        got = get(at);
+    if (got < 0 || strncmp(at, "POST|", 5)) {
+        if (got < 0)
+            ui_net_error("Can't get the post.", prefs.server);
+        else
+            ui_message("The server says:", strncmp(at, "ERR|", 4) ? "It can't send this post." : at + 4);
+        want = SCR_STORIES;
+        return;
+    }
+    text0 = at;
+    textLen = got;
+    at[got] = 0;
+    nl = strchr(at, '\n');
+    if (nl)
+        *nl++ = 0;
+    if (split(at, f, 5) == 5) {
+        page = number(f[1]);
+        pages = number(f[2]);
+        f[3][-1] = BOLDON;          /* the title bold: its code where its field's separator was */
+        ptitle = f[3] - 1;
+        pwhen = f[4];
+    } else {
+        ptitle = pwhen = "";
+    }
+    for (p = nl; p && *p && nblocks < MAXBLOCKS; p = nl) {
+        nl = strchr(p, '\n');
+        if (nl)
+            *nl++ = 0;
+        if (p[1] != '|' || (p[0] != 'H' && p[0] != 'T' && p[0] != 'P'))
+            continue;
+        kind[nblocks] = p[0];
+        if (p[0] == 'H')
+            p[1] = BOLDON;          /* a heading bold */
+        btext[nblocks] = p[0] == 'H' ? p + 1 : p + 2;
+        blines[nblocks] = p[0] == 'P' ? 0 : ui_wrap_part(btext[nblocks], 0, 0, 0, 0, textW, STEP, 255);
+        ++nblocks;
+    }
+    titleLines = ui_wrap_part(ptitle, 0, 0, 0, 0, textW, STEP, 4);
+    whenY = TITLE_Y + titleLines * STEP + 4;
+    bodyY = pwhen[0] ? whenY + 6 : whenY - 6;
+    layout();
+    sprintf(row, "Page %u of %u. N, P: pages; SPACE: on; RETURN: posts", page, pages);
+    ui_window(&win, feedName);
+    ui_status(&win, row);
+    draw();
+    /* the page's first picture, as it opens (pictures on) */
+    if (strcmp(prefs.pictures, "off"))
+        for (i = 0; i < nblocks; ++i)
+            if (kind[i] == 'P') {
+                loadPicture(i);
+                break;
+            }
+}
+
+static void turn(unsigned char to)
+{
+    if (to >= 1 && to <= pages && to != page) {
+        page = to;
+        fetchPage();
+    }
+}
+
+static unsigned char key(char k)
+{
+    if (k == KEY_UP)
+        scroll(-1, KEY_STEP);
+    else if (k == KEY_DOWN)
+        scroll(1, KEY_STEP);
+    else if (k == ' ') {
+        if (off < most)
+            scroll(1, viewH - STEP);
+        else
+            turn(page + 1);
+    } else if (k == 'n' || k == 'N')
+        turn(page + 1);
+    else if (k == 'p' || k == 'P')
+        turn(page - 1);
+    else
+        return 0;
+    return 1;
+}
+
+static unsigned char click(void)
+{
+    unsigned char y = mouseYPos, i;
+    unsigned px = mouseXPos, py;
+
+    if (y < top || y > bot || px < left || px > right)
+        return 0;
+    if (px > right - BAR_W) {
+        if (most) {
+            if (y < top + 10)
+                scroll(-1, STEP);
+            else if (y > bot - 10)
+                scroll(1, STEP);
+            else
+                scroll(y < top + viewH / 2 ? -1 : 1, viewH - STEP);
+        }
+        return 1;
+    }
+    for (i = 0; i < nblocks; ++i)
+        if (kind[i] == 'P' && i != shown && i != msgBlock && by[i] + 2 >= off
+                && by[i] + 2 + BUTTON_H <= off + viewH) {
+            py = top + by[i] + 2 - off;
+            if (y >= py && y < py + BUTTON_H && px >= buttonX() && px < buttonX() + BUTTON_W) {
+                loadPicture(i);
+                break;
+            }
+        }
+    return 1;
+}
+
+void post_open(void)
+{
+    screenKey = key;
+    screenClick = click;
+    top = listArea.top;
+    bot = listArea.bot;
+    left = listArea.left;
+    right = listArea.right;
+    viewH = bot - top + 1;
+    textX = left + 6;
+    textW = right - BAR_W - 6 - textX;
+    /* another post: from its first page (the same one: where it was) */
+    if (strcmp(postKey, itemKey[storyN])) {
+        strcpy(postKey, itemKey[storyN]);
+        page = 1;
+    }
+    ui_window(&win, feedName);
+    fetchPage();
+}
