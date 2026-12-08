@@ -19,6 +19,7 @@ fields separated by `|` (`geosnet/app.py`):
 |---|---|
 | `GET /v1/ping` | `OK\|1` |
 | `GET /v1/headlines?src=bbc&n=15&<settings>[&pics=1][&max=5119]` | `HEADLINES\|1`, `SRC\|id\|name` (the region's sources), `FEED\|id\|name\|updated`, `ITEM\|headline\|when\|summary[\|picture]` (pics=1: the item's picture's id, or empty; max: the items that don't fit the app's room left out) |
+| `GET /v1/reader/...` | the FujiNet Reader's feeds ([Feed reader](#feed-reader)) |
 | `GET /v1/picture?id=..&w=288&h=190&bytes=4800&par=857&max=5000` | `PIC\|cards\|height\|bytes` then the picture, a GEOS compacted bitmap; `BIG\|bytes` (more room needed); `ERR\|message` ([Pictures](#pictures)) |
 | `GET /v1/geo?q=Paris&lang=en` | `GEO\|1`, `PLACE\|lat\|lon\|name, region, country` |
 | `GET /v1/weather?lat=..&lon=..&name=..[&days=N]&<settings>` | `WX\|1`, `LOC`, `NOW\|icon\|temp\|desc\|feels\|wind (from where, e.g. NW)\|humidity\|updated`, `GUST\|gusts`, `DAY\|icon\|day\|high\|low\|desc\|precip\|chance` for N days from today (at most 16; without `days` the 3 after today, as Weather 1.0 asks) |
@@ -65,6 +66,26 @@ flat photos come out readable without equalising's harshness; skipped for a pict
 logo, a diagram, a screenshot), sharpened a little and dithered with Bill Atkinson's dither, in GEOS's compacted
 form (BitmapUp's). About 30 ms of the server's time; fetching the image is the slow part. A JPEG is decoded at a
 reduced size; other images over 16 megapixels are refused.
+
+## Feed reader
+
+For the FujiNet Reader (`apps/reader`, being built): the feeds a user subscribes to, blogs and podcasts above all
+(`geosnet/reader.py`; its requests are in its docstring). `reader.toml` holds the feeds offered to start with.
+
+- **Feeds by id:** FujiNet's addresses are short (256 characters), so a request names feeds by 8 hex digits of their
+  address's hash. The server learns an id's address when it hands the id out. A server that doesn't know an id
+  (restarted, or the other machine) answers `UNKNOWN|id`; the app then sends the feed's address to `find` again.
+- **Find:** a site's address (`atariprojects.org`) or a feed's. The page's own feed links come first (not its
+  comments' feed), then the usual places (`/feed/`, `/rss.xml`, Blogger's `/feeds/posts/default`...).
+- **Counts:** up to 16 feeds a request, each with the newest post the app has seen; fetched at once (6 at a time).
+- **Posts:** the whole post when the feed has it (RSS's `content:encoded`, Atom's `content`), else its
+  description, as headings, paragraphs and pictures in order, in pages that end between paragraphs. Only a
+  page's pictures are named (and fetched).
+- **The newest 30 posts** of a feed are kept, parsed, for 15 minutes; a feed is read as it arrives, not whole.
+
+Every fetch (a feed's, a picture's, Headlines' too) goes only to public internet addresses (`app.py`
+`web_fetch`): not this machine, its network, link-local or a cloud's metadata service, checked on each
+connection (a redirect's too), so a feed someone names can't make the server reach its own network; at most 12MB.
 
 ## Scores
 

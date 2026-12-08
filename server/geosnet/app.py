@@ -9,6 +9,8 @@
     GET /v1/game?league=nhl&id=401892728&region=us  scores.py: a game's line score, scoring, leaders
                                                     (only with serve.py --scores: ESPN's API refuses data-centre
                                                     addresses, fly.io's among them, with 403)
+    GET /v1/reader/defaults, find?url=, counts?f=, items?id=, post?id=&key=      reader.py: the FujiNet Reader's
+                                                    feeds (the user's own: fetched with safe_fetch)
     GET /v1/index?platform=atari                    packages.py (the platform's programs, packages/<platform>/)
     GET /v1/pkg/<file>.cvt?platform=atari           a package
 
@@ -20,16 +22,20 @@ says when it was made: "updated ..."), and the failure is logged (its error, nev
 
 import concurrent.futures
 import gzip
+import http.client
 import http.server
+import ipaddress
 import os
 import re
+import socket
+import ssl
 import threading
 import time
 import tomllib
 import urllib.parse
 import urllib.request
 
-from . import charset, headlines, picture, regional, scores, weather
+from . import charset, headlines, picture, reader, regional, scores, weather
 from .packages import Packages
 from .text import record
 
@@ -84,10 +90,67 @@ def place_name(raw, lang):
         return charset.decode(raw, lang)
 
 
+MAX_FETCH = 12 * 1024 * 1024    # the most bytes fetched (a podcast's feed of 600 episodes is 6MB)
+
+
+class NotPublic(OSError):
+    """an address that isn't on the public internet"""
+
+
+def _public(host, port):
+    """host's first address on the public internet (not this machine, its network, link-local, a cloud's metadata
+    service...): the one connected to, so that a name can't resolve differently between the check and the
+    connection"""
+    for family, _, _, _, addr in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+        ip = ipaddress.ip_address(addr[0])
+        if ip.is_global and not ip.is_multicast:
+            return addr[:2]
+    raise NotPublic(f"{host} isn't a public address")
+
+
+class _PublicHTTP(http.client.HTTPConnection):
+    def connect(self):
+        self.sock = socket.create_connection(_public(self.host, self.port), self.timeout)
+
+
+class _PublicHTTPS(http.client.HTTPSConnection):
+    def connect(self):
+        sock = socket.create_connection(_public(self.host, self.port), self.timeout)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+class _PublicHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PublicHTTP, req)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PublicHTTPS, req, context=self._context)
+
+
+def _opener():
+    """http and https only (no file:, ftp:, data:), no proxies, every connection (a redirect's too) to a public
+    address"""
+    o = urllib.request.OpenerDirector()
+    for h in (urllib.request.UnknownHandler(), urllib.request.HTTPDefaultErrorHandler(),
+              urllib.request.HTTPRedirectHandler(), urllib.request.HTTPErrorProcessor(), _PublicHTTPHandler(),
+              _PublicHTTPSHandler(context=ssl.create_default_context())):
+        o.add_handler(h)
+    return o
+
+
+_OPENER = _opener()
+
+
 def web_fetch(url, timeout=10):
+    """a URL's body: only from the public internet (feeds people name, and the pictures in them, can't make the
+    server reach its own network), at most MAX_FETCH bytes"""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = r.read()
+    with _OPENER.open(req, timeout=timeout) as r:
+        data = r.read(MAX_FETCH + 1)
+    if len(data) > MAX_FETCH:
+        raise ValueError("too big")
     if data[:2] == b"\x1f\x8b":     # gzip, asked for or not (ESPN's API)
         data = gzip.decompress(data)
     return data
@@ -109,6 +172,20 @@ class Service:
         self.pictures = Cache(ttl, size=120)
         self.picture_names = picture.Names()
         self.prefetch = concurrent.futures.ThreadPoolExecutor(max_workers=3, thread_name_prefix="picture")
+        # the Reader's feeds: parsed (their newest posts), the ids handed out, the defaults offered
+        self.feed_cache = Cache(max(ttl, 900), size=80)
+        self.feed_ids = reader.Registry()
+        reader_path = os.path.join(os.path.dirname(feeds_path), "reader.toml")
+        self.reader_defaults = []
+        if os.path.exists(reader_path):
+            with open(reader_path, "rb") as f:
+                self.reader_defaults = tomllib.load(f).get("feed", [])
+        for d in self.reader_defaults:
+            self.feed_ids.add(d["url"], fixed=True)
+        self.feed_pool = concurrent.futures.ThreadPoolExecutor(max_workers=6, thread_name_prefix="feed")
+
+    def fetch_feed(self, url):
+        return self.feed_cache.get(url, lambda: reader.parse(self.raw_fetch(url)))
 
     def picture_fetch(self, url):
         def get():
@@ -128,6 +205,31 @@ class Service:
             self.picture_fetch(url)
         except Exception as e:      # the app's request for it will say so
             log(f"picture prefetch failed ({why(e)})")
+
+    def reader(self, what, one, s):
+        pics = self.name_picture if one("pics") == "1" and picture.available() else None
+        try:
+            if what == "defaults":
+                return reader.defaults_response(self.reader_defaults, self.feed_ids)
+            if what == "find":
+                return reader.find_response(self.fetch_feed, self.raw_fetch, self.feed_ids, one("url"))
+            if what == "counts":
+                return reader.counts_response(self.fetch_feed, self.feed_ids, one("f"), self.feed_pool.map)
+            if what == "items":
+                most = int(one("max", "0") or 0)
+                return reader.items_response(self.fetch_feed, self.feed_ids, one("id"), s,
+                                             max(1, min(reader.MAX_ITEMS, int(one("n", "20") or 20))),
+                                             max(0, int(one("from", "0") or 0)), pics,
+                                             max(500, most) if most else None)
+            if what == "post":
+                return reader.post_response(self.fetch_feed, self.feed_ids, one("id"), one("key"), s,
+                                            int(one("page", "1") or 1),
+                                            max(500, min(8000, int(one("max", "2500") or 2500))), pics)
+        except reader.NotAFeed:
+            return record("ERR", "That feed can't be read") + "\n"
+        except (OSError, http.client.HTTPException):
+            return record("ERR", "The feed didn't answer, try later") + "\n"
+        return record("ERR", "Unknown request") + "\n"
 
     def packages(self, platform):
         """The programs for a platform (packages/<platform>/), None for one there are none for."""
@@ -168,6 +270,8 @@ class Service:
                                                 int(one("par", "1000")), int(one("max", "6000")),
                                                 keep=self.pictures.get, size=int(one("bytes", "0")) or None)
                 return 200, "application/octet-stream", body
+            elif path.startswith("/v1/reader/"):
+                body = self.reader(path[len("/v1/reader/"):], one, s)
             elif path in ("/v1/scores", "/v1/game") and not self.scores_on:
                 return 404, "text/plain", (record("ERR", "No scores on this server") + "\n").encode()
             elif path == "/v1/scores":
