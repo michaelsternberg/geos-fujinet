@@ -8,7 +8,7 @@ the Apple II.
 |---|---|
 | FConfig | FujiNet's network settings, as FujiNet's FCONFIG shows them (SSID, hostname, addresses, MAC, BSSID, firmware); copies them to the Text Scrap for geoWrite |
 | FujiNet Config | FujiNet's 8 hosts and 8 drive slots, as FujiNet's CONFIG shows them: edits and clears hosts, ejects drives, mounts them read only or read/write. A double click on a host opens its folders and disk images (a filter such as `*.atr`, at most 200 entries a folder); a double click on an image asks for the drive (D2:-D8:, with what each holds) and whether it's writable, mounts it and goes back to the slots. D1: (GEOS's own disk) and its host are locked. Needs geos-atari's SIO call version 4 (frames over 256 bytes) |
-| FujiNet Clock | FujiNet's clock as GEOS's start-up reads it (device $45, command $93, APETIME): the status, the bytes received, each value against the kernal's limits, whether GEOS would take it, and GEOS's clock. "repeat every 2 s" counts the outcomes and keeps the last reads; "set GEOS's clock" does what the start-up would; $9A (the time zone set with $99) under "command"; the report to the Text Scrap. A diagnostic, for a GEOS whose date stays at its default |
+| FujiNet Clock | FujiNet's clock as GEOS's start-up reads it (device $45, command $93, APETIME): the status, the bytes received, each value against the kernal's limits, whether GEOS would take it, and GEOS's clock. "repeat every 2 s" counts the outcomes and keeps the last reads; "set GEOS's clock" does what the start-up would; $9A (the time zone set with $99) under "command"; the report to the Text Scrap. A diagnostic, for a GEOS whose date stays at its default: in the GEOS Store, not on the disk |
 | WiFi Setup | scans for networks (strongest first), asks for the password, connects; FujiNet keeps the network |
 | Headlines | headlines and their short summaries from news sources in the US, Canada, the UK and Europe, in English, German, French, Spanish, Italian, Polish or Czech, and tech news (Ars Technica, Hackaday, heise) |
 | Scores | (built, but not on the disk or in the GEOS Store: ESPN refuses the fly.io server, server/README.md "Scores") the scores of one league at a time (no spoilers from the others): the region's leagues in season are in the "league" menu with their number of games (NFL, NBA, NHL, MLB, MLS; Premier League, Championship, Scottish Premiership, Bundesliga, La Liga, Serie A, Ligue 1, Eredivisie, the Champions and Europa Leagues), ← and → go to the one before or after; a double click on a game (or RETURN) shows its page: the score and status, the line score by period, the scoring plays (goals and red cards in football), the leaders and the venue; before a game, when it starts and the season leaders (server/README.md, "A game's page"). From ESPN, through the server |
@@ -59,10 +59,11 @@ run-emu.sh gives FujiNet-PC this PC's). The apps reach FujiNet through that disk
 the disk's high speed, and keep downloads in $6000-$7FFF (GEOS on the Atari keeps the screen's back buffer in
 expanded RAM). A 130XE (128K) or more.
 
-On the disk: DESK TOP, the FujiNet programs (the Terminal too) and FujiNet Epson, geoWrite, GeoDex, Calendar (its
+On the disk: DESK TOP and, on its first page, FConfig, FujiNet Config, WiFi Setup, the Terminal, Headlines,
+Weather and the GEOS Store; FujiNet Epson, geoWrite, GeoDex, Calendar (its
 years 20xx), Note Pad, Text Manager, the fonts (California, Roma, Dwinelle, University) and "PC Tools" (the PC's
 Python tools in brief, from docs/tools.md). Games, calculators, the other desk accessories from geos-atari and the
-disk tools (ATR Export, ATR Import, CVT Install, DOS File Copy) are in the GEOS Store (`make -C platforms/atari
+disk tools (ATR Export, ATR Import, CVT Install, DOS File Copy) and FujiNet Clock are in the GEOS Store (`make -C platforms/atari
 packages`).
 
     make                                            # platforms/atari/build/GEOS_FUJINET.ATR

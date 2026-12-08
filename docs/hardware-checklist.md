@@ -5,7 +5,7 @@ Before writing to a disk, keep a copy of it (an ATR on the PC, or a spare floppy
 
 ## 0. Start-up
 - [ ] GEOS boots from D1: at high speed; DESK TOP opens; the clock shows FujiNet's time
-- [ ] If the clock stayed at GEOS's default date: open FujiNet Clock at once and note its first read (the status,
+- [ ] If the clock stayed at GEOS's default date: install FujiNet Clock from the GEOS Store, open it and note its first read (the status,
       the bytes, which check says BAD), then "repeat every 2 s" for a minute; "copy to Text Scrap" for the report.
       Status 138/139/144: the command or its answer didn't get through (the bus, its speed). Status 1 with a value
       BAD (a year of 70 or over 99, say): FujiNet answered, but its clock wasn't set yet at start-up. All ok now:
