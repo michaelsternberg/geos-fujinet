@@ -100,6 +100,10 @@ class Paragraphs(unittest.TestCase):
             ("P", "https://blog.example/a.jpg"),
             ("T", "- one"), ("T", "- two"), ("T", "Last & final.")])
 
+    def test_powers(self):
+        self.assertEqual(reader.paragraphs("<p>1+2<sup>-1</sup>, x<sup>n+1</sup> and 10<sup>3</sup>.</p>"),
+                         [("T", "1+2^-1, x^(n+1) and 10^3.")])
+
     def test_split(self):
         text = "One sentence here. " * 30
         parts = reader._split(text.strip(), 100)

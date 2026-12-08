@@ -188,6 +188,7 @@ class _Paragraphs(html.parser.HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.out, self.buf, self.kind, self.skip, self.pre = [], [], "T", 0, 0
+        self.sup = None         # where a superscript's text starts in buf
 
     def flush(self):
         text = "".join(self.buf)
@@ -210,6 +211,8 @@ class _Paragraphs(html.parser.HTMLParser):
             self.buf.append("- ")
         elif tag == "pre":
             self.pre += 1
+        elif tag == "sup":
+            self.sup = len(self.buf)
         elif tag == "img":
             a = dict(attrs)
             src = html.unescape(a.get("src") or "")
@@ -227,6 +230,13 @@ class _Paragraphs(html.parser.HTMLParser):
             return
         if tag == "pre":
             self.pre = max(0, self.pre - 1)
+        if tag == "sup" and self.sup is not None:
+            # a power, as text: 2^-1 read as 2-1 without it (Ken Shirriff's 8087 posts); 2^(n+1)
+            t = "".join(self.buf[self.sup:]).strip()
+            del self.buf[self.sup:]
+            if t:
+                self.buf.append("^" + (t if re.fullmatch(r"-?\w+", t) else f"({t})"))
+            self.sup = None
         if tag in BLOCK:
             self.flush()
 
