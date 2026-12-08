@@ -151,6 +151,25 @@ $(BUILD)/term.cvt: term/term.c term/term.h term/term.grc term/term.cfg term/scre
 	    $(BUILD)/termres.s term/term.c $(TERM_SRC) $(BUILD)/term/*.o $(TRANSPORT) $(COMMON)
 	rm -f term/*.o common/*.o transport/*/*.o $(BUILD)/*.o
 
+# FujiNet Reader (reader/reader.h): a VLIR program, a screen per record, records 1 to 3 built into OVERLAY1-3 (their
+# code and constants; their data in record 0's memory). Record 3 has the story's page (common/article.c), built
+# into it: the library's copy then isn't linked. grc65 is run here, as for the Terminal
+READER_REC1 = reader/feeds.c
+READER_REC2 = reader/stories.c
+READER_REC3 = reader/story.c common/article.c
+reader: $(BUILD)/reader.cvt
+$(BUILD)/reader.cvt: reader/reader.c reader/reader.h reader/reader.grc reader/reader.cfg $(READER_REC1) $(READER_REC2) \
+                     $(READER_REC3) $(ICONS)/reader.raw $(COMMON) $(TRANSPORT) $(HEADERS) $(BUILD)/fn_server | $(BUILD)
+	grc65 -t $(TARGET) -o $(BUILD)/readerres.h -s $(BUILD)/readerres.s reader/reader.grc
+	mkdir -p $(BUILD)/reader
+	rm -f $(BUILD)/reader/*.o
+	for r in 1 2 3; do for f in $$(case $$r in 1) echo $(READER_REC1);; 2) echo $(READER_REC2);; 3) echo $(READER_REC3);; esac); do \
+	    $(CL65) $(CFLAGS) -I reader --code-name OVERLAY$$r --rodata-name OVERLAY$$r -c \
+	    -o $(BUILD)/reader/$$(basename $$f).o $$f || exit 1; done; done
+	$(CL65) $(CFLAGS) -I reader -I $(BUILD) -C reader/reader.cfg -m $(BUILD)/reader.map -o $@ $(BUILD)/readerres.s \
+	    reader/reader.c $(BUILD)/reader/*.o $(TRANSPORT) $(COMMON)
+	rm -f reader/*.o common/*.o transport/*/*.o $(BUILD)/*.o
+
 termtest: $(BUILD)/termtest.cvt
 $(BUILD)/termtest.cvt: term/termtest.c term/termtest.grc term/screen.c term/screen.s term/screen.h $(BUILD)/vtfont.s \
                        $(ICONS)/term.raw $(COMMON) $(TRANSPORT) $(HEADERS) | $(BUILD)
