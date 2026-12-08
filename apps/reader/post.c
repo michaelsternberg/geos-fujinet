@@ -2,7 +2,10 @@
  * FujiNet Reader, record 3 (reader.h): a post, a page at a time
  *
  *   GET <server>/v1/reader/post?id=<id>&key=<key>&page=<n>&max=2000&pics=1&<query>
- *       POST|<page>|<pages>|<title>|<when>, then H|<heading>, T|<paragraph>, P|<picture id> in order
+ *       POST|<page>|<pages>|<title>|<when>, then H|<heading>, T|<paragraph>, P|<picture id>, C|<code line> in order
+ *
+ * C lines (a <pre>'s, or a table's) are a block together, drawn a character a cell (CELL pixels, GEOS's font
+ * being proportional) so that their columns line up; the server breaks them at the columns the page has (cols=).
  *
  * The page's blocks in order under the title, scrolling (cursor keys, the scroll bar, the space bar a screen at a
  * time and on to the next page); N and P the next and previous page. One picture in memory at a time: the page's
@@ -33,8 +36,9 @@
 #define PIC_W 288
 #define PIC_H 190
 #define PIC_BYTES 4800
+#define CELL 6              /* a code line's character */
 
-static char kind[MAXBLOCKS];            /* 'H' 'T' 'P' */
+static char kind[MAXBLOCKS];            /* 'H' 'T' 'P' 'C' (C: its lines, each "\0C|" after the last) */
 static char *btext[MAXBLOCKS];          /* its text (a heading's starting with the bold code), a picture's id */
 static unsigned char blines[MAXBLOCKS];
 static unsigned by[MAXBLOCKS];          /* its top, from the page's top */
@@ -147,6 +151,24 @@ static void drawPicture(unsigned char i)
     }
 }
 
+/* block i's code lines in view, a character a cell */
+static void code(unsigned char i)
+{
+    char *s = btext[i];
+    unsigned y = by[i] + 9, x;
+    unsigned char k;
+    for (k = 0; k < blines[i]; ++k, y += STEP) {
+        if (y >= off + 7 && y <= off + viewH - 3)
+            for (x = textX; *s; ++s, x += CELL) {
+                if (*s != ' ')
+                    PutChar(*s, top + y - off, x);
+            }
+        else
+            s += strlen(s);
+        s += 3;             /* the next line's text: after "\0C|" */
+    }
+}
+
 static void draw(void)
 {
     unsigned char i;
@@ -159,6 +181,8 @@ static void draw(void)
             break;
         if (kind[i] == 'P')
             drawPicture(i);
+        else if (kind[i] == 'C')
+            code(i);
         else
             lines(btext[i], by[i] + 9, blines[i]);
     }
@@ -266,8 +290,8 @@ static void loadPicture(unsigned char i)
 
 static int get(char *at)
 {
-    sprintf(url, "%s/v1/reader/post?id=%s&key=%s&page=%u&max=%u&pics=1&%s", prefs.server, feedId, postKey, page,
-            PAGE_MAX, query());
+    sprintf(url, "%s/v1/reader/post?id=%s&key=%s&page=%u&max=%u&pics=1&cols=%u&%s", prefs.server, feedId, postKey,
+            page, PAGE_MAX, textW / CELL, query());
     return http_get(url, at, PAGE_MAX + 240);
 }
 
@@ -313,13 +337,17 @@ static void fetchPage(void)
         nl = strchr(p, '\n');
         if (nl)
             *nl++ = 0;
-        if (p[1] != '|' || (p[0] != 'H' && p[0] != 'T' && p[0] != 'P'))
+        if (p[1] != '|' || (p[0] != 'H' && p[0] != 'T' && p[0] != 'P' && p[0] != 'C'))
             continue;
+        if (p[0] == 'C' && nblocks && kind[nblocks - 1] == 'C') {
+            ++blines[nblocks - 1];  /* the code block's next line (lines are one after the other) */
+            continue;
+        }
         kind[nblocks] = p[0];
         if (p[0] == 'H')
             p[1] = BOLDON;          /* a heading bold */
         btext[nblocks] = p[0] == 'H' ? p + 1 : p + 2;
-        blines[nblocks] = p[0] == 'P' ? 0 : ui_wrap_part(btext[nblocks], 0, 0, 0, 0, textW, STEP, 255);
+        blines[nblocks] = p[0] == 'P' ? 0 : p[0] == 'C' ? 1 : ui_wrap_part(btext[nblocks], 0, 0, 0, 0, textW, STEP, 255);
         ++nblocks;
     }
     titleLines = ui_wrap_part(ptitle, 0, 0, 0, 0, textW, STEP, 4);

@@ -100,6 +100,35 @@ class Paragraphs(unittest.TestCase):
             ("P", "https://blog.example/a.jpg"),
             ("T", "- one"), ("T", "- two"), ("T", "Last & final.")])
 
+    def test_code_block(self):
+        body = ("<p>Before.</p><pre>2CA4  4B10 F666  LCB  1,0,-2458\n\tLDA #$01 ; a|b\n\n"
+                "<b>2CBC</b>  5901       PZW  0,1\n</pre><p>After.</p>")
+        paras = reader.paragraphs(body)
+        self.assertEqual([k for k, _ in paras], ["T", "C", "T"])
+        self.assertEqual(reader.code_lines(paras[1][1], 46), [
+            "2CA4  4B10 F666  LCB  1,0,-2458", "        LDA #$01 ; a!b", "", "2CBC  5901       PZW  0,1"])
+
+    def test_long_code_line_broken(self):
+        lines = reader.code_lines("x" * 100, 46)
+        self.assertEqual([len(l) for l in lines], [46, 46, 10])
+        self.assertTrue(lines[0].endswith("\\") and lines[1].endswith("\\"))
+        self.assertEqual("".join(l.rstrip("\\") for l in lines), "x" * 100)
+
+    def test_tables(self):
+        grid = reader.paragraphs("<table><tr><th>Op</th><th>Cycles</th></tr><tr><td>LDA</td><td>2</td></tr>"
+                                 "<tr><td>JSR</td><td>6</td></tr></table>")
+        self.assertEqual(reader.table_lines(*grid[0][1], 46), [
+            ("C", "Op   Cycles"), ("C", "---  ------"), ("C", "LDA  2"), ("C", "JSR  6")])
+        powers = reader.paragraphs("<table><tr><th>i</th><th>log 1+2<sup>-i</sup></th></tr>"
+                                   "<tr><td>2</td><td>0.32</td></tr></table>")
+        self.assertEqual(powers[0][1][0][0], ["i", "log 1+2^-i"])
+        wide = reader.table_lines([["Chip", "What it does"], ["8087", "x" * 50]], True, 46)
+        self.assertEqual(wide, [("T", "Chip: 8087; What it does: " + "x" * 50)])
+        # Blogger's picture and caption: a picture, then its text
+        layout = reader.paragraphs('<table class="tr-caption-container"><tr><td><img src="https://x.example/d.jpg">'
+                                   '</td></tr><tr><td class="tr-caption">The die.</td></tr></table>')
+        self.assertEqual(layout, [("P", "https://x.example/d.jpg"), ("T", "The die.")])
+
     def test_powers(self):
         self.assertEqual(reader.paragraphs("<p>1+2<sup>-1</sup>, x<sup>n+1</sup> and 10<sup>3</sup>.</p>"),
                          [("T", "1+2^-1, x^(n+1) and 10^3.")])

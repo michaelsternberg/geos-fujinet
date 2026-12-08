@@ -224,7 +224,8 @@ class Service:
             if what == "post":
                 return reader.post_response(self.fetch_feed, self.feed_ids, one("id"), one("key"), s,
                                             int(one("page", "1") or 1),
-                                            max(500, min(8000, int(one("max", "2500") or 2500))), pics)
+                                            max(500, min(8000, int(one("max", "2500") or 2500))), pics,
+                                            cols=max(20, min(80, int(one("cols", "46") or 46))))
         except reader.NotAFeed:
             return record("ERR", "That feed can't be read") + "\n"
         except (OSError, http.client.HTTPException):

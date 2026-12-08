@@ -17,9 +17,13 @@ with the feed's address again, which teaches it, and repeats its request.
           FEED|<id>|<name>|<total>|<lang>, ITEM|<key>|<title>|<when>|<summary>|<picture>|<size>  newest first
           (from: the first one, for "More..."; size: the post's text in characters; max: items that don't fit the
           app's room left out; sum=0: the summaries left empty, for an app that doesn't show them: more fit)
-    GET /v1/reader/post?id=<id>&key=<key>&page=1[&max=2500][&pics=1]
+    GET /v1/reader/post?id=<id>&key=<key>&page=1[&max=2500][&pics=1][&cols=46]
           POST|<page>|<pages>|<title>|<when>, then the page's paragraphs in order:
-          H|<heading>  T|<text>  P|<picture id>  (a list's items are T lines starting "- ")
+          H|<heading>  T|<text>  P|<picture id>  C|<code line>  (a list's items are T lines starting "- ")
+          C: a <pre>'s lines with their spaces, for a fixed-width font, at most cols (46) characters: a longer
+          line is broken, a \ ending each part but the last; a table that fits in cols as C lines, its columns
+          lined up (else a paragraph a row, "Header: value; ..."; a layout table, a picture and its caption,
+          as its pictures and text)
           Pages end between paragraphs, each at most max bytes (a paragraph longer than a page at a sentence or word)
 
 Pictures are picture.py's (/v1/picture): named by id in ITEM and P lines. Dates are the region's (datefmt),
@@ -183,20 +187,102 @@ SKIP = {"script", "style", "noscript", "iframe", "svg", "button", "form", "objec
 HEADING = {"h1", "h2", "h3", "h4", "h5", "h6"}
 
 
+class _Table:
+    """a table's rows of cells as they're read; its pictures (a layout table's: Blogger's picture and caption)"""
+
+    def __init__(self):
+        self.rows, self.row, self.cell, self.head, self.pics, self.depth = [], None, None, False, [], 0
+
+
 class _Paragraphs(html.parser.HTMLParser):
-    """[("H"|"T"|"P", text or picture URL)]"""
+    """[("H"|"T"|"C"|"P"|"G", text, picture URL, or (G) a table's rows: [[cell text]], its first row a header's)].
+    C: a <pre>'s text, its lines and spaces as they are."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.out, self.buf, self.kind, self.skip, self.pre = [], [], "T", 0, 0
         self.sup = None         # where a superscript's text starts in buf
+        self.table = None
 
     def flush(self):
         text = "".join(self.buf)
-        text = text.strip() if self.pre else re.sub(r"\s+", " ", text).strip()
-        if text and text != "-":
-            self.out.append((self.kind, text))
+        if self.pre:
+            text = text.strip("\n")
+            if text.strip():
+                self.out.append(("C", text))
+        else:
+            text = re.sub(r"\s+", " ", text).strip()
+            if text and text != "-":
+                self.out.append((self.kind, text))
         self.buf, self.kind = [], "T"
+
+    def _picture(self, attrs):
+        a = dict(attrs)
+        src = html.unescape(a.get("src") or "")
+        tag_text = "<img " + " ".join(f'{k}="{v}"' for k, v in attrs if v is not None) + ">"
+        if (src.startswith(("http://", "https://")) and "/emoji/" not in src and not TINY.search(tag_text)
+                and not src.lower().endswith(".svg")):
+            return src
+        return None
+
+    def _power(self, buf):
+        """a superscript's text (from self.sup in buf) as a power: 2^-1 read as 2-1 without it (Ken Shirriff's 8087
+        posts); 2^(n+1)"""
+        if self.sup is None:
+            return
+        t = "".join(buf[self.sup:]).strip()
+        del buf[self.sup:]
+        if t:
+            buf.append("^" + (t if re.fullmatch(r"-?\w+", t) else f"({t})"))
+        self.sup = None
+
+    def _table_tag(self, tag, attrs):
+        t = self.table
+        if tag == "table":
+            t.depth += 1            # a table in a table: its cells' text the outer cell's
+        elif t.depth == 1 and tag == "tr":
+            t.row = []
+            t.rows.append(t.row)
+        elif t.depth == 1 and tag in ("td", "th"):
+            if t.row is None:
+                t.row = []
+                t.rows.append(t.row)
+            t.cell = []
+            t.row.append(t.cell)
+            if tag == "th" and len(t.rows) == 1:
+                t.head = True
+        elif tag == "img":
+            src = self._picture(attrs)
+            if src:
+                t.pics.append(src)
+        elif tag == "sup" and t.cell is not None:
+            self.sup = len(t.cell)
+        elif tag in BLOCK and t.cell is not None:
+            t.cell.append(" ")
+
+    def _table_end(self, tag):
+        t = self.table
+        if tag == "table":
+            t.depth -= 1
+            if t.depth == 0:
+                self.table = None
+                rows = [[re.sub(r"\s+", " ", "".join(c)).strip() for c in r] for r in t.rows]
+                rows = [r for r in rows if any(r)]
+                cols = max((len(r) for r in rows), default=0)
+                if t.pics or cols < 2:
+                    # a layout table (a picture and its caption): its pictures and text as they come
+                    for src in t.pics:
+                        self.out.append(("P", src))
+                    for r in rows:
+                        for c in r:
+                            if c:
+                                self.out.append(("T", c))
+                else:
+                    self.out.append(("G", (rows, t.head)))
+        elif t.depth == 1 and tag in ("td", "th"):
+            t.cell = None
+        elif tag == "sup" and t.cell is not None:
+            self._power(t.cell)
 
     def handle_starttag(self, tag, attrs):
         if tag in SKIP:
@@ -204,7 +290,18 @@ class _Paragraphs(html.parser.HTMLParser):
             return
         if self.skip:
             return
-        if tag in BLOCK:
+        if self.table is not None:
+            self._table_tag(tag, attrs)
+            return
+        if tag == "table":
+            self.flush()
+            self.table = _Table()
+            self.table.depth = 1
+            return
+        if tag == "br" and self.pre:
+            self.buf.append("\n")
+            return
+        if tag in BLOCK and not (self.pre and tag != "pre"):
             self.flush()
         if tag in HEADING:
             self.kind = "H"
@@ -215,11 +312,8 @@ class _Paragraphs(html.parser.HTMLParser):
         elif tag == "sup":
             self.sup = len(self.buf)
         elif tag == "img":
-            a = dict(attrs)
-            src = html.unescape(a.get("src") or "")
-            tag_text = "<img " + " ".join(f'{k}="{v}"' for k, v in attrs if v is not None) + ">"
-            if (src.startswith(("http://", "https://")) and "/emoji/" not in src and not TINY.search(tag_text)
-                    and not src.lower().endswith(".svg")):
+            src = self._picture(attrs)
+            if src:
                 self.flush()
                 self.out.append(("P", src))
 
@@ -229,21 +323,26 @@ class _Paragraphs(html.parser.HTMLParser):
             return
         if self.skip:
             return
+        if self.table is not None:
+            self._table_end(tag)
+            return
         if tag == "pre":
+            self.flush()
             self.pre = max(0, self.pre - 1)
-        if tag == "sup" and self.sup is not None:
-            # a power, as text: 2^-1 read as 2-1 without it (Ken Shirriff's 8087 posts); 2^(n+1)
-            t = "".join(self.buf[self.sup:]).strip()
-            del self.buf[self.sup:]
-            if t:
-                self.buf.append("^" + (t if re.fullmatch(r"-?\w+", t) else f"({t})"))
-            self.sup = None
-        if tag in BLOCK:
+            return
+        if tag == "sup":
+            self._power(self.buf)
+        if tag in BLOCK and not self.pre:
             self.flush()
 
     def handle_data(self, data):
-        if not self.skip:
-            self.buf.append(data)
+        if self.skip:
+            return
+        if self.table is not None:
+            if self.table.cell is not None:
+                self.table.cell.append(data)
+            return
+        self.buf.append(data)
 
 
 def paragraphs(body):
@@ -279,6 +378,48 @@ def _split(text, most):
 
 
 PIC_LINE = 13           # "P|" and a picture's id (picture.py's 10 hex digits), and its line's end
+
+
+def code_text(s, lang, cs):
+    """a code line in GEOS's letters, its spaces kept (ascii_text squeezes them)"""
+    return "".join(part if part.isspace() else ascii_text(part, lang, cs) or "?"
+                   for part in re.split(r"( +)", s) if part)
+
+
+def code_lines(text, cols, lang="en", cs="ascii"):
+    """a <pre>'s text as lines of at most cols characters: tabs to 8, a longer line broken with a \\ at the end of
+    each part but its last"""
+    out = []
+    for line in text.split("\n"):
+        line = code_text(line.expandtabs(8).rstrip(), lang, cs).replace("|", "!")
+        while len(line) > cols:
+            out.append(line[:cols - 1] + "\\")
+            line = line[cols - 1:]
+        out.append(line)
+    while out and not out[-1].strip():
+        out.pop()
+    return out
+
+
+def table_lines(rows, head, cols, lang="en", cs="ascii"):
+    """a table: ("C", line)s, its columns lined up (a rule under a header row) when it fits in cols; else a
+    ("T", paragraph) a row: "Header: value; Header: value" (or its cells with " / ")"""
+    rows = [[ascii_text(c, lang, cs).replace("|", "/") for c in r] for r in rows]
+    n = max(len(r) for r in rows)
+    rows = [r + [""] * (n - len(r)) for r in rows]
+    widths = [max(len(r[k]) for r in rows) for k in range(n)]
+    if sum(widths) + 2 * (n - 1) <= cols:
+        out = []
+        for i, r in enumerate(rows):
+            out.append(("C", "  ".join(c.ljust(widths[k]) for k, c in enumerate(r)).rstrip()))
+            if i == 0 and head:
+                out.append(("C", "  ".join("-" * w for w in widths)))
+        return out
+    if head and len(rows) > 1:
+        names = rows[0]
+        return [("T", "; ".join(f"{names[k]}: {c}" if names[k] else c for k, c in enumerate(r) if c))
+                for r in rows[1:]]
+    return [("T", " / ".join(c for c in r if c)) for r in rows]
 
 
 def pages(lines, most):
@@ -472,7 +613,7 @@ def items_response(fetch_feed, registry, fid, s, n=20, start=0, picture=None, mo
     return "\n".join(lines) + "\n"
 
 
-def post_response(fetch_feed, registry, fid, key, s, page=1, most=2500, picture=None, now=None):
+def post_response(fetch_feed, registry, fid, key, s, page=1, most=2500, picture=None, now=None, cols=46):
     url = registry.url(fid)
     if not url:
         return record("UNKNOWN", fid) + "\n"
@@ -491,6 +632,13 @@ def post_response(fetch_feed, registry, fid, key, s, page=1, most=2500, picture=
         if kind == "P":
             if picture:
                 lines.append(("P", text))
+            continue
+        if kind == "C":
+            lines += [f"C|{line}" for line in code_lines(text, cols, lang, cs)]
+            continue
+        if kind == "G":
+            for k, t in table_lines(*text, cols, lang, cs):
+                lines += [f"C|{t}"] if k == "C" else [f"T|{part}" for part in _split(t, head_room - 4)]
             continue
         t = ascii_text(text, lang, cs).replace("|", "/")
         for part in _split(t, head_room - 4):
