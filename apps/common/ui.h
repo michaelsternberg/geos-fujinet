@@ -32,6 +32,10 @@ void ui_text_fit(const char *s, unsigned char y, unsigned x, unsigned width);
 /* text word-wrapped to a width, from baseline y, lines `step` apart, at most maxlines; returns the lines used */
 unsigned char ui_wrap(const char *s, unsigned char y, unsigned x, unsigned width, unsigned char step,
                       unsigned char maxlines);
+/* the same, its lines first..last-1 only (the first of them at y), for a page that scrolls; returns all its lines
+   (first = last = 0: counts them, draws nothing) */
+unsigned char ui_wrap_part(const char *s, unsigned char first, unsigned char last, unsigned char y, unsigned x,
+                           unsigned width, unsigned char step, unsigned char maxlines);
 /* a centred status line in the window's bottom line */
 void ui_status(struct window *w, const char *s);
 

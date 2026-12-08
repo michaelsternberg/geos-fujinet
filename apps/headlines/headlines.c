@@ -1,8 +1,12 @@
 /*
  * Headlines for GEOS: headlines from the apps' server (server/geosnet/headlines.py), which reads the sources' feeds
  *
- *   GET <server>/v1/headlines?src=<id>&n=12&region=..&lang=..   HEADLINES|1, SRC|id|name..., FEED|id|name|updated,
- *                                                          ITEM|headline|when|summary...
+ *   GET <server>/v1/headlines?src=<id>&n=12&pics=1&region=..&lang=..   HEADLINES|1, SRC|id|name...,
+ *                                                  FEED|id|name|updated, ITEM|headline|when|summary|picture...
+ *
+ * A story opens on its page (common/article.c): the headline, when and the summary, its picture below them
+ * (options > pictures on: as it opens; off: a "Show picture" button). The picture goes in the memory after the
+ * list; one that needs more takes the list's place, and the list is fetched again on the way back to it.
  */
 
 #include <geos.h>
@@ -12,16 +16,23 @@
 #include "ui.h"
 #include "font.h"
 #include "prefs.h"
+#include "article.h"
 
-#define VERSION "1.2"
+#define VERSION "1.3"
 #define MAXITEMS 15
 #define MAXSRC 8
 
 static struct window win = { 18, 194, 4, 315 };
 static struct window listArea;
 static ui_list heads;
-#define data FREE_RAM   /* the server's answer, FREE_RAM_SIZE bytes */
-static char *title[MAXITEMS], *when[MAXITEMS], *summary[MAXITEMS];
+/* the server's answer and a story's picture: FREE_RAM after the program's end and its stack (headlines.cfg) */
+#define data ((char *)0x6800)
+#define DATA_SIZE 0x1400
+static char *title[MAXITEMS], *when[MAXITEMS], *summary[MAXITEMS], *picId[MAXITEMS];
+static unsigned used;               /* bytes of data the list takes */
+static unsigned char dropped;       /* a picture took the list's place: fetch it again on the way back */
+static unsigned char keepTop, keepSel = 0xff;   /* and the list's place and selection then */
+#define page ui_page
 static unsigned char nitems;
 static char *srcId[MAXSRC], *srcName[MAXSRC];
 static unsigned char nsrc;
@@ -38,6 +49,7 @@ static void __fastcall__ menuSource(unsigned char n);   /* GEOS passes the item 
 static void __fastcall__ menuRegion(unsigned char n);   /* GEOS passes the item in A */
 static void __fastcall__ menuLang(unsigned char n);   /* GEOS passes the item in A */
 static void menuServer(void);
+static void menuPictures(void);
 
 static struct menu geosMenu = {
     { 0, 0, 0, 0 }, 1 | VERTICAL,
@@ -88,11 +100,13 @@ static struct menu langMenu = {
     }
 };
 
+static char picLabel[12];
 static struct menu optionsMenu = {
-    { 0, 0, 0, 0 }, 3 | VERTICAL,
+    { 0, 0, 0, 0 }, 4 | VERTICAL,
     {
         { "region", SUB_MENU, &regionMenu },
         { "edition", SUB_MENU, &langMenu },
+        { picLabel, MENU_ACTION, menuPictures },
         { "server...", MENU_ACTION, menuServer },
     }
 };
@@ -119,6 +133,7 @@ static void labels(void)
         sprintf(regionLabel[i], "%c%s", strcmp(prefs.region, regions[i]) ? ' ' : '*', rn[i]);
     for (i = 0; i < NLANG; ++i)
         sprintf(langLabel[i], "%c%s", strcmp(prefs.lang, langs[i]) ? ' ' : '*', ln[i]);
+    sprintf(picLabel, "%cpictures", strcmp(prefs.pictures, "off") ? '*' : ' ');
     for (i = 0; i < nsrc; ++i)
         sprintf(srcLabel[i], "%c%.19s", strcmp(feedName, srcName[i]) ? ' ' : '*', srcName[i]);
     if (!nsrc)
@@ -193,20 +208,39 @@ static void showHeadlines(void)
     }
 }
 
+/* a picture that needs more room than the list leaves: the page's texts kept, the list's memory given */
+static char *room(unsigned need, unsigned *max)
+{
+#define a (&ui_page)
+    static char keepWhen[24], keepText[262];
+    (void)need;
+    if (!dropped) {
+        /* row already holds the headline (showItem) */
+        strncpy(keepWhen, a->when, sizeof(keepWhen) - 1);
+        strncpy(keepText, a->text, sizeof(keepText) - 1);
+        a->when = keepWhen;
+        a->text = keepText;
+        dropped = 1;
+        nitems = 0;
+    }
+    *max = DATA_SIZE;
+    return data;
+#undef a
+}
+
 static void showItem(unsigned char n)
 {
-    unsigned char y, used;
     reading = n;
     ui_window(&win, feedName);
+    ui_status(&win, "Cursor keys scroll; click or RETURN: headlines");
     sprintf(row, CBOLDON "%.97s", title[n]);
-    used = ui_wrap(row, win.top + 26, win.left + 10, win.right - win.left - 20, 11, 3);
-    y = win.top + 26 + used * 11 + 4;
-    if (when[n][0]) {
-        ui_text(when[n], y, win.left + 10);
-        y += 14;
-    }
-    ui_wrap(summary[n], y, win.left + 10, win.right - win.left - 20, 11, (win.bot - 16 - y) / 11);
-    ui_status(&win, "Click or RETURN for the headlines");
+    page.title = row;
+    page.when = when[n];
+    page.text = summary[n];
+    page.picId = picId[n];
+    page.buf = data + used;
+    page.max = DATA_SIZE - used;
+    ui_article_open(strcmp(prefs.pictures, "off") != 0);
 }
 
 static void load(void)
@@ -214,6 +248,7 @@ static void load(void)
     static char srcq[24];
     static char *f[5];
     char *p, *nl;
+    unsigned char n;
     int got;
 
     nitems = 0;
@@ -225,14 +260,18 @@ static void load(void)
     ui_window(&win, "Headlines");
     ui_status(&win, "Getting the headlines...");
     url_encode(srcq, prefs.headlines, sizeof(srcq));
-    sprintf(url, "%s/v1/headlines?n=%u&src=%s&%s", prefs.server, MAXITEMS, srcq, prefs_query());
-    got = http_get(url, data, FREE_RAM_SIZE);
+    sprintf(url, "%s/v1/headlines?n=%u&pics=1&max=%u&src=%s&%s", prefs.server, MAXITEMS, DATA_SIZE - 1, srcq,
+            prefs_query());
+    dropped = 0;
+    used = 0;
+    got = http_get(url, data, DATA_SIZE);
     if (got < 0) {
         ui_status(&win, "");
         ui_net_error("Can't get the headlines.", prefs.server);
         showHeadlines();
         return;
     }
+    used = got + 1;
     for (p = data; p && *p; p = nl) {
         nl = strchr(p, '\n');
         if (nl)
@@ -248,16 +287,28 @@ static void load(void)
             if (!prefs.headlines[0])
                 strncpy(prefs.headlines, f[1], sizeof(prefs.headlines) - 1);
         } else if (!strncmp(p, "ITEM|", 5) && nitems < MAXITEMS) {
-            if (split(p, f, 4) == 4) {
+            n = split(p, f, 5);
+            if (n >= 4) {
                 title[nitems] = f[1];
                 when[nitems] = f[2];
-                summary[nitems++] = f[3];
+                summary[nitems] = f[3];
+                picId[nitems++] = n == 5 ? f[4] : "";
             }
         } else if (!strncmp(p, "ERR|", 4)) {
             ui_message("The server says:", p + 4);
         }
     }
     heads.count = nitems;
+    /* back from a story: it selected again, found by its headline (row: bold code, then it), as the feed may have
+       changed meanwhile; the list where it was, or scrolled to it */
+    if (keepSel != 0xff)
+        for (n = 0; n < nitems; ++n)
+            if (!strncmp(title[n], row + 1, 60)) {
+                heads.sel = n;
+                heads.top = n >= keepTop && n < keepTop + heads.rows ? keepTop : n;
+                break;
+            }
+    keepSel = 0xff;
     columns();
     labels();
     showHeadlines();
@@ -274,12 +325,24 @@ static void opened(unsigned char n)
         showItem(n);
 }
 
+/* from a story back to the list: fetched again when a picture took its place, the story still selected */
+static void back(void)
+{
+    if (dropped) {
+        keepTop = heads.top;
+        keepSel = heads.sel;
+        load();             /* ("Getting the headlines...", then the list as it was) */
+    } else
+        showHeadlines();
+}
+
 static void otherPress(void)
 {
     if (mouseData & 0x80)
         return;
     if (reading != 0xff) {
-        showHeadlines();
+        if (!ui_article_click())
+            back();
         return;
     }
     ui_list_click(&heads);
@@ -288,8 +351,8 @@ static void otherPress(void)
 static void keyPress(void)
 {
     if (reading != 0xff) {
-        if (keyData == CR || keyData == KEY_ESC || keyData == ' ')
-            showHeadlines();
+        if (!ui_article_key(keyData) && (keyData == CR || keyData == KEY_ESC || keyData == ' '))
+            back();
         return;
     }
     ui_list_key(&heads, keyData);
@@ -346,6 +409,14 @@ static void __fastcall__ menuLang(unsigned char n)
     load();
 }
 
+static void menuPictures(void)
+{
+    GotoFirstMenu();
+    strcpy(prefs.pictures, strcmp(prefs.pictures, "off") ? "off" : "on");
+    prefs_save();
+    labels();       /* (a story open keeps its picture or its button: the next one opens the new way) */
+}
+
 static void menuServer(void)
 {
     static char s[48];
@@ -371,6 +442,8 @@ void main(void)
         EnterDeskTop();
     }
     layout();
+    page.area = listArea;
+    page.room = room;
     ui_list_init(&heads, &listArea);
     heads.item = headItem;
     heads.draw = headRow;

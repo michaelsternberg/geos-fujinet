@@ -5,13 +5,18 @@ Only what feeds publish for this: headline, short summary, source and time; no a
     HEADLINES|1
     SRC|<id>|<name>                         the region's sources (for the app's source menu)
     FEED|<id>|<name>|<updated>              the one shown
-    ITEM|<headline>|<when>|<summary>
+    ITEM|<headline>|<when>|<summary>[|<picture>]
     ...
+
+<picture>: with pics=1 in the request (the apps that show pictures ask for it; older ones would show the field as
+text), the id of the item's picture for /v1/picture (picture.py), empty when it has none.
     ERR|<message>
 """
 
 import datetime
 import email.utils
+import html
+import re
 import xml.etree.ElementTree as ET
 
 from . import regional
@@ -60,8 +65,47 @@ def _when(s):
         return None
 
 
+PICTURE_MIN_W = 288     # a feed's sizes of a picture: the smallest at least this wide (less to fetch)
+IMG = re.compile(r"""<img\b[^>]*>""", re.I)
+SRC = re.compile(r"""\bsrc\s*=\s*["']([^"']+)["']""", re.I)
+TINY = re.compile(r"""\b(?:width|height)\s*=\s*["']?[01]["'\s/>]""", re.I)
+
+
+def _image(el):
+    """an item's picture: Media RSS's (the smallest at least PICTURE_MIN_W wide), an image enclosure, or the first
+    <img> in its text; None for none (emoji and 1-pixel trackers aren't pictures)"""
+    found = []          # (width or 0, url)
+    for child in el.iter():
+        tag = child.tag.split("}")[-1]
+        url = child.get("url") or child.get("href") or ""
+        kind = (child.get("type") or "").lower()
+        medium = (child.get("medium") or "").lower()
+        if tag in ("content", "thumbnail") and url and (medium == "image" or kind.startswith("image/")
+                                                        or (not medium and not kind)):
+            found.append((int(child.get("width") or 0), url))
+        elif tag in ("enclosure", "link") and url and kind.startswith("image/"):
+            found.append((int(child.get("width") or 0), url))
+    if not found:
+        for child in el:
+            if child.tag.split("}")[-1] in ("description", "summary", "content", "encoded") and child.text:
+                for m in IMG.finditer(child.text):
+                    src = SRC.search(m.group(0))
+                    url = html.unescape(src.group(1)) if src else ""
+                    if not url or "/emoji/" in url or TINY.search(m.group(0)):
+                        continue
+                    found.append((0, url))
+                    break
+            if found:
+                break
+    found = [(w, u) for w, u in found if u.startswith(("http://", "https://")) and not u.lower().endswith(".svg")]
+    if not found:
+        return None
+    wide = sorted(f for f in found if f[0] >= PICTURE_MIN_W)
+    return wide[0][1] if wide else max(found)[1]
+
+
 def parse_feed(data):
-    """RSS 2.0, RSS 1.0 (RDF) or Atom: [(title, datetime or None, summary html)]"""
+    """RSS 2.0, RSS 1.0 (RDF) or Atom: [(title, datetime or None, summary html, picture URL or None)]"""
     root = ET.fromstring(data)
     items = []
     for el in root.iter():
@@ -72,11 +116,18 @@ def parse_feed(data):
         summary = _text(el, "description", "summary", "content")
         when = _when(_text(el, "pubDate", "published", "updated", "date"))
         if title:
-            items.append((title, when, summary))
-    return items
+            items.append((title, when, summary, _image(el)))
+    # a picture on several items is the site's banner or logo, not theirs
+    seen = {}
+    for item in items:
+        if item[3]:
+            seen[item[3]] = seen.get(item[3], 0) + 1
+    return [i if not i[3] or seen[i[3]] < 3 else i[:3] + (None,) for i in items]
 
 
-def headlines_response(fetch, feeds, source_id, s, n=15, now=None):
+def headlines_response(fetch, feeds, source_id, s, n=15, now=None, picture=None, most=None):
+    """picture(url) -> its id, for the apps that show pictures (pics=1); None: no picture field. most: the bytes
+    the app has room for (max=): the items that don't fit left out, rather than the app's copy cut off"""
     lang = s["lang"]
     sources = sources_for(feeds, s["region"], lang)
     lines = [record("HEADLINES", 1)]
@@ -90,7 +141,7 @@ def headlines_response(fetch, feeds, source_id, s, n=15, now=None):
     now = now or datetime.datetime.now(datetime.timezone.utc)
     tz = datetime.timezone(datetime.timedelta(hours=src.get("utc_offset", 0)))
     lines.append(record("FEED", src["id"], src["name"], regional.stamp(now.astimezone(tz), s)))
-    for title, when, summary in items:
+    for title, when, summary, image in items:
         w = ""
         if when:
             if when.tzinfo is None:
@@ -99,6 +150,11 @@ def headlines_response(fetch, feeds, source_id, s, n=15, now=None):
             w = regional.time(local, s) if local.date() == now.astimezone(tz).date() \
                 else regional.date(local.date(), s)
         cs = s["charset"]
-        lines.append("|".join(["ITEM", field(ascii_text(title, lang, cs), TITLE_MAX), w,
-                               field(plain(summary, lang, cs), SUMMARY_MAX)]))
+        fields = ["ITEM", field(ascii_text(title, lang, cs), TITLE_MAX), w, field(plain(summary, lang, cs), SUMMARY_MAX)]
+        if picture:
+            fields.append(picture(image) if image else "")
+        line = "|".join(fields)
+        if most and len("\n".join(lines + [line])) + 1 > most:
+            break
+        lines.append(line)
     return "\n".join(lines) + "\n"

@@ -15,6 +15,11 @@
    the C64's back buffer area $6000-$7FFF is free for programs: the apps' downloads go there */
 #define FREE_RAM ((char *)0x6000)
 #define FREE_RAM_SIZE 0x1c00
+/* the screen's pixel aspect (width / height x 1000), for pictures that keep their proportions (common/article.c):
+   the Atari's 320-pixel mode, from GTIA's PAL register ($D014: bits 1-3 clear on a PAL machine). NTSC: 7.16MHz
+   pixels on 240 lines, 6/7 as wide as high; PAL: 7.09MHz on 288 lines, a little wider than high */
+#define PIXEL_ASPECT ((*(volatile unsigned char *)0xD014 & 0x0E) ? 857 : 1040)
+
 /* and Headlines' and Weather's font for their language (font.c), at its end */
 #define FONT_RAM ((char *)0x7c00)
 #define FONT_RAM_SIZE 0x400

@@ -38,6 +38,7 @@ static const entry entries[] = {
     { "headlines", prefs.headlines, sizeof(prefs.headlines) },
     { "scores", prefs.scores, sizeof(prefs.scores) },
     { "store", prefs.store, sizeof(prefs.store) },
+    { "pictures", prefs.pictures, sizeof(prefs.pictures) },
 };
 #define NENTRIES (sizeof(entries) / sizeof(entries[0]))
 
@@ -74,6 +75,7 @@ static void defaults(void)
     prefs_region("us");
     strcpy(prefs.lang, "en");
     strcpy(prefs.server, FN_SERVER);
+    strcpy(prefs.pictures, "on");
 }
 
 unsigned char prefs_load(void)

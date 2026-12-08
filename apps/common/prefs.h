@@ -23,6 +23,7 @@ typedef struct {
     char headlines[16]; /* the Headlines app's source */
     char scores[16];    /* the Scores app's league */
     char store[2];      /* the GEOS Store's drive to install on: a, b (empty: the one it runs from) */
+    char pictures[4];   /* on, off: Headlines (and readers) load a story's picture as it opens */
 } prefs_t;
 
 extern prefs_t prefs;

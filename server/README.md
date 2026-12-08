@@ -4,7 +4,8 @@ Headlines, Weather, Scores and the GEOS Store (../apps) ask this server, not the
 services themselves: it fetches the feeds, Open-Meteo and ESPN, and answers the 6502 with short ASCII lines it can show as they
 are. A feed or API that changes is then fixed here, not on every Atari's disk.
 
-Python 3.11 or later, its standard library only.
+Python 3.11 or later, its standard library, and Pillow for Headlines' pictures (`pip install pillow`, or
+`apt install python3-pil`; without it everything else works and the lists name no pictures).
 
     python3 server/serve.py --port 8089                 # http://localhost:8089, what FujiNet-PC tests use
     python3 -m unittest discover -s server/tests        # the tests (no network)
@@ -17,7 +18,8 @@ fields separated by `|` (`geosnet/app.py`):
 | Request | Answer |
 |---|---|
 | `GET /v1/ping` | `OK\|1` |
-| `GET /v1/headlines?src=bbc&n=15&<settings>` | `HEADLINES\|1`, `SRC\|id\|name` (the region's sources), `FEED\|id\|name\|updated`, `ITEM\|headline\|when\|summary` |
+| `GET /v1/headlines?src=bbc&n=15&<settings>[&pics=1][&max=5119]` | `HEADLINES\|1`, `SRC\|id\|name` (the region's sources), `FEED\|id\|name\|updated`, `ITEM\|headline\|when\|summary[\|picture]` (pics=1: the item's picture's id, or empty; max: the items that don't fit the app's room left out) |
+| `GET /v1/picture?id=..&w=288&h=190&bytes=4800&par=857&max=5000` | `PIC\|cards\|height\|bytes` then the picture, a GEOS compacted bitmap; `BIG\|bytes` (more room needed); `ERR\|message` ([Pictures](#pictures)) |
 | `GET /v1/geo?q=Paris&lang=en` | `GEO\|1`, `PLACE\|lat\|lon\|name, region, country` |
 | `GET /v1/weather?lat=..&lon=..&name=..[&days=N]&<settings>` | `WX\|1`, `LOC`, `NOW\|icon\|temp\|desc\|feels\|wind (from where, e.g. NW)\|humidity\|updated`, `GUST\|gusts`, `DAY\|icon\|day\|high\|low\|desc\|precip\|chance` for N days from today (at most 16; without `days` the 3 after today, as Weather 1.0 asks) |
 | `GET /v1/scores?league=nhl&<settings>` | `SCORES\|1`, `LG\|id\|name\|games` (the region's leagues in season), `LEAGUE\|id\|name\|updated\|time zone`, `DAY\|date`, `G\|game id\|team\|score\|@, v or -\|score\|team\|status`: the one league's games only |
@@ -47,6 +49,22 @@ Weather app sends back (`name=`) comes in those codes too, or in UTF-8 from a br
 `feeds.toml`: per region and language (the Headlines app's "edition"), RSS 2.0, RSS 1.0 or Atom; tech news
 (Ars Technica, Hackaday) in every region. Only headlines, the feeds' own short summaries, the source and the time
 are shown, no article text.
+
+## Pictures
+
+A feed item's picture (`geosnet/picture.py`): Media RSS's (the smallest of its sizes at least 288 pixels wide), an
+image enclosure, or the first `<img>` in its text (not emoji or 1-pixel trackers; a picture on 3 or more of a feed's
+items is its banner or logo, and dropped). A list with `pics=1` names each by an id; `/v1/picture` takes only
+those ids, never a URL, so the server fetches only images its own feeds link to. The list's pictures are fetched
+in the background while the app shows the list (3 at a time), and kept with their bitmaps for 10 minutes.
+
+The bitmap: grey, scaled the same across and down for the app's pixel shape (`par`: an NTSC Atari's pixels are
+6/7 as wide as high, a PAL one's a little wider; the app reads which it is from GTIA), as big as `w`, `h` and
+`bytes` allow, never cropped; its contrast evened out (half the picture, half its histogram equalised: dark or
+flat photos come out readable without equalising's harshness; skipped for a picture of a few flat colours: a
+logo, a diagram, a screenshot), sharpened a little and dithered with Bill Atkinson's dither, in GEOS's compacted
+form (BitmapUp's). About 30 ms of the server's time; fetching the image is the slow part. A JPEG is decoded at a
+reduced size; other images over 16 megapixels are refused.
 
 ## Scores
 

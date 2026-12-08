@@ -1,7 +1,8 @@
 """The HTTP server for the GEOS FujiNet apps (Headlines, Weather, Scores, GEOS Store).
 
     GET /v1/ping                                    OK|1
-    GET /v1/headlines?src=bbc&region=uk&lang=en&n=15     headlines.py
+    GET /v1/headlines?src=bbc&region=uk&lang=en&n=15[&pics=1][&max=5119]     headlines.py
+    GET /v1/picture?id=3f2a9c01d4&w=288&h=190&bytes=4800&par=857&max=5000   picture.py: a picture a list named
     GET /v1/geo?q=Paris&lang=en                     weather.py: places
     GET /v1/weather?lat=48.85&lon=2.35&name=Paris&region=eu&temp=c&wind=kmh&clock=24&datefmt=dmy.&lang=fr
     GET /v1/scores?league=nhl&region=us             scores.py: a league's games (and the region's in season)
@@ -11,12 +12,13 @@
     GET /v1/index?platform=atari                    packages.py (the platform's programs, packages/<platform>/)
     GET /v1/pkg/<file>.cvt?platform=atari           a package
 
-Everything but the packages is plain 7-bit ASCII text, one record per line (\\n), fields separated by |.
+Everything but the packages and the pictures is plain 7-bit ASCII text, one record per line (\\n), fields separated by |.
 Upstream answers are cached by URL; requests are logged without client addresses or query strings (no places).
 When an upstream source fails, the last answer it gave for that URL is served if it's under STALE old (a forecast
 says when it was made: "updated ..."), and the failure is logged (its error, never the URL: it has places in it).
 """
 
+import concurrent.futures
 import gzip
 import http.server
 import os
@@ -27,7 +29,7 @@ import tomllib
 import urllib.parse
 import urllib.request
 
-from . import charset, headlines, regional, scores, weather
+from . import charset, headlines, picture, regional, scores, weather
 from .packages import Packages
 from .text import record
 
@@ -102,6 +104,30 @@ class Service:
         self.platforms = {}
         self.cache = Cache(ttl)
         self.raw_fetch = fetch
+        # pictures: their images (and the bitmaps made of them) in a cache of their own, smaller (they're big);
+        # a list's pictures are fetched while the app shows the list, a few at a time
+        self.pictures = Cache(ttl, size=120)
+        self.picture_names = picture.Names()
+        self.prefetch = concurrent.futures.ThreadPoolExecutor(max_workers=3, thread_name_prefix="picture")
+
+    def picture_fetch(self, url):
+        def get():
+            data = self.raw_fetch(picture.smaller(url))
+            if len(data) > picture.MAX_SOURCE:
+                raise ValueError("picture too big")
+            return data
+        return self.pictures.get(url, get)
+
+    def name_picture(self, url):
+        """a list names a picture: its id, and its image fetched meanwhile"""
+        self.prefetch.submit(self._prefetch, url)
+        return self.picture_names.name(url)
+
+    def _prefetch(self, url):
+        try:
+            self.picture_fetch(url)
+        except Exception as e:      # the app's request for it will say so
+            log(f"picture prefetch failed ({why(e)})")
 
     def packages(self, platform):
         """The programs for a platform (packages/<platform>/), None for one there are none for."""
@@ -132,7 +158,16 @@ class Service:
                 return 200, "text/plain", b"OK|1\n"
             if path == "/v1/headlines":
                 n = max(1, min(20, int(one("n", "15") or 15)))
-                body = headlines.headlines_response(self.fetch, self.feeds, one("src"), s, n)
+                pics = self.name_picture if one("pics") == "1" and picture.available() else None
+                most = int(one("max", "0") or 0)
+                body = headlines.headlines_response(self.fetch, self.feeds, one("src"), s, n, picture=pics,
+                                                    most=max(500, most) if most else None)
+            elif path == "/v1/picture":
+                body = picture.picture_response(self.picture_fetch, self.picture_names, one("id"),
+                                                int(one("w", "288")), int(one("h", "190")),
+                                                int(one("par", "1000")), int(one("max", "6000")),
+                                                keep=self.pictures.get, size=int(one("bytes", "0")) or None)
+                return 200, "application/octet-stream", body
             elif path in ("/v1/scores", "/v1/game") and not self.scores_on:
                 return 404, "text/plain", (record("ERR", "No scores on this server") + "\n").encode()
             elif path == "/v1/scores":

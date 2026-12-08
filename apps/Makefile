@@ -28,7 +28,7 @@ APPS      = fconfig config clock wifi headlines scores weather store atrexport a
 # apps/common as a library: a program gets only the modules it uses (the list, the prefs, the fonts, the Text Scrap,
 # the password dialog...). memset.s is linked as it is: cc65's GEOS memset is GEOS's FillRam, which takes memset's
 # arguments wrongly (a wrong destination, a byte left on the C stack), and this one must win over it
-LIBSRC    = common/fujinet.c common/slots.c common/net.c common/http.c common/ui.c common/uinet.c common/uiwin.c common/uiwrap.c common/uilist.c common/prefs.c common/font.c common/scrap.c \
+LIBSRC    = common/fujinet.c common/slots.c common/net.c common/http.c common/ui.c common/uinet.c common/uiwin.c common/uiwrap.c common/uilist.c common/article.c common/prefs.c common/font.c common/scrap.c \
             common/password.c common/datafile.c common/cvt.c common/disk.s $(PLATLIB)
 COMMON    = $(BUILD)/common.lib common/memset.s
 HEADERS   = $(wildcard common/*.h transport/$(PLATFORM)/*.h)
@@ -66,10 +66,12 @@ $(BUILD)/common.lib: $(LIBSRC) $(HEADERS) $(ICONS)/prefs_icon.h $(BUILD)/fn_serv
 	for f in $(LIBSRC); do $(CL65) $(CFLAGS) -c -o $(BUILD)/lib/$$(basename $$f).o $$f || exit 1; done
 	ar65 r $@ $(BUILD)/lib/*.o
 
+# a program with its own memory layout has <name>/<name>.cfg (headlines: into FREE_RAM)
 define app
 $(BUILD)/$(1).cvt: $(1)/$(1).c $(1)/$(1).grc $(ICONS)/$(1).raw $(COMMON) $(TRANSPORT) $(HEADERS) \
-                   $(BUILD)/fn_server | $(BUILD)
-	$(CL65) $(CFLAGS) -m $(BUILD)/$(1).map -o $$@ $(1)/$(1).grc $(1)/$(1).c $(TRANSPORT) $(COMMON)
+                   $(wildcard $(1)/$(1).cfg) $(BUILD)/fn_server | $(BUILD)
+	$(CL65) $(CFLAGS) $(if $(wildcard $(1)/$(1).cfg),-C $(1)/$(1).cfg) -m $(BUILD)/$(1).map -o $$@ $(1)/$(1).grc \
+	    $(1)/$(1).c $(TRANSPORT) $(COMMON)
 	rm -f $(1)/*.o common/*.o transport/*/*.o
 endef
 $(foreach a,$(APPS),$(eval $(call app,$(a))))
