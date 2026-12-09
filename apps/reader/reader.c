@@ -121,9 +121,9 @@ static void keyPress(void)
     char k = keyData;
     if (screenKey && screenKey(k))
         ;
-    else if (screen == SCR_POST && (k == CR || k == KEY_ESC))
+    else if (screen == SCR_POST && (k == CR || UI_KEY_BACK(k)))
         want = SCR_STORIES;
-    else if (screen == SCR_STORIES && k == KEY_ESC)
+    else if (screen == SCR_STORIES && UI_KEY_BACK(k))
         want = SCR_FEEDS;
     go();
 }

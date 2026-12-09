@@ -353,7 +353,7 @@ static void otherPress(void)
 static void keyPress(void)
 {
     if (reading != 0xff) {
-        if (!ui_article_key(keyData) && (keyData == CR || keyData == KEY_ESC || keyData == ' '))
+        if (!ui_article_key(keyData) && (keyData == CR || UI_KEY_BACK(keyData) || keyData == ' '))
             back();
         return;
     }

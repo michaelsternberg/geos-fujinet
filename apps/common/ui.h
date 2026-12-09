@@ -15,6 +15,8 @@
 
 #define UI_LINE 10          /* text line height of the system font */
 #define UI_MENU_H 15        /* menu bar */
+/* Esc: the Atari's Esc key is GEOS's KEY_LARROW there (geos-atari's keyboard: the C64's <- key), KEY_ESC elsewhere */
+#define UI_KEY_BACK(k) ((k) == KEY_ESC || (k) == KEY_LARROW)
 
 /* the desktop: GEOS's background pattern below the menu bar */
 void ui_background(void);
