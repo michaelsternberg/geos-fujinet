@@ -1,4 +1,4 @@
-; FujiNet Reader for GEOS: news feeds through FujiNet (reader.h: a VLIR program, its screens in records 1 to 3)
+; FujiNet Reader for GEOS: news feeds through FujiNet (reader.h: a VLIR program, its screens in records 1 to 3, printing in 4)
 
 HEADER APPLICATION "FujiNet Read" "FujiNet Read" "V0.3" {
 dostype USR
@@ -8,8 +8,8 @@ icon "build/icons/reader.raw"
 structure VLIR
 }
 
-; records 1 to 3 (reader.h) in the overlay area, just below $6200 (reader.cfg)
+; records 1 to 4 (reader.h) in the overlay area, just below $6200 (reader.cfg)
 MEMORY {
 overlaysize 0x2000
-overlaynums 1 2 3
+overlaynums 1 2 3 4
 }

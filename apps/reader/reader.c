@@ -16,11 +16,11 @@
 struct window win = { 18, 194, 4, 315 };
 struct window listArea;
 ui_list list;
-unsigned char want, feedAction;
+unsigned char want, feedAction, printWhat;
 char url[256], row[64];
 unsigned char (*screenKey)(char key);
 unsigned char (*screenClick)(void);
-char feedId[9], feedLang[3], feedName[41], feedUrl[201];
+char feedId[9], feedLang[3], feedName[41], feedUrl[160];
 char seenKey[7], postKey[20];
 unsigned char page;
 unsigned postOff;
@@ -105,6 +105,8 @@ static void go(void)
             feeds_open();
         else if (s == SCR_STORIES)
             stories_open();
+        else if (s == SCR_PRINT)
+            print_run();
         else
             post_open();
     }
@@ -137,6 +139,17 @@ static void menuInfo(void)
     ui_about("FujiNet Reader " VERSION, "Feeds, through FujiNet");
 }
 
+/* the file menu's print: the post being read (record 4), its page or all of it */
+static void __fastcall__ menuPrint(unsigned char n)    /* GEOS passes the item in A */
+{
+    GotoFirstMenu();
+    if (screen != SCR_POST)
+        return;
+    printWhat = n + 1;
+    want = SCR_PRINT;
+    go();
+}
+
 static void menuQuit(void)
 {
     EnterDeskTop();
@@ -157,8 +170,12 @@ static struct menu geosMenu = {
 };
 
 static struct menu fileMenu = {
-    { 0, 0, 0, 0 }, 1 | VERTICAL,
-    { { "quit", MENU_ACTION, menuQuit } }
+    { 0, 0, 0, 0 }, 3 | VERTICAL,
+    {
+        { "print page", MENU_ACTION, (void *)menuPrint },
+        { "print post", MENU_ACTION, (void *)menuPrint },
+        { "quit", MENU_ACTION, menuQuit },
+    }
 };
 
 static struct menu feedMenu = {

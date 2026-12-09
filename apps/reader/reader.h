@@ -29,6 +29,11 @@
 #define SCR_FEEDS 1         /* the screens: their records */
 #define SCR_STORIES 2
 #define SCR_POST 3
+#define SCR_PRINT 4         /* (not a screen: the post printed, then the post again) */
+/* what the file menu's print asked for (print.c) */
+#define PRINT_PAGE 1
+#define PRINT_POST 2
+extern unsigned char printWhat;
 
 #define BUF ((char *)0x6400)
 #define BUF_SIZE 0x1800
@@ -54,7 +59,8 @@ extern unsigned char (*screenClick)(void);
 extern unsigned char feedAction;
 
 /* the feed being read (feeds.c sets it) */
-extern char feedId[9], feedLang[3], feedName[41], feedUrl[201];
+/* (feedUrl: for refind() only; a longer address than 159 is too long for its request, FujiNet's 256 characters) */
+extern char feedId[9], feedLang[3], feedName[41], feedUrl[160];
 /* the feed's newest post read before it was opened (feeds.c): the posts after it new (stories.c, bold) */
 extern char seenKey[7];
 /* the post being read, its page and where in it (post.c), kept while the feed's posts are seen, and on the disk
@@ -79,5 +85,6 @@ unsigned char refind(const char *id, const char *address);
 void feeds_open(void);
 void stories_open(void);
 void post_open(void);
+void print_run(void);
 
 #endif
