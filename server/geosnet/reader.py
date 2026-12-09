@@ -20,9 +20,9 @@ with the feed's address again, which teaches it, and repeats its request.
     GET /v1/reader/post?id=<id>&key=<key>&page=1[&max=2500][&pics=1][&cols=46]
           POST|<page>|<pages>|<title>|<when>, then the page's paragraphs in order:
           H|<heading>  T|<text>  P|<picture id>  C|<code line>  (a list's items are T lines starting "- ")
-          C: a <pre>'s lines with their spaces, for a fixed-width font, at most cols (46) characters: a longer
-          line is broken, a \ ending each part but the last; a table that fits in cols as C lines, its columns
-          lined up (else a paragraph a row, "Header: value; ..."; a layout table, a picture and its caption,
+          C: a <pre>'s lines with their spaces (in ASCII, a '|' as it is), for a fixed-width font, at most cols (46)
+          characters: a longer line is broken, a \ ending each part but the last; a table that fits in cols as C
+          lines, its columns lined up (else a paragraph a row, "Header: value; ..."; a layout table, a picture and its caption,
           as its pictures and text)
           Pages end between paragraphs, each at most max bytes (a paragraph longer than a page at a sentence or word)
 
@@ -391,7 +391,7 @@ def code_lines(text, cols, lang="en", cs="ascii"):
     each part but its last"""
     out = []
     for line in text.split("\n"):
-        line = code_text(line.expandtabs(8).rstrip(), lang, cs).replace("|", "!")
+        line = code_text(line.expandtabs(8).rstrip(), lang, cs)
         while len(line) > cols:
             out.append(line[:cols - 1] + "\\")
             line = line[cols - 1:]
@@ -404,13 +404,14 @@ def code_lines(text, cols, lang="en", cs="ascii"):
 def table_lines(rows, head, cols, lang="en", cs="ascii"):
     """a table: ("C", line)s, its columns lined up (a rule under a header row) when it fits in cols; else a
     ("T", paragraph) a row: "Header: value; Header: value" (or its cells with " / ")"""
-    rows = [[ascii_text(c, lang, cs).replace("|", "/") for c in r] for r in rows]
     n = max(len(r) for r in rows)
     rows = [r + [""] * (n - len(r)) for r in rows]
-    widths = [max(len(r[k]) for r in rows) for k in range(n)]
+    grid = [[ascii_text(c, lang, "ascii") for c in r] for r in rows]    # (the app's fixed font: ASCII)
+    rows = [[ascii_text(c, lang, cs).replace("|", "/") for c in r] for r in rows]
+    widths = [max(len(r[k]) for r in grid) for k in range(n)]
     if sum(widths) + 2 * (n - 1) <= cols:
         out = []
-        for i, r in enumerate(rows):
+        for i, r in enumerate(grid):
             out.append(("C", "  ".join(c.ljust(widths[k]) for k, c in enumerate(r)).rstrip()))
             if i == 0 and head:
                 out.append(("C", "  ".join("-" * w for w in widths)))
@@ -634,7 +635,7 @@ def post_response(fetch_feed, registry, fid, key, s, page=1, most=2500, picture=
                 lines.append(("P", text))
             continue
         if kind == "C":
-            lines += [f"C|{line}" for line in code_lines(text, cols, lang, cs)]
+            lines += [f"C|{line}" for line in code_lines(text, cols, lang)]      # (ASCII: the app's fixed font)
             continue
         if kind == "G":
             for k, t in table_lines(*text, cols, lang, cs):

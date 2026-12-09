@@ -106,7 +106,7 @@ class Paragraphs(unittest.TestCase):
         paras = reader.paragraphs(body)
         self.assertEqual([k for k, _ in paras], ["T", "C", "T"])
         self.assertEqual(reader.code_lines(paras[1][1], 46), [
-            "2CA4  4B10 F666  LCB  1,0,-2458", "        LDA #$01 ; a!b", "", "2CBC  5901       PZW  0,1"])
+            "2CA4  4B10 F666  LCB  1,0,-2458", "        LDA #$01 ; a|b", "", "2CBC  5901       PZW  0,1"])
 
     def test_long_code_line_broken(self):
         lines = reader.code_lines("x" * 100, 46)

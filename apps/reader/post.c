@@ -4,8 +4,9 @@
  *   GET <server>/v1/reader/post?id=<id>&key=<key>&page=<n>&max=2000&pics=1&<query>
  *       POST|<page>|<pages>|<title>|<when>, then H|<heading>, T|<paragraph>, P|<picture id>, C|<code line> in order
  *
- * C lines (a <pre>'s, or a table's) are a block together, drawn a character a cell (CELL pixels, GEOS's font
- * being proportional) so that their columns line up; the server breaks them at the columns the page has (cols=).
+ * C lines (a <pre>'s, or a table's) are a block together, drawn in a fixed-width font (codefont.h, X11's 6x9:
+ * GEOS's own are proportional) so that their columns line up; the server breaks them at the columns the page has
+ * (cols=), in ASCII.
  *
  * The page's blocks in order under the title, scrolling (cursor keys, the scroll bar, the space bar a screen at a
  * time and on to the next page); N and P the next and previous page. One picture in memory at a time: the page's
@@ -36,7 +37,7 @@
 #define PIC_W 288
 #define PIC_H 190
 #define PIC_BYTES 4800
-#define CELL 6              /* a code line's character */
+#include "codefont.h"
 
 static char kind[MAXBLOCKS];            /* 'H' 'T' 'P' 'C' (C: its lines, each "\0C|" after the last) */
 static char *btext[MAXBLOCKS];          /* its text (a heading's starting with the bold code), a picture's id */
@@ -151,22 +152,19 @@ static void drawPicture(unsigned char i)
     }
 }
 
-/* block i's code lines in view, a character a cell */
+/* block i's code lines in view, in the fixed-width font */
 static void code(unsigned char i)
 {
     char *s = btext[i];
-    unsigned y = by[i] + 9, x;
+    unsigned y = by[i] + 9;
     unsigned char k;
+    LoadCharSet((struct fontdesc *)codefont);
     for (k = 0; k < blines[i]; ++k, y += STEP) {
         if (y >= off + 7 && y <= off + viewH - 3)
-            for (x = textX; *s; ++s, x += CELL) {
-                if (*s != ' ')
-                    PutChar(*s, top + y - off, x);
-            }
-        else
-            s += strlen(s);
-        s += 3;             /* the next line's text: after "\0C|" */
+            PutString(s, top + y - off, textX);
+        s += strlen(s) + 3;     /* the next line's text: after "\0C|" */
     }
+    ui_use_font();
 }
 
 /* blocks from i down, those in view */
@@ -314,7 +312,7 @@ static void loadPicture(unsigned char i)
 static int get(char *at)
 {
     sprintf(url, "%s/v1/reader/post?id=%s&key=%s&page=%u&max=%u&pics=1&cols=%u&%s", prefs.server, feedId, postKey,
-            page, PAGE_MAX, textW / CELL, query());
+            page, PAGE_MAX, textW / CODEFONT_W, query());
     return http_get(url, at, PAGE_MAX + 240);
 }
 
