@@ -33,7 +33,6 @@
 static unsigned char lineNo, err, stop, k, hang;   /* hang: a list item's lines after its first, indented */
 static unsigned char at, last, of; /* the post's page printed, the last to print, the post's pages */
 static unsigned printed;            /* lines, for the status line */
-static const char spin[] = "|/-\\";
 
 static unsigned char stopped(void);
 static char out[COLS + 8], tmp[COLS + 1];
@@ -51,8 +50,18 @@ static unsigned char startPage(void)
     return err;
 }
 
+/* the status line, from the left (ui_status centres it: a count that changes would move it about) */
+static void status(const char *s)
+{
+    SetPattern(0);
+    ui_rect(win.bot - 11, win.bot - 1, win.left + 1, win.right - 1);
+    Rectangle();
+    ui_use_font();
+    PutString((char *)s, win.bot - 3, win.left + 8);
+}
+
 /* a line of text (COLS at most) printed, a new page after PAPER_LINES; the status line says so, a line at a
-   time (a turning bar: it's going on), and ESC stops it */
+   time, and ESC stops it */
 static void line(const char *s)
 {
     if (err || stopped())
@@ -66,8 +75,8 @@ static void line(const char *s)
     r0 = (unsigned)out;
     call(PRN_ASCII);
     ++lineNo;
-    sprintf(row, "Page %u of %u: line %u %c  ESC: stop", at, of, ++printed, spin[printed & 3]);
-    ui_status(&win, row);
+    sprintf(row, "ESC: stop.   Printing page %u of %u, line %u", at, of, ++printed);
+    status(row);
 }
 
 /* a line of c under the line printed last (out: the margin, its text, CR) */
@@ -190,7 +199,7 @@ void print_run(void)
     /* the driver is loaded over the language's font ($7C00): text in the system font until it's read again (drawn
        with a font that's no longer there, GEOS ran off into memory) */
     ui_font(NULL);
-    ui_status(&win, "Getting the printer driver...");
+    status("Getting the printer driver...");
     r6 = (unsigned)PRNT_NAME;       /* GetFile: the driver to its own address */
     r0L = r10L = 0;
     r2 = r3 = r7 = 0;
@@ -212,7 +221,7 @@ void print_run(void)
     printed = 0;
     do {
         sprintf(row, "Getting page %u of %u...", at, of);
-        ui_status(&win, row);
+        status(row);
         pages = printPage(at);
         if (!pages)
             break;
