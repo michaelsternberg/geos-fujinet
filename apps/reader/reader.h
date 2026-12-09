@@ -24,7 +24,7 @@
 #include <geos.h>
 #include "ui.h"
 
-#define VERSION "0.2"
+#define VERSION "0.3"
 
 #define SCR_FEEDS 1         /* the screens: their records */
 #define SCR_STORIES 2
@@ -41,11 +41,17 @@
 extern struct window win, listArea;
 extern ui_list list;
 extern unsigned char want;              /* the screen to go to after this event, 0: stay */
-extern char url[256], row[100];
+extern char url[256], row[64];
 /* the screen's own keys and clicks (each screen sets them as it opens: the list's are its record's, not record 0's,
    which has no list code): 1 if used */
 extern unsigned char (*screenKey)(char key);
 extern unsigned char (*screenClick)(void);
+
+/* the feeds menu's choice for the feeds screen to carry out as it opens (feeds.c): FA_ADD... 0: none (show) */
+#define FA_ADD 1
+#define FA_RENAME 2
+#define FA_REMOVE 3
+extern unsigned char feedAction;
 
 /* the feed being read (feeds.c sets it) */
 extern char feedId[9], feedLang[3], feedName[41], feedUrl[201];

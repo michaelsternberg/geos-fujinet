@@ -16,8 +16,8 @@
 struct window win = { 18, 194, 4, 315 };
 struct window listArea;
 ui_list list;
-unsigned char want;
-char url[256], row[100];
+unsigned char want, feedAction;
+char url[256], row[64];
 unsigned char (*screenKey)(char key);
 unsigned char (*screenClick)(void);
 char feedId[9], feedLang[3], feedName[41], feedUrl[201];
@@ -134,16 +134,18 @@ static void menuInfo(void)
     ui_about("FujiNet Reader " VERSION, "Feeds, through FujiNet");
 }
 
-static void menuFeeds(void)
-{
-    GotoFirstMenu();
-    want = SCR_FEEDS;
-    go();
-}
-
 static void menuQuit(void)
 {
     EnterDeskTop();
+}
+
+/* the feeds menu: done by the feeds screen (record 1), which opens for it (feedAction) */
+static void __fastcall__ menuFeed(unsigned char n)     /* GEOS passes the item in A */
+{
+    GotoFirstMenu();
+    feedAction = n;
+    want = SCR_FEEDS;
+    go();
 }
 
 static struct menu geosMenu = {
@@ -152,18 +154,26 @@ static struct menu geosMenu = {
 };
 
 static struct menu fileMenu = {
-    { 0, 0, 0, 0 }, 2 | VERTICAL,
+    { 0, 0, 0, 0 }, 1 | VERTICAL,
+    { { "quit", MENU_ACTION, menuQuit } }
+};
+
+static struct menu feedMenu = {
+    { 0, 0, 0, 0 }, 4 | VERTICAL,
     {
-        { "feeds", MENU_ACTION, menuFeeds },
-        { "quit", MENU_ACTION, menuQuit },
+        { "show feeds", MENU_ACTION, (void *)menuFeed },
+        { "add...", MENU_ACTION, (void *)menuFeed },
+        { "rename...", MENU_ACTION, (void *)menuFeed },
+        { "remove...", MENU_ACTION, (void *)menuFeed },
     }
 };
 
 static struct menu mainMenu = {
-    { 0, UI_MENU_H - 1, 0, 0 }, 2 | HORIZONTAL,
+    { 0, UI_MENU_H - 1, 0, 0 }, 3 | HORIZONTAL,
     {
         { "geos", SUB_MENU, &geosMenu },
         { "file", SUB_MENU, &fileMenu },
+        { "feeds", SUB_MENU, &feedMenu },
     }
 };
 

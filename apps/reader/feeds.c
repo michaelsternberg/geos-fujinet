@@ -6,6 +6,10 @@
  * made from the server's defaults (/v1/reader/defaults) the first time. Their new posts are asked for once a
  * session (and with R): /v1/reader/counts, a few feeds a request. Opening a feed marks its posts read: the newest
  * post's key the server gave with the counts is written to the file.
+ *
+ * The feeds menu (record 0's, through feedAction): a feed added by a site's or a feed's address (/v1/reader/find:
+ * FEED|<id>|<name>|<address>|<language>, a line each feed found there, a yes or no asked for each), the selected
+ * one renamed or removed.
  */
 
 #include <geos.h>
@@ -36,12 +40,19 @@ static char newest[MAXFEEDS][7];
 /* the file's header block while it's written: the end of BUF (FIND_AT, refind's, not in use then) */
 #define hdr (*(struct fileheader *)FIND_AT)
 
+/* the feeds menu's: a feed to add at the end (find's fields: add()), and one to leave out (0xff: none) */
+static char **added, t[41];
+static unsigned char removed = 0xff;
+
 static unsigned char save(void)
 {
     char *out = BUF + fileLen + 1, *p = out;
     unsigned char i;
     for (i = 0; i < nfeeds; ++i)
-        p += sprintf(p, "%s|%s|%s|%s|%s\r", fid[i], fkey[i], flang[i], fname_[i], furl[i]);
+        if (i != removed)
+            p += sprintf(p, "%s|%s|%s|%s|%s\r", fid[i], fkey[i], flang[i], fname_[i], furl[i]);
+    if (added)      /* FEED|<id>|<name>|<address>|<language>: named t */
+        p += sprintf(p, "%s||%s|%s|%s\r", added[1], added[4], t, added[3]);
     i = save_data(fname, "Reader Feeds V1.0", reader_icon, out, p - out, &hdr);
     if (i)
         ui_message("Couldn't save the feeds.", "(Mounted read-only in FujiNet?)");
@@ -106,6 +117,74 @@ static unsigned char defaults(void)
         }
     }
     return nfeeds && !save() && readFile();
+}
+
+/* the name the user wants: t's, as it's asked for; 0 if none */
+static unsigned char named(void)
+{
+    char *p;
+    if (!ui_ask("The feed's name:", t, 40) || !t[0])
+        return 0;
+    for (p = t; *p; ++p)
+        if (*p == '|')
+            *p = '/';
+    return 1;
+}
+
+static unsigned char find(const char *id);
+
+/* a site's or feed's address asked for, its feeds found, the one the user wants named and added (save()'s
+   added) */
+static void add(void)
+{
+    static char addr[61], *f[5];
+    char *p, *nl;
+    unsigned char n;
+    addr[0] = 0;
+    if (nfeeds >= MAXFEEDS || fileLen > FILE_MAX - 300) {
+        ui_message("There's no room for more feeds.", "(Remove one first.)");
+        return;
+    }
+    if (!ui_ask("A site's or feed's address:", addr, 60) || !addr[0])
+        return;
+    ui_status(&win, "Looking for its feeds...");
+    url_encode(FIND_AT, addr, 200);
+    sprintf(url, "%s/v1/reader/find?url=%s", prefs.server, FIND_AT);
+    if (http_get(url, FIND_AT, 319) < 0) {
+        ui_net_error("Can't look for its feeds.", prefs.server);
+        return;
+    }
+    for (p = FIND_AT; *p; p = nl) {
+        nl = strchr(p, '\n');
+        if (nl)
+            *nl++ = 0;
+        else
+            nl = p + strlen(p);
+        n = split(p, f, 5);
+        if (n == 2 && !strcmp(f[0], "ERR")) {
+            ui_message(f[1], addr);
+            return;
+        }
+        if (n < 5 || strcmp(f[0], "FEED"))
+            continue;
+        n = find(f[1]);
+        if (n != 0xff) {
+            ui_message("That feed is in your feeds already:", fname_[n]);
+            return;
+        }
+        if (nl[0] && DlgBoxYesNo("Add this feed?", f[2]) != YES)
+            continue;           /* (the last one found added without asking) */
+        strncpy(t, f[2], 40);
+        if (!f[4][0])
+            f[4] = "en";
+        added = f;
+        if (named()) {
+            strcpy(feedId, f[1]);   /* (before save(): its file header is written where find's answer is) */
+            save();
+            counted = 0;
+        }
+        return;
+    }
 }
 
 static unsigned char find(const char *id)
@@ -243,9 +322,9 @@ static unsigned char click(void)
 void feeds_open(void)
 {
     unsigned char i;
-    static char t[48];
     screenKey = key;
     screenClick = click;
+    added = 0;              /* (this record's variables aren't zeroed as it's loaded) */
     ui_list_init(&list, &listArea);
     font_lang(prefs.lang);
     ui_window(&win, "Feeds");
@@ -268,6 +347,29 @@ void feeds_open(void)
         list.top = list.sel - list.rows + 1;
     ui_window(&win, "Feeds");
     ui_list_draw(&list);
-    sprintf(t, "%u feeds. RETURN: read; R: look for new posts", nfeeds);
-    ui_status(&win, t);
+    sprintf(row, "%u feeds. RETURN: read; R: look for new posts", nfeeds);
+    ui_status(&win, row);
+    /* the feeds menu's choice; the screen again after it (the counts asked again after an add or a remove: they go
+       by the file's order) */
+    i = list.sel;
+    if (feedAction == FA_ADD)
+        add();
+    else if (i == 0xff || !feedAction)
+        ;
+    else if (feedAction == FA_RENAME) {
+        strcpy(t, fname_[i]);
+        if (named()) {
+            fname_[i] = t;
+            save();
+        }
+    } else if (DlgBoxYesNo("Remove this feed?", fname_[i]) == YES) {
+        removed = i;
+        save();
+        counted = 0;
+    }
+    if (feedAction) {
+        feedAction = 0;
+        removed = 0xff;
+        want = SCR_FEEDS;
+    }
 }

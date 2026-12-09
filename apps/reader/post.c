@@ -385,7 +385,7 @@ static void fetchPage(void)
         strcpy(msg, "Getting the picture...");
     }
     layout();
-    sprintf(row, "Page %u of %u. N, P: pages; SPACE: on; RETURN: posts", page, pages);
+    sprintf(row, "Page %u/%u. SPACE: more; N, P: page; RETURN: posts", page, pages);
     ui_status(&win, row);
     draw();
     if (msgBlock != 0xff)
