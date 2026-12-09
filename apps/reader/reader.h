@@ -55,6 +55,14 @@ extern unsigned char feedAction;
 
 /* the feed being read (feeds.c sets it) */
 extern char feedId[9], feedLang[3], feedName[41], feedUrl[201];
+/* the feed's newest post read before it was opened (feeds.c): the posts after it new (stories.c, bold) */
+extern char seenKey[7];
+/* the post being read, its page and where in it (post.c), kept while the feed's posts are seen, and on the disk
+   with the feed (feeds.c: its line's place, "<key>.<page>.<off>"; a feed opened: postKey the place as saved, page
+   0, until the posts' screen reads it) */
+extern char postKey[20];
+extern unsigned char page;
+extern unsigned postOff;
 
 /* its posts (stories.c), in BUF, kept while one is read: dropped when a picture took their memory */
 extern unsigned char nitems, dropped, storyN;

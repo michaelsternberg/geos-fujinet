@@ -18,6 +18,7 @@
 
 #include <geos.h>
 #include <string.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include "fujinet.h"
 #include "ui.h"
@@ -46,11 +47,8 @@ static unsigned by[MAXBLOCKS];          /* its top, from the page's top */
 static unsigned char nblocks, pages, titleLines;
 static char *ptitle, *pwhen, *text0;
 static unsigned textLen, whenY, bodyY;
-/* the post being read and its page, kept while its posts are seen: in record 0's memory, not OVBSS3 */
-#pragma bss-name (push, "BSS")
-static char postKey[7];
-static unsigned char page;
-#pragma bss-name (pop)
+static const char getting[] = "Getting the picture...";
+static unsigned char resume;           /* the post opened again: where it was (postOff) */
 static unsigned char shown = 0xff, msgBlock = 0xff, cards, picH;
 static char *picData;
 static char msg[40];
@@ -68,6 +66,7 @@ static void box(unsigned char t, unsigned char b, unsigned l, unsigned r, unsign
 
 static void drawBar(void)
 {
+    postOff = off;          /* (where the page is: kept, record 0's) */
     if (most)
         ui_scrollbar(&listArea, viewH, height, off);
     else
@@ -146,9 +145,10 @@ static void drawPicture(unsigned char i)
     if (i == msgBlock)
         ui_text(msg, y + 11, textX);
     else {
-        ui_rect(y, y + BUTTON_H - 1, buttonX(), buttonX() + BUTTON_W - 1);
+        h = buttonX();
+        ui_rect(y, y + BUTTON_H - 1, h, h + BUTTON_W - 1);
         FrameRectangle(0xff);
-        ui_text("Show picture", y + 11, buttonX() + 18);
+        ui_text("Show picture", y + 11, h + 18);
     }
 }
 
@@ -193,9 +193,16 @@ static void draw(void)
    again, what's above it as it was (the whole page when it's above the view, or the view had to move) */
 static void changed(unsigned char i)
 {
-    unsigned o = off;
+    unsigned o = off, h = height;
     layout();
-    if (o != off || by[i] < off) {
+    if (by[i] < o) {        /* above the view: what's in view kept there (the view moved as much as the block grew) */
+        o += height;
+        o = o > h ? o - h : 0;
+        off = o > most ? most : o;
+        draw();
+        return;
+    }
+    if (o != off) {
         draw();
         return;
     }
@@ -217,14 +224,6 @@ static void scroll(signed char dir, unsigned step)
         off = o;
         draw();
     }
-}
-
-static unsigned number(const char *s)
-{
-    unsigned n = 0;
-    while (*s >= '0' && *s <= '9')
-        n = n * 10 + (*s++ - '0');
-    return n;
 }
 
 /* the posts' list's memory for the page and a picture: the page moved to BUF's start */
@@ -260,9 +259,9 @@ static void loadPicture(unsigned char i)
     int got;
 
     shown = 0xff;
-    if (was != 0xff && was < i) {       /* the last picture, above, back to its button: redrawn from there */
+    if (was < i) {          /* the last picture, above, back to its button: redrawn from there (none: 0xff) */
         msgBlock = i;
-        strcpy(msg, "Getting the picture...");
+        strcpy(msg, getting);
         changed(was);
     }
     if (BUF + BUF_SIZE - (text0 + textLen) < PIC_BYTES + 64)
@@ -271,7 +270,7 @@ static void loadPicture(unsigned char i)
     max = BUF + BUF_SIZE - at;
     bytes = max - 64 < PIC_BYTES ? max - 64 : PIC_BYTES;
     if (msgBlock != i)          /* (a page opening has it drawn already) */
-        say(i, "Getting the picture...");
+        say(i, getting);
     sprintf(url, "%s/v1/picture?id=%s&w=%u&h=%u&bytes=%u&par=%u&max=%u", prefs.server, btext[i], PIC_W, PIC_H,
             bytes, PIXEL_ASPECT, max - 1);
     got = http_get(url, at, max);
@@ -281,10 +280,8 @@ static void loadPicture(unsigned char i)
         return;
     }
     nl = strchr(at, '\n');
-    if (!nl) {
-        say(i, "No picture: a bad answer.");
-        return;
-    }
+    if (!nl)
+        goto short_;
     *nl = 0;
     f[0] = at;
     for (n = 1, p = at; *p && n < 4; ++p)
@@ -293,11 +290,12 @@ static void loadPicture(unsigned char i)
             f[n++] = p + 1;
         }
     if (n == 4 && !strcmp(f[0], "PIC")) {
-        cards = number(f[1]);
-        picH = number(f[2]);
+        cards = atoi(f[1]);
+        picH = atoi(f[2]);
         picData = nl + 1;
-        if ((unsigned)got < (unsigned)(picData - at) + number(f[3]) || !cards || !picH
+        if ((unsigned)got < (unsigned)(picData - at) + atoi(f[3]) || !cards || !picH
                 || cards * 8 > right - BAR_W - left) {
+short_:
             say(i, "No picture: it didn't all come.");
             return;
         }
@@ -346,8 +344,8 @@ static void fetchPage(void)
     if (nl)
         *nl++ = 0;
     if (split(at, f, 5) == 5) {
-        page = number(f[1]);
-        pages = number(f[2]);
+        page = atoi(f[1]);
+        pages = atoi(f[2]);
         f[3][-1] = BOLDON;          /* the title bold: its code where its field's separator was */
         ptitle = f[3] - 1;
         pwhen = f[4];
@@ -380,9 +378,13 @@ static void fetchPage(void)
         ;
     if (i < nblocks && strcmp(prefs.pictures, "off")) {
         msgBlock = i;
-        strcpy(msg, "Getting the picture...");
+        strcpy(msg, getting);
     }
     layout();
+    if (resume) {
+        resume = 0;
+        off = postOff > most ? most : postOff;
+    }
     sprintf(row, "Page %u/%u. SPACE: more; N, P: page; RETURN: posts", page, pages);
     ui_status(&win, row);
     draw();
@@ -409,9 +411,9 @@ static unsigned char key(char k)
             scroll(1, viewH - STEP);
         else
             turn(page + 1);
-    } else if (k == 'n' || k == 'N')
+    } else if ((k |= 0x20) == 'n')      /* (n or N) */
         turn(page + 1);
-    else if (k == 'p' || k == 'P')
+    else if (k == 'p')
         turn(page - 1);
     else
         return 0;
@@ -460,7 +462,8 @@ void post_open(void)
     textX = left + 6;
     textW = right - BAR_W - 6 - textX;
     /* another post: from its first page (the same one: where it was) */
-    if (strcmp(postKey, itemKey[storyN])) {
+    resume = !strcmp(postKey, itemKey[storyN]);
+    if (!resume) {
         strcpy(postKey, itemKey[storyN]);
         page = 1;
     }

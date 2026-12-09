@@ -28,10 +28,12 @@ static void row_draw(unsigned char n, unsigned char y, unsigned left, unsigned r
     static char k[8];
     unsigned s = atoi(size[n]), w = 0;
     k[0] = 0;
-    if (s >= 1000) {
+    if (!strcmp(itemKey[n], postKey) && (page > 1 || postOff))
+        sprintf(k, "p%u", page);        /* the post being read: its page */
+    else if (s >= 1000)
         sprintf(k, "%uK", (s + 500) / 1000);
+    if (k[0])
         w = ui_width(k) + 8;
-    }
     ui_text_fit(when[n], y, left, whenW);
     ui_text_fit(title[n], y, left + whenW, right - left - whenW - w);
     if (w)
@@ -63,6 +65,7 @@ static void fetch(void)
     static char *f[7];
     char *p, *nl;
     int got;
+    unsigned char fresh = 1, n;
 
     nitems = 0;
     dropped = 0;
@@ -84,6 +87,16 @@ static void fetch(void)
             *nl++ = 0;
         if (!strncmp(p, "ITEM|", 5) && nitems < MAXITEMS) {
             if (split(p, f, 7) == 7) {
+                /* a new post's title bold: the bold code before it, in its key's end; the key a byte earlier */
+                if (!strcmp(f[1], seenKey))
+                    fresh = 0;
+                if (fresh) {
+                    n = strlen(f[1]);
+                    --f[1];
+                    memmove(f[1], f[1] + 1, n);
+                    f[1][n] = 0;
+                    *--f[2] = BOLDON;
+                }
                 itemKey[nitems] = f[1];
                 title[nitems] = f[2];
                 when[nitems] = f[3];
@@ -106,12 +119,24 @@ static unsigned char click(void)
 
 void stories_open(void)
 {
-    static char t[48];
-    unsigned char i;
+    unsigned char i, fresh = 0;
     unsigned w;
 
     screenKey = key;
     screenClick = click;
+    /* the feed's place as saved (feeds.c): "<key>.<page>.<scroll>", or none */
+    if (!page) {
+        char *p = strchr(postKey, '.');
+        page = 1;
+        postOff = 0;
+        if (p) {
+            *p++ = 0;
+            page = atoi(p);
+            p = strchr(p, '.');
+            if (p)
+                postOff = atoi(p + 1);
+        }
+    }
     ui_list_init(&list, &listArea);
     font_lang(feedLang);         /* the feed's letters (its language's font, when it's on the disk) */
     /* fetched again when another feed was chosen, or a picture took their memory */
@@ -119,6 +144,9 @@ void stories_open(void)
         fetch();
         if (storyN >= nitems)
             storyN = 0;
+        for (i = 0; i < nitems; ++i)    /* the post being read selected */
+            if (!strcmp(itemKey[i], postKey))
+                storyN = i;
     }
     list.item = item;
     list.draw = row_draw;
@@ -131,6 +159,8 @@ void stories_open(void)
         list.top = list.sel - list.rows + 1;
     whenW = 0;
     for (i = 0; i < nitems; ++i) {
+        if (title[i][0] == BOLDON)
+            ++fresh;
         w = ui_width(when[i]);
         if (w > whenW)
             whenW = (unsigned char)w;
@@ -139,6 +169,7 @@ void stories_open(void)
         whenW += 8;
     ui_window(&win, feedName);
     ui_list_draw(&list);
-    sprintf(t, "%u posts. RETURN: read; ESC: the feeds", nitems);
-    ui_status(&win, t);
+    sprintf(row, fresh ? "%u posts, %u new. RETURN: read; ESC: feeds" : "%u posts. RETURN: read; ESC: the feeds",
+            nitems, fresh);
+    ui_status(&win, row);
 }

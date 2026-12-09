@@ -21,7 +21,7 @@ with the feed's address again, which teaches it, and repeats its request.
           POST|<page>|<pages>|<title>|<when>, then the page's paragraphs in order:
           H|<heading>  T|<text>  P|<picture id>  C|<code line>  (a list's items are T lines starting "- ")
           C: a <pre>'s lines with their spaces (in ASCII, a '|' as it is), for a fixed-width font, at most cols (46)
-          characters: a longer line is broken, a \ ending each part but the last; a table that fits in cols as C
+          characters: a longer line is broken, a \\ ending each part but the last; a table that fits in cols as C
           lines, its columns lined up (else a paragraph a row, "Header: value; ..."; a layout table, a picture and its caption,
           as its pictures and text)
           Pages end between paragraphs, each at most max bytes (a paragraph longer than a page at a sentence or word)
@@ -116,10 +116,48 @@ def _text_of(el):
     return el.text or ""
 
 
+def _audio(el):
+    """a podcast episode's audio, from its <enclosure> (RSS) or <link rel="enclosure"> (Atom) and itunes:duration:
+    "1:12:05, 66 MB (MP3)", or "" for none"""
+    url, size, kind = "", 0, ""
+    for c in el:
+        name = c.tag.split("}")[-1]
+        if name == "enclosure" or (name == "link" and c.get("rel") == "enclosure"):
+            kind = (c.get("type") or "").lower()
+            url = c.get("url") or c.get("href") or ""
+            if kind.startswith("audio/") or re.search(r"(?i)\.(mp3|m4a|ogg|opus|wav)(\?|$)", url):
+                try:
+                    size = int(c.get("length") or 0)
+                except ValueError:
+                    size = 0
+                break
+            url = ""
+    if not url:
+        return ""
+    ext = re.search(r"(?i)\.(mp3|m4a|ogg|opus|wav)(\?|$)", url)
+    fmt = {"audio/mpeg": "MP3", "audio/mp3": "MP3", "audio/x-m4a": "M4A", "audio/mp4": "M4A",
+           "audio/ogg": "OGG", "audio/opus": "OPUS", "audio/wav": "WAV", "audio/x-wav": "WAV"}.get(
+        kind, ext.group(1).upper() if ext else "")
+    parts = []
+    dur = _child(el, "duration")
+    t = (dur.text or "").strip() if dur is not None else ""
+    if re.fullmatch(r"\d+(:\d{1,2}){0,2}", t):
+        secs = 0
+        for n in t.split(":"):
+            secs = secs * 60 + int(n)
+        if secs:
+            h, m, sec = secs // 3600, secs // 60 % 60, secs % 60
+            parts.append(f"{h}:{m:02}:{sec:02}" if h else f"{m}:{sec:02}")
+    if size >= 100_000:
+        mb = size / 1_000_000
+        parts.append(f"{mb:.1f} MB" if mb < 10 else f"{mb:.0f} MB")
+    return ", ".join(parts) + (f" ({fmt})" if fmt else "") if parts or fmt else "a file"
+
+
 def parse(data, most=MAX_ITEMS):
     """RSS 2.0, RSS 1.0 or Atom, read as it comes (a 6MB podcast feed isn't held whole):
-    {"name", "lang", "items": [{"key", "title", "when", "summary", "body", "picture", "link"}]}, newest first as
-    the feed has them. Raises NotAFeed for something that isn't a feed."""
+    {"name", "lang", "items": [{"key", "title", "when", "summary", "body", "picture", "link", "audio"}]}, newest
+    first as the feed has them (audio: _audio()'s). Raises NotAFeed for something that isn't a feed."""
     name, lang, items, depth = "", "", [], 0
     root_tag = None
     try:
@@ -156,7 +194,7 @@ def parse(data, most=MAX_ITEMS):
                     items.append({"key": item_key(guid or link or t), "title": t,
                                   "when": _when(when_el.text if when_el is not None else ""),
                                   "summary": summary or body, "body": body or summary,
-                                  "picture": _image(el), "link": link})
+                                  "picture": _image(el), "link": link, "audio": _audio(el)})
                 el.clear()
                 if len(items) >= most:
                     break
@@ -388,13 +426,17 @@ def code_text(s, lang, cs):
 
 def code_lines(text, cols, lang="en", cs="ascii"):
     """a <pre>'s text as lines of at most cols characters: tabs to 8, a longer line broken with a \\ at the end of
-    each part but its last"""
+    each part but its last: after its last space that leaves the part at least half full (else at cols - 1),
+    the rest from the next word on"""
     out = []
     for line in text.split("\n"):
         line = code_text(line.expandtabs(8).rstrip(), lang, cs)
         while len(line) > cols:
-            out.append(line[:cols - 1] + "\\")
-            line = line[cols - 1:]
+            cut = line.rfind(" ", cols // 2, cols - 1)
+            if cut < 0 or not line[:cut].strip():
+                cut = cols - 1
+            out.append(line[:cut].rstrip() + "\\")
+            line = line[cut:].lstrip() if line[cut:cut + 1] == " " else line[cut:]
         out.append(line)
     while out and not out[-1].strip():
         out.pop()
@@ -645,6 +687,8 @@ def post_response(fetch_feed, registry, fid, key, s, page=1, most=2500, picture=
         for part in _split(t, head_room - 4):
             if part:
                 lines.append(f"{kind}|{part}")
+    if it.get("audio"):     # a podcast's episode: its audio, which the post's text doesn't mention
+        lines.insert(0, f"T|Audio: {it['audio']}")
     if not lines:
         lines = [record("T", "(This post has no text in its feed.)")]
     book = pages(lines, head_room)

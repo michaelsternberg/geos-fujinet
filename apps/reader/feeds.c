@@ -2,7 +2,8 @@
  * FujiNet Reader, record 1 (reader.h): the feeds and their new posts
  *
  * The feeds are the disk's "Reader Feeds" (a GEOS data file, its own class), a line each:
- *     <id>|<newest post read>|<language>|<name>|<address>\r
+ *     <id>|<newest post read>|<language>|<name>|<address>|<place>\r
+ * the place: the post last read, "<key>.<page>.<scroll>" (none in 0.3's lines), saved as the feeds are seen again
  * made from the server's defaults (/v1/reader/defaults) the first time. Their new posts are asked for once a
  * session (and with R): /v1/reader/counts, a few feeds a request. Opening a feed marks its posts read: the newest
  * post's key the server gave with the counts is written to the file.
@@ -29,7 +30,8 @@
 #define PER_ASK 9               /* feeds a counts request (FujiNet's 256 characters) */
 
 static const char fname[] = "Reader Feeds";
-static char *fid[MAXFEEDS], *fkey[MAXFEEDS], *flang[MAXFEEDS], *fname_[MAXFEEDS], *furl[MAXFEEDS];
+static char *fid[MAXFEEDS], *fkey[MAXFEEDS], *flang[MAXFEEDS], *fname_[MAXFEEDS], *furl[MAXFEEDS],
+    *fplace[MAXFEEDS];
 static unsigned char nfeeds;
 static unsigned fileLen;
 /* the counts, kept from one visit to the next: in record 0's memory (BSS), not this record's (OVBSS1) */
@@ -41,7 +43,7 @@ static char newest[MAXFEEDS][7];
 #define hdr (*(struct fileheader *)FIND_AT)
 
 /* the feeds menu's: a feed to add at the end (find's fields: add()), and one to leave out (0xff: none) */
-static char **added, t[41];
+static char **added, t[41], place[20];
 static unsigned char removed = 0xff;
 
 static unsigned char save(void)
@@ -50,9 +52,9 @@ static unsigned char save(void)
     unsigned char i;
     for (i = 0; i < nfeeds; ++i)
         if (i != removed)
-            p += sprintf(p, "%s|%s|%s|%s|%s\r", fid[i], fkey[i], flang[i], fname_[i], furl[i]);
+            p += sprintf(p, "%s|%s|%s|%s|%s|%s\r", fid[i], fkey[i], flang[i], fname_[i], furl[i], fplace[i]);
     if (added)      /* FEED|<id>|<name>|<address>|<language>: named t */
-        p += sprintf(p, "%s||%s|%s|%s\r", added[1], added[4], t, added[3]);
+        p += sprintf(p, "%s||%s|%s|%s|\r", added[1], added[4], t, added[3]);
     i = save_data(fname, "Reader Feeds V1.0", reader_icon, out, p - out, &hdr);
     if (i)
         ui_message("Couldn't save the feeds.", "(Mounted read-only in FujiNet?)");
@@ -62,7 +64,7 @@ static unsigned char save(void)
 /* the file into BUF, its lines into the arrays; 0 if there's none */
 static unsigned char readFile(void)
 {
-    static char *f[5];
+    static char *f[6];
     char *p, *nl;
     nfeeds = 0;
     if (FindFile(fname))
@@ -77,7 +79,9 @@ static unsigned char readFile(void)
             *nl++ = 0;
         else
             nl = p + strlen(p);
-        if (split(p, f, 5) == 5 && strlen(f[0]) == 8) {
+        f[5] = "";
+        if (split(p, f, 6) >= 5 && strlen(f[0]) == 8) {
+            fplace[nfeeds] = f[5];
             fid[nfeeds] = f[0];
             fkey[nfeeds] = f[1];
             flang[nfeeds] = f[2];
@@ -113,6 +117,7 @@ static unsigned char defaults(void)
             fkey[nfeeds] = "";
             flang[nfeeds] = f[4];
             fname_[nfeeds] = f[2];
+            fplace[nfeeds] = "";
             furl[nfeeds++] = f[3];
         }
     }
@@ -262,12 +267,15 @@ static const char *item(unsigned char n)
 static void row_draw(unsigned char n, unsigned char y, unsigned left, unsigned right)
 {
     static char c[12];
+    static unsigned char f, k;
     unsigned w;
     c[0] = 0;
-    if (cflag[n] == '!' || cflag[n] == 'u')
+    f = cflag[n];
+    k = cnt[n];
+    if (f == '!' || f == 'u')
         strcpy(c, "?");
-    else if (cnt[n])
-        sprintf(c, "%u%s new", cnt[n], cflag[n] == '+' ? "+" : "");
+    else if (k)
+        sprintf(c, "%u%s new", k, f == '+' ? "+" : "");
     w = ui_width(c);
     ui_text_fit(fname_[n], y, left, right - left - w - 12);
     if (c[0]) {
@@ -284,19 +292,29 @@ static void picked(unsigned char n)
 
 static void opened(unsigned char n)
 {
+    /* (statics, an array's element fetched once: cc65's code for them is much smaller) */
+    static char *nw;
+    static unsigned char other, fresh;
     if (n == 0xff)
         return;
-    if (strcmp(feedId, fid[n])) {       /* another feed: its posts fetched (stories.c) */
+    nw = newest[n];
+    other = strcmp(feedId, fid[n]) != 0;
+    fresh = nw[0] && strcmp(nw, fkey[n]);
+    if (other || fresh)
+        strcpy(seenKey, fkey[n]);       /* the posts after it new (another feed, or new posts) */
+    if (other) {                        /* another feed: its posts fetched (stories.c), its place as saved */
         nitems = 0;
         storyN = 0;
+        strncpy(postKey, fplace[n], sizeof(postKey) - 1);
+        page = 0;                       /* (the place read by stories.c) */
     }
     strcpy(feedId, fid[n]);
     strncpy(feedLang, flang[n], 2);
     strncpy(feedName, fname_[n], sizeof(feedName) - 1);
     strncpy(feedUrl, furl[n], sizeof(feedUrl) - 1);
     /* its posts read from now: the newest one kept */
-    if (newest[n][0] && strcmp(newest[n], fkey[n])) {
-        fkey[n] = newest[n];
+    if (fresh) {
+        fkey[n] = nw;
         save();
     }
     cnt[n] = 0;
@@ -330,6 +348,15 @@ void feeds_open(void)
     ui_window(&win, "Feeds");
     if (!readFile() && !defaults()) {
         nfeeds = 0;
+    }
+    /* the place in the feed just read, saved with it when it moved */
+    i = find(feedId);
+    if (i != 0xff && postKey[0] && page) {
+        sprintf(place, "%s.%u.%u", postKey, page, postOff);
+        if (strcmp(place, fplace[i])) {
+            fplace[i] = place;      /* (save()'s: the file's lines again) */
+            save();
+        }
     }
     if (!counted && nfeeds)
         count();

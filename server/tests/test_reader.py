@@ -114,6 +114,23 @@ class Paragraphs(unittest.TestCase):
         self.assertTrue(lines[0].endswith("\\") and lines[1].endswith("\\"))
         self.assertEqual("".join(l.rstrip("\\") for l in lines), "x" * 100)
 
+    def test_code_broken_at_a_space(self):
+        line = "#1258 1 -> expConv         initialize exponent converter"
+        self.assertEqual(reader.code_lines(line, 46), ["#1258 1 -> expConv         initialize\\",
+                                                       "exponent converter"])
+
+    def test_podcast_audio(self):
+        rss = (b'<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>ANTIC</title>'
+               b'<item><title>Ep 1</title><description>Notes.</description>'
+               b'<enclosure url="https://x.example/ep1.mp3?a=1" length="66123456" type="audio/mpeg"/>'
+               b'<itunes:duration>4325</itunes:duration></item>'
+               b'<item><title>Ep 0</title><description>Old.</description>'
+               b'<enclosure url="https://x.example/ep0.m4a" type="audio/x-m4a"/>'
+               b'<itunes:duration>05:07</itunes:duration></item>'
+               b'<item><title>Text</title><description>No audio.</description></item></channel></rss>')
+        items = reader.parse(rss)["items"]
+        self.assertEqual([i["audio"] for i in items], ["1:12:05, 66 MB (MP3)", "5:07 (M4A)", ""])
+
     def test_tables(self):
         grid = reader.paragraphs("<table><tr><th>Op</th><th>Cycles</th></tr><tr><td>LDA</td><td>2</td></tr>"
                                  "<tr><td>JSR</td><td>6</td></tr></table>")
