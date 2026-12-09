@@ -169,22 +169,41 @@ static void code(unsigned char i)
     }
 }
 
-static void draw(void)
+/* blocks from i down, those in view */
+static void blocks(unsigned char i)
 {
-    unsigned char i;
-    box(top, bot, left, right - BAR_W, 0);
-    lines(ptitle, TITLE_Y, titleLines);
-    if (pwhen[0])
-        lines(pwhen, whenY, 1);
-    for (i = 0; i < nblocks; ++i) {
-        if (by[i] >= off + viewH)
-            break;
+    for (; i < nblocks && by[i] < off + viewH; ++i)
         if (kind[i] == 'P')
             drawPicture(i);
         else if (kind[i] == 'C')
             code(i);
         else
             lines(btext[i], by[i] + 9, blines[i]);
+}
+
+static void draw(void)
+{
+    box(top, bot, left, right - BAR_W, 0);
+    lines(ptitle, TITLE_Y, titleLines);
+    if (pwhen[0])
+        lines(pwhen, whenY, 1);
+    blocks(0);
+    drawBar();
+}
+
+/* block i changed (its picture came, or a line about it): laid out again, and only the page from it down drawn
+   again, what's above it as it was (the whole page when it's above the view, or the view had to move) */
+static void changed(unsigned char i)
+{
+    unsigned o = off;
+    layout();
+    if (o != off || by[i] < off) {
+        draw();
+        return;
+    }
+    if (by[i] < off + viewH) {
+        box(top + by[i] - off, bot, left, right - BAR_W, 0);
+        blocks(i);
     }
     drawBar();
 }
@@ -230,8 +249,7 @@ static void say(unsigned char i, const char *m)
 {
     msgBlock = i;
     strncpy(msg, m, sizeof(msg) - 1);
-    layout();
-    draw();
+    changed(i);
 }
 
 /* block i's picture into memory after the page's text (the last one's place) */
@@ -240,16 +258,22 @@ static void loadPicture(unsigned char i)
     static char *f[4];
     char *at, *p, *nl;
     unsigned max, bytes;
-    unsigned char n;
+    unsigned char n, was = shown;
     int got;
 
     shown = 0xff;
+    if (was != 0xff && was < i) {       /* the last picture, above, back to its button: redrawn from there */
+        msgBlock = i;
+        strcpy(msg, "Getting the picture...");
+        changed(was);
+    }
     if (BUF + BUF_SIZE - (text0 + textLen) < PIC_BYTES + 64)
         room();
     at = text0 + textLen + 1;
     max = BUF + BUF_SIZE - at;
     bytes = max - 64 < PIC_BYTES ? max - 64 : PIC_BYTES;
-    say(i, "Getting the picture...");
+    if (msgBlock != i)          /* (a page opening has it drawn already) */
+        say(i, "Getting the picture...");
     sprintf(url, "%s/v1/picture?id=%s&w=%u&h=%u&bytes=%u&par=%u&max=%u", prefs.server, btext[i], PIC_W, PIC_H,
             bytes, PIXEL_ASPECT, max - 1);
     got = http_get(url, at, max);
@@ -281,8 +305,7 @@ static void loadPicture(unsigned char i)
         }
         shown = i;
         msgBlock = 0xff;
-        layout();
-        draw();
+        changed(i);
         return;
     }
     say(i, n > 1 && !strcmp(f[0], "ERR") ? f[1] : "No picture: too big.");
@@ -353,18 +376,20 @@ static void fetchPage(void)
     titleLines = ui_wrap_part(ptitle, 0, 0, 0, 0, textW, STEP, 4);
     whenY = TITLE_Y + titleLines * STEP + 4;
     bodyY = pwhen[0] ? whenY + 6 : whenY - 6;
+    /* the page's first picture is loaded as it opens (pictures on): the page drawn once, with the line saying so
+       in its place, then only the picture and what's below it */
+    for (i = 0; i < nblocks && kind[i] != 'P'; ++i)
+        ;
+    if (i < nblocks && strcmp(prefs.pictures, "off")) {
+        msgBlock = i;
+        strcpy(msg, "Getting the picture...");
+    }
     layout();
     sprintf(row, "Page %u of %u. N, P: pages; SPACE: on; RETURN: posts", page, pages);
-    ui_window(&win, feedName);
     ui_status(&win, row);
     draw();
-    /* the page's first picture, as it opens (pictures on) */
-    if (strcmp(prefs.pictures, "off"))
-        for (i = 0; i < nblocks; ++i)
-            if (kind[i] == 'P') {
-                loadPicture(i);
-                break;
-            }
+    if (msgBlock != 0xff)
+        loadPicture(msgBlock);
 }
 
 static void turn(unsigned char to)
