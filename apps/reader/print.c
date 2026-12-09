@@ -5,7 +5,7 @@
  * PrintASCII (the printer's own letters, 10 a inch), a page of paper PAPER_LINES lines. The post's pages asked for
  * again as the printer wants them: COLS wide (code broken there), no pictures, in ASCII:
  *   GET <server>/v1/reader/post?id=<id>&key=<key>&page=<n>&max=2000&cols=72&<query>
- * The driver is over BUF's end and the language's font: afterwards the font is read again, and the posts' list
+ * The driver is over BUF's end and the language's font (the system font meanwhile): afterwards the font is read again, and the posts' list
  * (dropped) and the post's page fetched again.
  */
 
@@ -31,7 +31,7 @@
 #define GET_MAX (0x7900 - 0x6400 - 1)   /* the answer: BUF up to the driver */
 
 static unsigned char lineNo, err, stop, k, hang;   /* hang: a list item's lines after its first, indented */
-static unsigned char at, last;      /* the post's page printed, the last to print */
+static unsigned char at, last, of; /* the post's page printed, the last to print, the post's pages */
 static unsigned printed;            /* lines, for the status line */
 static const char spin[] = "|/-\\";
 
@@ -66,7 +66,7 @@ static void line(const char *s)
     r0 = (unsigned)out;
     call(PRN_ASCII);
     ++lineNo;
-    sprintf(row, "Page %u of %u: line %u %c  ESC: stop", at, last, ++printed, spin[printed & 3]);
+    sprintf(row, "Page %u of %u: line %u %c  ESC: stop", at, of, ++printed, spin[printed & 3]);
     ui_status(&win, row);
 }
 
@@ -145,7 +145,7 @@ static unsigned char printPage(unsigned char n)
             nl = p + strlen(p);
         t = p + 2;
         if (!strncmp(p, "POST|", 5) && split(p, f, 5) == 5) {
-            pages = atoi(f[2]);
+            of = pages = atoi(f[2]);
             if (printWhat == PRINT_POST)
                 last = pages;
             if (n == 1 || printWhat == PRINT_PAGE) {      /* the title on the first page printed */
@@ -187,6 +187,9 @@ void print_run(void)
         ui_message("There's no printer chosen.", "(Choose one on the deskTop.)");
         return;
     }
+    /* the driver is loaded over the language's font ($7C00): text in the system font until it's read again (drawn
+       with a font that's no longer there, GEOS ran off into memory) */
+    ui_font(NULL);
     ui_status(&win, "Getting the printer driver...");
     r6 = (unsigned)PRNT_NAME;       /* GetFile: the driver to its own address */
     r0L = r10L = 0;
@@ -205,10 +208,10 @@ void print_run(void)
         ui_message("The printer doesn't answer.", PRNT_NAME);
         goto done;
     }
-    at = last = printWhat == PRINT_PAGE ? page : 1;
+    at = last = of = printWhat == PRINT_PAGE ? page : 1;
     printed = 0;
     do {
-        sprintf(row, "Getting page %u of %u...", at, last);
+        sprintf(row, "Getting page %u of %u...", at, of);
         ui_status(&win, row);
         pages = printPage(at);
         if (!pages)
