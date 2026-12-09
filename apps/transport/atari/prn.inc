@@ -19,6 +19,7 @@ SIO_CALL	= $9053
 SIO_BACK	= $9056			; version 2
 PRN_DEVICE	= $40			; P1:
 PRN_RECORD	= 40
+PRN_TRIES	= 5
 EOL		= $9b
 
 ; X: 0 OK, or the error (no SIO entry, or the printer doesn't answer)
@@ -81,17 +82,26 @@ PrnFlush:
 	bne	@1
 @2:	rts
 
-; the record (if nothing went wrong yet)
+; the record (if nothing went wrong yet), sent again when it fails, PRN_TRIES times in all: the SIO entry
+; repeats only a command nobody answered, and a record can come through bad (a checksum: FujiNet's ERROR,
+; once in some thousands of records in atari800). FujiNet prints a record only when it came through whole, so
+; one sent again isn't printed twice
 PrnSend:
 	lda	#0
 	sta	prnPos
 	lda	prnErr
 	bne	@1
-	lda	#'W'
+	lda	#PRN_TRIES
+	sta	prnTry
+@again:	lda	#'W'
 	ldx	#$80
 	ldy	#PRN_RECORD
 	jsr	PrnSio
 	stx	prnErr
+	txa
+	beq	@1
+	dec	prnTry
+	bne	@again
 @1:	rts
 
 ; A: command, X: direction, Y: length; returns X: GEOS error
@@ -168,6 +178,7 @@ prnDcb:	.byte	PRN_DEVICE, 1, 0, 0
 prnPos:	.byte	0
 prnX:	.byte	0
 prnY:	.byte	0
+prnTry:	.byte	0
 prnBuf:	.res	PRN_RECORD
 
 .endmacro
