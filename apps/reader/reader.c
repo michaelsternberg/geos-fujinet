@@ -14,10 +14,10 @@
 #include "readerres.h"          /* grc65's OVERLAY_ADDR, OVERLAY_SIZE */
 
 struct window win = { 18, 194, 4, 315 };
-struct window listArea;
+struct window listArea = { 18 + 16, 194 - 14, 4 + 4, 315 - 4 };     /* (win's, inside it) */
 ui_list list;
 unsigned char want, feedAction, printWhat, codeCols;
-char url[256], row[64];
+char url[256], row[74];   /* (post.c's status line: 73 at most) */
 unsigned char (*screenKey)(char key);
 unsigned char (*screenClick)(void);
 char feedId[9], feedLang[3], feedName[41], feedUrl[160];
@@ -80,8 +80,7 @@ static unsigned char load(unsigned char rec)
         err = ReadRecord(OVERLAY_ADDR, (unsigned)OVERLAY_SIZE);
     CloseRecordFile();
     if (err) {
-        strcpy(row, "Disk error ");
-        utoa(err, row + 11, 10);
+        sprintf(row, "Disk error %u", err);
         ui_message(row, progname);
         return 0;
     }
@@ -150,6 +149,16 @@ static void __fastcall__ menuPrint(unsigned char n)    /* GEOS passes the item i
     go();
 }
 
+/* the help menu's keys (record 5) over the screen, whose record is loaded again (not opened: it's as it was) */
+static void menuHelp(void)
+{
+    GotoFirstMenu();
+    if (load(SCR_HELP))
+        help_run();
+    if (!load(screen))
+        screenKey = 0, screenClick = 0;
+}
+
 static void menuQuit(void)
 {
     EnterDeskTop();
@@ -188,12 +197,18 @@ static struct menu feedMenu = {
     }
 };
 
+static struct menu helpMenu = {
+    { 0, 0, 0, 0 }, 1 | VERTICAL,
+    { { "keys", MENU_ACTION, menuHelp } }
+};
+
 static struct menu mainMenu = {
-    { 0, UI_MENU_H - 1, 0, 0 }, 3 | HORIZONTAL,
+    { 0, UI_MENU_H - 1, 0, 0 }, 4 | HORIZONTAL,
     {
         { "geos", SUB_MENU, &geosMenu },
         { "file", SUB_MENU, &fileMenu },
         { "feeds", SUB_MENU, &feedMenu },
+        { "help", SUB_MENU, &helpMenu },
     }
 };
 
@@ -210,10 +225,6 @@ void main(int argc, char *argv[])
         ui_error("FujiNet Reader talks to FujiNet through");
         EnterDeskTop();
     }
-    listArea.top = win.top + 16;
-    listArea.bot = win.bot - 14;
-    listArea.left = win.left + 4;
-    listArea.right = win.right - 4;
     otherPressVec = otherPress;
     keyVector = keyPress;
     want = SCR_FEEDS;

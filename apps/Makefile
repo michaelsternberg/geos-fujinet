@@ -160,17 +160,18 @@ READER_REC1 = reader/feeds.c common/uilist.c
 READER_REC2 = reader/stories.c common/uilist.c
 READER_REC3 = reader/post.c common/uibar.c
 READER_REC4 = reader/print.c
+READER_REC5 = reader/help.c
 READER_DEF2 = -Dui_list_init=s_list_init -Dui_list_draw=s_list_draw -Dui_list_scroll=s_list_scroll \
               -Dui_list_click=s_list_click -Dui_list_key=s_list_key
 READER_DEF3 =
 reader: $(BUILD)/reader.cvt
 $(BUILD)/reader.cvt: reader/reader.c reader/reader.h reader/reader.grc reader/reader.cfg $(READER_REC1) $(READER_REC2) \
-                     $(READER_REC3) $(READER_REC4) $(ICONS)/reader.raw $(ICONS)/reader_icon.h $(COMMON) $(TRANSPORT) $(HEADERS) $(BUILD)/fn_server | $(BUILD)
+                     $(READER_REC3) $(READER_REC4) $(READER_REC5) $(ICONS)/reader.raw $(ICONS)/reader_icon.h $(COMMON) $(TRANSPORT) $(HEADERS) $(BUILD)/fn_server | $(BUILD)
 	grc65 -t $(TARGET) -o $(BUILD)/readerres.h -s $(BUILD)/readerres.s reader/reader.grc
 	mkdir -p $(BUILD)/reader
 	rm -f $(BUILD)/reader/*.o
-	for r in 1 2 3 4; do for f in $$(case $$r in 1) echo $(READER_REC1);; 2) echo $(READER_REC2);; 3) echo $(READER_REC3);; \
-	    4) echo $(READER_REC4);; esac); do \
+	for r in 1 2 3 4 5; do for f in $$(case $$r in 1) echo $(READER_REC1);; 2) echo $(READER_REC2);; 3) echo $(READER_REC3);; \
+	    4) echo $(READER_REC4);; 5) echo $(READER_REC5);; esac); do \
 	    $(CL65) $(CFLAGS) -I reader --code-name OVERLAY$$r --rodata-name OVERLAY$$r --bss-name OVBSS$$r \
 	    $$(case $$r in 2) echo '$(READER_DEF2)';; 3) echo '$(READER_DEF3)';; esac) -c \
 	    -o $(BUILD)/reader/$$r-$$(basename $$f).o $$f || exit 1; done; done

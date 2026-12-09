@@ -8,6 +8,7 @@
  *             posts
  *   record 2  stories.c: a feed's posts, newest first
  *   record 3  post.c: a post's page: its headings, paragraphs and pictures, page by page
+ *   record 4  print.c: the post printed;  record 5  help.c: the keys
  * Records 1 to 3 take turns in the overlay area (reader.grc's overlaysize, below $6000). Only record 0 loads a
  * record: a screen that wants another sets `want` and returns, and record 0 loads it after the event. What must
  * outlive its record (the posts while one is read, the counts) is in record 0's memory: the records' code and
@@ -30,6 +31,7 @@
 #define SCR_STORIES 2
 #define SCR_POST 3
 #define SCR_PRINT 4         /* (not a screen: the post printed, then the post again) */
+#define SCR_HELP 5          /* (not a screen: the help menu's keys, over the screen, its record loaded again) */
 /* what the file menu's print asked for (print.c) */
 #define PRINT_PAGE 1
 #define PRINT_POST 2
@@ -48,7 +50,7 @@ extern unsigned char codeCols;
 extern struct window win, listArea;
 extern ui_list list;
 extern unsigned char want;              /* the screen to go to after this event, 0: stay */
-extern char url[256], row[64];
+extern char url[256], row[74];
 /* the screen's own keys and clicks (each screen sets them as it opens: the list's are its record's, not record 0's,
    which has no list code): 1 if used */
 extern unsigned char (*screenKey)(char key);
@@ -88,5 +90,6 @@ void feeds_open(void);
 void stories_open(void);
 void post_open(void);
 void print_run(void);
+void help_run(void);
 
 #endif

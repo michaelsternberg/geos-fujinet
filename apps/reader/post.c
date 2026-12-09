@@ -8,8 +8,11 @@
  * GEOS's own are proportional) so that their columns line up; the server breaks them at the columns the page has
  * (cols=), in ASCII.
  *
- * The page's blocks in order under the title, scrolling (cursor keys, the scroll bar, the space bar a screen at a
- * time and on to the next page); N and P the next and previous page. One picture in memory at a time: the page's
+ * The page's blocks in order under the title, scrolling (the scroll bar; up and down a few lines; the space bar
+ * and right a screen at a time, on to the next page, left a screen back, to the previous page's last screen: the
+ * screens a screen less a line apart from the page's top, the last one past the page's end, so that a screen's
+ * first line follows the last one's; the keys the arrows are on, - = + *, as the arrows); N and P the next and
+ * previous page, T and B the post's top and bottom (help.c lists the keys). One picture in memory at a time: the page's
  * first is loaded as it opens (options' pictures on), the others are "Show picture" buttons, and showing one puts
  * the last one back to its button. A picture needs more memory than the posts' list leaves: the page moves to
  * BUF's start and the list is dropped (stories.c fetches it again on the way back).
@@ -39,6 +42,10 @@
 #define PIC_H 190
 #define PIC_BYTES 4800
 #include "codefont.h"
+#define AT_TOP 0
+#define AT_OFF 1
+#define AT_LAST 2           /* the last screen (as the screen keys reach it) */
+#define AT_END 3            /* its end at the view's bottom */
 
 static char kind[MAXBLOCKS];            /* 'H' 'T' 'P' 'C' (C: its lines, each "\0C|" after the last) */
 static char *btext[MAXBLOCKS];          /* its text (a heading's starting with the bold code), a picture's id */
@@ -48,20 +55,28 @@ static unsigned char nblocks, pages, titleLines;
 static char *ptitle, *pwhen, *text0;
 static unsigned textLen, whenY, bodyY;
 static const char getting[] = "Getting the picture...";
-static unsigned char resume;           /* the post opened again: where it was (postOff) */
+static unsigned char resume;           /* where the page opens: AT_TOP, AT_OFF (where it was: postOff), ... */
 static unsigned char shown = 0xff, msgBlock = 0xff, cards, picH;
 static char *picData;
 static char msg[40];
 static unsigned off, height, most;
+static unsigned vEnd, vBase;            /* the view's end (off + viewH), and off - top: a page's y - vBase on the screen */
 static unsigned char top, bot, viewH;
 static unsigned left, right, textX, textW;
 static struct iconpic pic;
+static char *f[5];                      /* a line's fields (split) */
 
 static void box(unsigned char t, unsigned char b, unsigned l, unsigned r, unsigned char pattern)
 {
     SetPattern(pattern);
     ui_rect(t, b, l, r);
     Rectangle();
+}
+
+static void view(void)
+{
+    vEnd = off + viewH;
+    vBase = off - top;
 }
 
 static void drawBar(void)
@@ -76,7 +91,7 @@ static void drawBar(void)
 /* n wrapped lines from baseline y0 (from the page's top), those wholly in view */
 static void lines(const char *s, unsigned y0, unsigned char n)
 {
-    unsigned lo = off + 7, hi = off + viewH - 3;        /* where baselines may be */
+    unsigned lo = off + 7, hi = vEnd - 3;        /* where baselines may be */
     unsigned first = 0, last;
 
     if (!n || hi < y0 || y0 + (n - 1) * STEP < lo)
@@ -87,7 +102,7 @@ static void lines(const char *s, unsigned y0, unsigned char n)
     if (last > n)
         last = n;
     if (first < last)
-        ui_wrap_part(s, (unsigned char)first, (unsigned char)last, top + y0 + first * STEP - off, textX, textW,
+        ui_wrap_part(s, (unsigned char)first, (unsigned char)last, y0 + first * STEP - vBase, textX, textW,
                      STEP, 255);
 }
 
@@ -121,7 +136,7 @@ static void drawPicture(unsigned char i)
 {
     unsigned y = by[i] + 2, h = i == shown ? picH : BUTTON_H, skip = 0, end;
 
-    if (y + h <= off || y >= off + viewH)
+    if (y + h <= off || y >= vEnd)
         return;
     if (i == shown) {
         if (y < off) {
@@ -129,19 +144,19 @@ static void drawPicture(unsigned char i)
             y = off;
         }
         end = by[i] + 2 + h;
-        if (end > off + viewH)
-            end = off + viewH;
+        if (end > vEnd)
+            end = vEnd;
         pic.pic_ptr = picData;
         pic.x = (left + (right - BAR_W - left - cards * 8) / 2) / 8;
-        pic.y = top + y - off;
+        pic.y = y - vBase;
         pic.width = cards;
         pic.height = end - y;
         BitmapClip(0, 0, skip, &pic);
         return;
     }
-    if (y < off || y + BUTTON_H > off + viewH)
+    if (y < off || y + BUTTON_H > vEnd)
         return;     /* the button or the line only when wholly in view */
-    y = top + y - off;
+    y -= vBase;
     if (i == msgBlock)
         ui_text(msg, y + 11, textX);
     else {
@@ -160,8 +175,8 @@ static void code(unsigned char i)
     unsigned char k;
     LoadCharSet((struct fontdesc *)codefont);
     for (k = 0; k < blines[i]; ++k, y += STEP) {
-        if (y >= off + 7 && y <= off + viewH - 3)
-            PutString(s, top + y - off, textX);
+        if (y >= off + 7 && y <= vEnd - 3)
+            PutString(s, y - vBase, textX);
         s += strlen(s) + 3;     /* the next line's text: after "\0C|" */
     }
     ui_use_font();
@@ -170,7 +185,7 @@ static void code(unsigned char i)
 /* blocks from i down, those in view */
 static void blocks(unsigned char i)
 {
-    for (; i < nblocks && by[i] < off + viewH; ++i)
+    for (; i < nblocks && by[i] < vEnd; ++i)
         if (kind[i] == 'P')
             drawPicture(i);
         else if (kind[i] == 'C')
@@ -181,6 +196,7 @@ static void blocks(unsigned char i)
 
 static void draw(void)
 {
+    view();
     box(top, bot, left, right - BAR_W, 0);
     lines(ptitle, TITLE_Y, titleLines);
     if (pwhen[0])
@@ -206,8 +222,9 @@ static void changed(unsigned char i)
         draw();
         return;
     }
-    if (by[i] < off + viewH) {
-        box(top + by[i] - off, bot, left, right - BAR_W, 0);
+    view();
+    if (by[i] < vEnd) {
+        box(by[i] - vBase, bot, left, right - BAR_W, 0);
         blocks(i);
     }
     drawBar();
@@ -218,7 +235,7 @@ static void scroll(signed char dir, unsigned step)
     unsigned o = off;
     if (dir < 0)
         o = o > step ? o - step : 0;
-    else
+    else if (o < most)     /* (past the end, a screen key's: not back up) */
         o = o + step < most ? o + step : most;
     if (o != off) {
         off = o;
@@ -252,8 +269,7 @@ static void say(unsigned char i, const char *m)
 /* block i's picture into memory after the page's text (the last one's place) */
 static void loadPicture(unsigned char i)
 {
-    static char *f[4];
-    char *at, *p, *nl;
+    char *at, *nl;
     unsigned max, bytes;
     unsigned char n, was = shown;
     int got;
@@ -283,12 +299,7 @@ static void loadPicture(unsigned char i)
     if (!nl)
         goto short_;
     *nl = 0;
-    f[0] = at;
-    for (n = 1, p = at; *p && n < 4; ++p)
-        if (*p == '|') {
-            *p = 0;
-            f[n++] = p + 1;
-        }
+    n = split(at, f, 4);
     if (n == 4 && !strcmp(f[0], "PIC")) {
         cards = atoi(f[1]);
         picH = atoi(f[2]);
@@ -307,6 +318,20 @@ short_:
     say(i, n > 1 && !strcmp(f[0], "ERR") ? f[1] : "No picture: too big.");
 }
 
+/* the view where resume says (each fetchPage's or turn's caller sets it) */
+static void place(void)
+{
+    unsigned o = 0;
+    if (resume == AT_OFF)
+        o = postOff > most ? most : postOff;
+    else if (resume == AT_LAST)
+        while (o < most)
+            o += viewH - STEP;
+    else if (resume == AT_END)
+        o = most;
+    off = o;
+}
+
 static int get(char *at)
 {
     sprintf(url, "%s/v1/reader/post?id=%s&key=%s&page=%u&max=%u&pics=1&cols=%u&%s", prefs.server, feedId, postKey,
@@ -317,9 +342,8 @@ static int get(char *at)
 /* the page (page) from the server, its blocks laid out and drawn */
 static void fetchPage(void)
 {
-    static char *f[5];
     char *at = dropped ? BUF : BUF + used, *p, *nl;
-    unsigned char i;
+    unsigned char i, n, c, last = 0;
     int got;
 
     nblocks = 0;
@@ -356,18 +380,25 @@ static void fetchPage(void)
         nl = strchr(p, '\n');
         if (nl)
             *nl++ = 0;
-        if (p[1] != '|' || (p[0] != 'H' && p[0] != 'T' && p[0] != 'P' && p[0] != 'C'))
+        c = *p;
+        if (p[1] != '|' || !strchr("HTPC", c))
             continue;
-        if (p[0] == 'C' && nblocks && kind[nblocks - 1] == 'C') {
-            ++blines[nblocks - 1];  /* the code block's next line (lines are one after the other) */
+        if (c == 'C' && last == 'C') {
+            ++blines[i];            /* the code block's next line (lines are one after the other) */
             continue;
         }
-        kind[nblocks] = p[0];
-        if (p[0] == 'H')
-            p[1] = BOLDON;          /* a heading bold */
-        btext[nblocks] = p[0] == 'H' ? p + 1 : p + 2;
-        blines[nblocks] = p[0] == 'P' ? 0 : p[0] == 'C' ? 1 : ui_wrap_part(btext[nblocks], 0, 0, 0, 0, textW, STEP, 255);
-        ++nblocks;
+        i = nblocks++;
+        kind[i] = last = c;
+        p += 2;
+        if (c == 'H')
+            *--p = BOLDON;          /* a heading bold */
+        btext[i] = p;
+        n = 0;
+        if (c == 'C')
+            n = 1;
+        else if (c != 'P')
+            n = ui_wrap_part(p, 0, 0, 0, 0, textW, STEP, 255);
+        blines[i] = n;
     }
     titleLines = ui_wrap_part(ptitle, 0, 0, 0, 0, textW, STEP, 4);
     whenY = TITLE_Y + titleLines * STEP + 4;
@@ -381,40 +412,59 @@ static void fetchPage(void)
         strcpy(msg, getting);
     }
     layout();
-    if (resume) {
-        resume = 0;
-        off = postOff > most ? most : postOff;
-    }
-    sprintf(row, "Page %u/%u. SPACE: more; N, P: page; RETURN: posts", page, pages);
+    place();
+    sprintf(row, "Page %u/%u. <- ->: screen; N, P: page; T, B: top, bot; RETURN: posts", page, pages);
     ui_status(&win, row);
     draw();
-    if (msgBlock != 0xff)
+    if (msgBlock != 0xff) {
         loadPicture(msgBlock);
+        if (resume == AT_LAST) {    /* the screens as the picture makes them (it came after the first place) */
+            place();
+            draw();
+        }
+    }
 }
 
-static void turn(unsigned char to)
+/* page to, at where (AT_...): fetched, or this one's view moved */
+static void turn(unsigned char to, unsigned char where)
 {
-    if (to >= 1 && to <= pages && to != page) {
+    if (!to || to > pages)
+        return;
+    resume = where;
+    if (to != page) {
         page = to;
         fetchPage();
+    } else {
+        place();
+        draw();
     }
 }
 
 static unsigned char key(char k)
 {
-    if (k == KEY_UP)
+    if (k == KEY_UP || k == '-')
         scroll(-1, KEY_STEP);
-    else if (k == KEY_DOWN)
+    else if (k == KEY_DOWN || k == '=')
         scroll(1, KEY_STEP);
-    else if (k == ' ') {
-        if (off < most)
-            scroll(1, viewH - STEP);
+    else if (k == ' ' || k == KEY_RIGHT || k == '*') {
+        if (off < most) {
+            off += viewH - STEP;
+            draw();
+        } else
+            turn(page + 1, AT_TOP);
+    } else if (k == KEY_LEFT || k == '+') {
+        if (off)
+            scroll(-1, viewH - STEP);
         else
-            turn(page + 1);
+            turn(page - 1, AT_LAST);
     } else if ((k |= 0x20) == 'n')      /* (n or N) */
-        turn(page + 1);
+        turn(page + 1, AT_TOP);
     else if (k == 'p')
-        turn(page - 1);
+        turn(page - 1, AT_TOP);
+    else if (k == 't')
+        turn(1, AT_TOP);
+    else if (k == 'b')
+        turn(pages, AT_END);
     else
         return 0;
     return 1;
@@ -440,9 +490,9 @@ static unsigned char click(void)
     }
     for (i = 0; i < nblocks; ++i)
         if (kind[i] == 'P' && i != shown && i != msgBlock && by[i] + 2 >= off
-                && by[i] + 2 + BUTTON_H <= off + viewH) {
-            py = top + by[i] + 2 - off;
-            if (y >= py && y < py + BUTTON_H && px >= buttonX() && px < buttonX() + BUTTON_W) {
+                && by[i] + 2 + BUTTON_H <= vEnd) {
+            py = by[i] + 2 - vBase;
+            if (y >= py && y < py + BUTTON_H && px - buttonX() < BUTTON_W) {
                 loadPicture(i);
                 break;
             }
@@ -463,7 +513,7 @@ void post_open(void)
     textW = right - BAR_W - 6 - textX;
     codeCols = textW / CODEFONT_W;
     /* another post: from its first page (the same one: where it was) */
-    resume = !strcmp(postKey, itemKey[storyN]);
+    resume = !strcmp(postKey, itemKey[storyN]);    /* (AT_OFF, or AT_TOP) */
     if (!resume) {
         strcpy(postKey, itemKey[storyN]);
         page = 1;
