@@ -57,9 +57,9 @@ static unsigned rowAt, rowBytes;
 
 static const dlgBoxStr askPictures = {
     DB_DEFPOS(1),
-    DB_TXTSTR(TXT_LN_X, TXT_LN_1_Y, CBOLDON "Print the pictures too?"),
-    DB_TXTSTR(TXT_LN_X, TXT_LN_2_Y, CPLAINTEXT "Then it's all printed as graphics:"),
-    DB_TXTSTR(TXT_LN_X, TXT_LN_3_Y, "slower, with the accents."),
+    DB_TXTSTR(TXT_LN_X, TXT_LN_1_Y, CBOLDON "Print as graphics?"),
+    DB_TXTSTR(TXT_LN_X, TXT_LN_2_Y, CPLAINTEXT "Yes: pictures and accents, but slow."),
+    DB_TXTSTR(TXT_LN_X, TXT_LN_3_Y, "No: text only, quicker."),
     DB_ICON(YES, DBI_X_0, DBI_Y_2),
     DB_ICON(CANCEL, DBI_X_1, DBI_Y_2),
     DB_ICON(NO, DBI_X_2, DBI_Y_2),
