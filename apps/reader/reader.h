@@ -34,6 +34,8 @@
 #define PRINT_PAGE 1
 #define PRINT_POST 2
 extern unsigned char printWhat;
+/* the post screen's code lines' characters (its cols=, post.c's): the printout's pages are the screen's */
+extern unsigned char codeCols;
 
 #define BUF ((char *)0x6400)
 #define BUF_SIZE 0x1800

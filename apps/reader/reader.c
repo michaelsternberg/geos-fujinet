@@ -16,7 +16,7 @@
 struct window win = { 18, 194, 4, 315 };
 struct window listArea;
 ui_list list;
-unsigned char want, feedAction, printWhat;
+unsigned char want, feedAction, printWhat, codeCols;
 char url[256], row[64];
 unsigned char (*screenKey)(char key);
 unsigned char (*screenClick)(void);

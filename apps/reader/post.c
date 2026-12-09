@@ -461,6 +461,7 @@ void post_open(void)
     viewH = bot - top + 1;
     textX = left + 6;
     textW = right - BAR_W - 6 - textX;
+    codeCols = textW / CODEFONT_W;
     /* another post: from its first page (the same one: where it was) */
     resume = !strcmp(postKey, itemKey[storyN]);
     if (!resume) {

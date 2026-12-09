@@ -26,6 +26,8 @@ with the feed's address again, which teaches it, and repeats its request.
           as its pictures and text)
           Pages end between paragraphs, each at most max bytes (a paragraph longer than a page at a sentence or word)
 
+A post printed with its pictures is printout.py's (/v1/reader/printout), from the same pages.
+
 Pictures are picture.py's (/v1/picture): named by id in ITEM and P lines. Dates are the region's (datefmt),
 with the time for today's posts (UTC: a feed doesn't say the reader's time zone). Text: text.py's, in the feed's
 language (lang=, as FEED gave it).
@@ -419,7 +421,9 @@ PIC_LINE = 13           # "P|" and a picture's id (picture.py's 10 hex digits), 
 
 
 def code_text(s, lang, cs):
-    """a code line in GEOS's letters, its spaces kept (ascii_text squeezes them)"""
+    """a code line in GEOS's letters, its spaces kept (ascii_text squeezes them); cs None: as it is (printout.py's)"""
+    if cs is None:
+        return s
     return "".join(part if part.isspace() else ascii_text(part, lang, cs) or "?"
                    for part in re.split(r"( +)", s) if part)
 
@@ -448,8 +452,9 @@ def table_lines(rows, head, cols, lang="en", cs="ascii"):
     ("T", paragraph) a row: "Header: value; Header: value" (or its cells with " / ")"""
     n = max(len(r) for r in rows)
     rows = [r + [""] * (n - len(r)) for r in rows]
-    grid = [[ascii_text(c, lang, "ascii") for c in r] for r in rows]    # (the app's fixed font: ASCII)
-    rows = [[ascii_text(c, lang, cs).replace("|", "/") for c in r] for r in rows]
+    conv = (lambda t, c: t) if cs is None else (lambda t, c: ascii_text(t, lang, c))     # (None: printout.py's)
+    grid = [[conv(c, "ascii") for c in r] for r in rows]    # (the app's fixed font: ASCII)
+    rows = [[conv(c, cs).replace("|", "/") for c in r] for r in rows]
     widths = [max(len(r[k]) for r in grid) for k in range(n)]
     if sum(widths) + 2 * (n - 1) <= cols:
         out = []
@@ -501,6 +506,16 @@ def _when_text(when, s, now):
     if s["datefmt"] in ("mdy", "dmy"):
         return f"{d}/{yy}"      # 4/22/16
     return f"{when.year}-{d}"   # 2016-04-22
+
+
+def when_text(it, s, now=None):
+    """a post's date as the app shows it (printout.py's)"""
+    return _when_text(it["when"], s, now or datetime.datetime.now(datetime.timezone.utc))
+
+
+def feed_name(fetch_feed, registry, fid):
+    """a feed's own name, in Unicode (printout.py's)"""
+    return html.unescape(fetch_feed(registry.url(fid)).get("name") or "")
 
 
 def _name(feed, fallback):
@@ -656,42 +671,62 @@ def items_response(fetch_feed, registry, fid, s, n=20, start=0, picture=None, mo
     return "\n".join(lines) + "\n"
 
 
-def post_response(fetch_feed, registry, fid, key, s, page=1, most=2500, picture=None, now=None, cols=46):
+def post_item(fetch_feed, registry, fid, key):
+    """a post's feed item, or the answer that it can't be had (a str)"""
     url = registry.url(fid)
     if not url:
         return record("UNKNOWN", fid) + "\n"
-    feed = fetch_feed(url)
-    it = next((i for i in feed["items"] if i["key"] == key), None)
+    it = next((i for i in fetch_feed(url)["items"] if i["key"] == key), None)
     if it is None:
         return record("ERR", "That post is no longer in the feed") + "\n"
-    now = now or datetime.datetime.now(datetime.timezone.utc)
-    lang, cs = s["lang"], s["charset"]
-    head_room = most - 60 - TITLE_MAX
-    lines = []
+    return it
+
+
+def post_paragraphs(it):
+    """a post's paragraphs (paragraphs()), its podcast's audio and its picture first when there are"""
     paras = paragraphs(it["body"])
     if it["picture"] and not any(k == "P" for k, _ in paras):
         paras.insert(0, ("P", it["picture"]))       # the post's own picture, when its text has none
-    for kind, text in paras:
-        if kind == "P":
-            if picture:
-                lines.append(("P", text))
-            continue
-        if kind == "C":
-            lines += [f"C|{line}" for line in code_lines(text, cols, lang)]      # (ASCII: the app's fixed font)
-            continue
-        if kind == "G":
-            for k, t in table_lines(*text, cols, lang, cs):
-                lines += [f"C|{t}"] if k == "C" else [f"T|{part}" for part in _split(t, head_room - 4)]
-            continue
-        t = ascii_text(text, lang, cs).replace("|", "/")
-        for part in _split(t, head_room - 4):
-            if part:
-                lines.append(f"{kind}|{part}")
     if it.get("audio"):     # a podcast's episode: its audio, which the post's text doesn't mention
-        lines.insert(0, f"T|Audio: {it['audio']}")
+        paras.insert(0, ("T", f"Audio: {it['audio']}"))
+    return paras
+
+
+def post_book(paras, lang, cs, most, pictures, cols):
+    """the post's pages for the app: [[line]] (a picture's ("P", url)), and for each line the paragraph it's of"""
+    head_room = most - 60 - TITLE_MAX
+    lines, of = [], []
+    for n, (kind, text) in enumerate(paras):
+        if kind == "P":
+            add = [("P", text)] if pictures else []
+        elif kind == "C":
+            add = [f"C|{line}" for line in code_lines(text, cols, lang)]      # (ASCII: the app's fixed font)
+        elif kind == "G":
+            add = []
+            for k, t in table_lines(*text, cols, lang, cs):
+                add += [f"C|{t}"] if k == "C" else [f"T|{part}" for part in _split(t, head_room - 4)]
+        else:
+            t = ascii_text(text, lang, cs).replace("|", "/")
+            add = [f"{kind}|{part}" for part in _split(t, head_room - 4) if part]
+        lines += add
+        of += [n] * len(add)
     if not lines:
-        lines = [record("T", "(This post has no text in its feed.)")]
+        lines, of = [record("T", "(This post has no text in its feed.)")], [None]
     book = pages(lines, head_room)
+    owner, k = [], 0
+    for pg in book:
+        owner.append(of[k:k + len(pg)])
+        k += len(pg)
+    return book, owner
+
+
+def post_response(fetch_feed, registry, fid, key, s, page=1, most=2500, picture=None, now=None, cols=46):
+    it = post_item(fetch_feed, registry, fid, key)
+    if isinstance(it, str):
+        return it
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    lang, cs = s["lang"], s["charset"]
+    book, _ = post_book(post_paragraphs(it), lang, cs, most, picture, cols)
     page = max(1, min(page, len(book)))
     head = record("POST", page, len(book), field(ascii_text(html.unescape(it["title"]), lang, cs), TITLE_MAX),
                   _when_text(it["when"], s, now))

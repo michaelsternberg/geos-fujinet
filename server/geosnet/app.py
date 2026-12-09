@@ -11,6 +11,7 @@
                                                     addresses, fly.io's among them, with 403)
     GET /v1/reader/defaults, find?url=, counts?f=, items?id=, post?id=&key=      reader.py: the FujiNet Reader's
                                                     feeds (the user's own: fetched with safe_fetch)
+    GET /v1/reader/printout?id=&key=&page=&w=80&h=94...  printout.py: a post printed with its pictures (bytes)
     GET /v1/index?platform=atari                    packages.py (the platform's programs, packages/<platform>/)
     GET /v1/pkg/<file>.cvt?platform=atari           a package
 
@@ -35,7 +36,7 @@ import tomllib
 import urllib.parse
 import urllib.request
 
-from . import charset, headlines, picture, reader, regional, scores, weather
+from . import charset, headlines, picture, printout, reader, regional, scores, weather
 from .packages import Packages
 from .text import record
 
@@ -232,6 +233,19 @@ class Service:
             return record("ERR", "The feed didn't answer, try later") + "\n"
         return record("ERR", "Unknown request") + "\n"
 
+    def printout(self, one, s):
+        """/v1/reader/printout's answer (printout.py), bytes"""
+        try:
+            return printout.printout_response(
+                self.fetch_feed, self.feed_ids, one("id"), one("key"), s, max(0, int(one("page", "0") or 0)),
+                max(500, min(8000, int(one("max", "2500") or 2500))), one("pics") == "1",
+                max(20, min(80, int(one("cols", "46") or 46))), int(one("w", "80") or 80),
+                int(one("h", "94") or 94), self.picture_fetch)
+        except reader.NotAFeed:
+            return (record("ERR", "That feed can't be read") + "\n").encode()
+        except (OSError, http.client.HTTPException):
+            return (record("ERR", "The feed didn't answer, try later") + "\n").encode()
+
     def packages(self, platform):
         """The programs for a platform (packages/<platform>/), None for one there are none for."""
         if not re.fullmatch(r"[a-z0-9]{1,16}", platform or ""):
@@ -271,6 +285,8 @@ class Service:
                                                 int(one("par", "1000")), int(one("max", "6000")),
                                                 keep=self.pictures.get, size=int(one("bytes", "0")) or None)
                 return 200, "application/octet-stream", body
+            elif path == "/v1/reader/printout":
+                return 200, "application/octet-stream", self.printout(one, s)
             elif path.startswith("/v1/reader/"):
                 body = self.reader(path[len("/v1/reader/"):], one, s)
             elif path in ("/v1/scores", "/v1/game") and not self.scores_on:

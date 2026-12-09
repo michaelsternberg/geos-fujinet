@@ -1,9 +1,11 @@
 # The GEOS FujiNet apps' server as a container (fly.toml, or any container host). Python's standard library, and
-# Pillow for Headlines' pictures.
+# Pillow for Headlines' pictures (and with DejaVu's fonts the Reader's printing with pictures).
 # Build from server/ after `make -C platforms/atari packages` (the GEOS Store's programs in packages/<platform>/).
 FROM python:3.13-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 RUN pip install --no-cache-dir pillow==11.*
+# DejaVu's fonts: the Reader's printing with pictures (printout.py)
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin geosnet
 WORKDIR /srv
 COPY geosnet ./geosnet

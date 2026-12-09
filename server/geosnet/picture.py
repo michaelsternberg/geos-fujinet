@@ -151,8 +151,9 @@ def compact(data):
     return bytes(out)
 
 
-def render(source, most_w, most_h, par=1000, most_bytes=None):
-    """image file bytes -> (cards, height, GEOS compacted bitmap)"""
+def dithered(source, most_w, most_h, par=1000, most_bytes=None, grow=True):
+    """image file bytes -> (width, height, rows of 0 (black) / 1): scaled (size_for), dithered; grow False: no
+    bigger than the image (a pixel a dot, printout.py's)"""
     im = Image.open(io.BytesIO(source))
     if im.format == "JPEG":
         im.draft("L", (most_w * 2, most_h * 2))    # decoded at a smaller size: faster, less memory
@@ -166,14 +167,22 @@ def render(source, most_w, most_h, par=1000, most_bytes=None):
         bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
         im = Image.alpha_composite(bg, im)
     im = im.convert("L")
+    if not grow:
+        most_w, most_h = min(most_w, max(8, im.width)), min(most_h, im.height)
     pw, ph = size_for(im.width, im.height, most_w, most_h, par, most_bytes)
     im = im.resize((pw, ph), Image.LANCZOS)
     if not flat(im):
         im = Image.blend(im, ImageOps.equalize(im), 0.5)
     im = im.filter(ImageFilter.UnsharpMask(radius=1, percent=50, threshold=2))
+    return pw, ph, atkinson(im)
+
+
+def render(source, most_w, most_h, par=1000, most_bytes=None):
+    """image file bytes -> (cards, height, GEOS compacted bitmap)"""
+    pw, ph, rows = dithered(source, most_w, most_h, par, most_bytes)
     cards = pw // 8
     bits = bytearray()
-    for line in atkinson(im):
+    for line in rows:
         for c in range(cards):
             b = 0
             for k in range(8):
