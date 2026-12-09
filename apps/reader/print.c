@@ -31,6 +31,11 @@
 #define GET_MAX (0x7900 - 0x6400 - 1)   /* the answer: BUF up to the driver */
 
 static unsigned char lineNo, err, stop, k, hang;   /* hang: a list item's lines after its first, indented */
+static unsigned char at, last;      /* the post's page printed, the last to print */
+static unsigned printed;            /* lines, for the status line */
+static const char spin[] = "|/-\\";
+
+static unsigned char stopped(void);
 static char out[COLS + 8], tmp[COLS + 1];
 
 /* the kernal's and the driver's routines called here, not through cc65's library (its code would be record 0's) */
@@ -46,10 +51,11 @@ static unsigned char startPage(void)
     return err;
 }
 
-/* a line of text (COLS at most) printed, a new page after PAPER_LINES */
+/* a line of text (COLS at most) printed, a new page after PAPER_LINES; the status line says so, a line at a
+   time (a turning bar: it's going on), and ESC stops it */
 static void line(const char *s)
 {
-    if (err)
+    if (err || stopped())
         return;
     if (lineNo >= PAPER_LINES) {
         call(PRN_STOP);
@@ -60,6 +66,8 @@ static void line(const char *s)
     r0 = (unsigned)out;
     call(PRN_ASCII);
     ++lineNo;
+    sprintf(row, "Page %u of %u: line %u %c  ESC: stop", at, last, ++printed, spin[printed & 3]);
+    ui_status(&win, row);
 }
 
 /* a line of c under the line printed last (out: the margin, its text, CR) */
@@ -98,7 +106,7 @@ static void para(char *s)
     hang = 0;
 }
 
-/* ESC pressed: the printing stopped (between the server's pages) */
+/* ESC pressed: the printing stopped (after the line printed) */
 static unsigned char stopped(void)
 {
     for (;;) {
@@ -138,6 +146,8 @@ static unsigned char printPage(unsigned char n)
         t = p + 2;
         if (!strncmp(p, "POST|", 5) && split(p, f, 5) == 5) {
             pages = atoi(f[2]);
+            if (printWhat == PRINT_POST)
+                last = pages;
             if (n == 1 || printWhat == PRINT_PAGE) {      /* the title on the first page printed */
                 para(f[3]);
                 rule('=');
@@ -195,17 +205,17 @@ void print_run(void)
         ui_message("The printer doesn't answer.", PRNT_NAME);
         goto done;
     }
-    n = printWhat == PRINT_PAGE ? page : 1;
-    last = n;
+    at = last = printWhat == PRINT_PAGE ? page : 1;
+    printed = 0;
     do {
-        sprintf(row, "Printing page %u of %u. ESC: stop", n, last > n ? last : n);
+        sprintf(row, "Getting page %u of %u...", at, last);
         ui_status(&win, row);
-        pages = printPage(n);
+        pages = printPage(at);
         if (!pages)
             break;
         if (printWhat == PRINT_POST)
             last = pages;
-    } while (!err && !stopped() && ++n <= last);
+    } while (!err && !stopped() && ++at <= last);
     if (lineNo)
         call(PRN_STOP);
     if (err)
