@@ -194,10 +194,15 @@ static void blocks(unsigned char i)
             lines(btext[i], by[i] + 9, blines[i]);
 }
 
-static void draw(void)
+static void clear(void)
 {
     view();
     box(top, bot, left, right - BAR_W, 0);
+}
+
+static void draw(void)
+{
+    clear();
     lines(ptitle, TITLE_Y, titleLines);
     if (pwhen[0])
         lines(pwhen, whenY, 1);
@@ -211,6 +216,8 @@ static void changed(unsigned char i)
 {
     unsigned o = off, h = height;
     layout();
+    if (resume == AT_LAST)  /* a page opening at its last screen: not drawn till its picture's in */
+        return;
     if (by[i] < o) {        /* above the view: what's in view kept there (the view moved as much as the block grew) */
         o += height;
         o = o > h ? o - h : 0;
@@ -415,12 +422,16 @@ static void fetchPage(void)
     place();
     sprintf(row, "Page %u/%u. <- ->: screen; N, P: page; T, B: top, bot; RETURN: posts", page, pages);
     ui_status(&win, row);
-    draw();
+    if (msgBlock == 0xff || resume != AT_LAST)
+        draw();
+    else                        /* the last screen and a picture: drawn once, as the picture makes the screens */
+        clear();
     if (msgBlock != 0xff) {
         loadPicture(msgBlock);
-        if (resume == AT_LAST) {    /* the screens as the picture makes them (it came after the first place) */
+        if (resume == AT_LAST) {
             place();
             draw();
+            resume = AT_TOP;    /* (changed draws again) */
         }
     }
 }
