@@ -33,6 +33,10 @@ description = "Weather now and for 15 days from today, anywhere. Data: Open-Mete
 category = "FujiNet"
 description = "FujiNet Reader: blogs and podcasts' feeds, their posts read with pictures, printed too."
 
+[package.books]
+category = "FujiNet"
+description = "FujiNet Books: classic science fiction and fantasy from Project Gutenberg, read page by page."
+
 [package.store]
 category = "FujiNet"
 description = "This program: installs, updates and deletes GEOS programs."

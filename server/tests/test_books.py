@@ -202,7 +202,8 @@ class TestShelf(unittest.TestCase):
         pic = [r for p in range(1, pages + 1)
                for r in books.page_response(self.shelf, 1, 300, 13, page=p, name_picture=lambda u: "pp").splitlines()
                if r.startswith("I|")]
-        self.assertEqual(pic, ["I|pp|0|A caption"])
+        self.assertEqual(len(pic), 1)
+        self.assertTrue(pic[0].startswith("I|pp|") and pic[0].endswith("|A caption"))
 
     def test_image(self):
         self.assertEqual(self.shelf.image(1, "cover"), b"JPEGDATA")

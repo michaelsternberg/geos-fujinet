@@ -121,7 +121,8 @@ def main(path, name, header, table):
                 f"   GEOS font: tools/mkbookfont.py, which also writes the server's widths (bookfont.json); height {h},\n"
                 f"   baseline {baseline}; codes 32-126 and {BOOK_FIRST}-{BOOK_FIRST + len(BOOK_CHARS) - 1} */\n")
         f.write(f"#define {name.upper()}_H {h}\n")
-        f.write(f"static const unsigned char {name}[{len(out)}] = {{\n")
+        f.write(f"#define {name.upper()}_SIZE {len(out)}\n")
+        f.write(f"const unsigned char {name}[{len(out)}] = {{\n")
         for i in range(0, len(out), 16):
             f.write("    " + ", ".join(f"0x{v:02x}" for v in out[i:i + 16]) + ",\n")
         f.write("};\n")

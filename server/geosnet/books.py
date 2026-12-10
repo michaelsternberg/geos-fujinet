@@ -7,7 +7,8 @@ app's screens of text (apps/books).
     GET /v1/books/page?id=<id>&p=<n>|pos=<pos>&w=300&lines=13
         PAGE|<n>|<pages>|<pos>|<chapter>, then a record a row, top to bottom:
         L|<x>|<text>        a line of text at x pixels from the text's left (indents, centred lines)
-        I|<picture id>|<x>|<caption>    a picture's button, two rows (the second: an empty L)
+        I|<picture id>|<x>|<caption>    a picture's button, two rows (the second: an empty L); its caption cut to
+                            fit, at x
         L||                 an empty row
 
 The works are server/books.toml's, in its order (its overrides: year, source, synopsis, cover); their EPUB3s and
@@ -408,6 +409,16 @@ def wrap(t, w, first_indent=0):
 EMPTY = ("L", 0, "", None)
 
 
+def fit(t, w, cut=False):
+    """a line cut to w pixels, with an ellipsis when cut (cut: it is: the ellipsis always)"""
+    if not cut and width(t) <= w:
+        return t
+    ell = chr(_CODES["…"])
+    while t and width(t + ell) > w:
+        t = t[:-1]
+    return t.rstrip(" ,.;:") + ell
+
+
 def layout(work, w, lines):
     """the work as pages: [(pos, chapter, rows)], a row ("L", x, text, None) or ("I", x, caption, picture file),
     which takes two rows (the second EMPTY); pos: the page's first character in the work's text"""
@@ -464,7 +475,8 @@ def layout(work, w, lines):
         elif kind == "B":
             put([EMPTY], pos)
         elif kind == "P":
-            put([("I", 0, text or "Picture", extra), EMPTY], pos, keep=2)
+            cap = fit(text or "Picture", w - 32)
+            put([("I", max(0, (w - width(cap)) // 2), cap, extra), EMPTY], pos, keep=2)
         else:
             margin = QUOTE if kind == "Q" else 0
             pl = wrap(text, w - margin, INDENT)
@@ -573,16 +585,14 @@ def list_response(shelf, start, n, w, lines, name_picture=None):
             continue
         m = got[1]
         cover = name_picture(f"book:{e['id']}:cover") if m["cover"] and name_picture else ""
-        out.append(record("BOOK", e["id"], book_text(m["title"]), book_text(m["author"]), m["year"] or "",
-                          m["minutes"], book_text(m["source"] or ""), cover))
+        # (the list is the system font's: ASCII; the synopsis the reading font's)
+        out.append(record("BOOK", e["id"], _text.ascii_text(m["title"]), _text.ascii_text(m["author"]),
+                          m["year"] or "", m["minutes"], _text.ascii_text(m["source"] or ""), cover))
         syn = [(x, t) for x, t, _o in wrap(book_text(m["synopsis"]), w)]
         if len(syn) > lines:
             syn = syn[:lines]
             x, last = syn[-1]
-            ell = chr(_CODES["…"])
-            while last and width(last + ell) > w - x:
-                last = last[:-1]
-            syn[-1] = (x, last.rstrip(" ,.;:") + ell)
+            syn[-1] = (x, fit(last, w - x, cut=True))
         for x, s in syn:
             out.append(record("S", x, s))
     return "\n".join(out) + "\n"

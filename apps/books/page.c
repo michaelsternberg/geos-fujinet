@@ -1,0 +1,192 @@
+/*
+ * FujiNet Books, record 2 (books.h): a work, a page at a time
+ *
+ *   GET <server>/v1/books/page?id=<id>&p=<n>&w=300&lines=13
+ *       PAGE|<n>|<pages>|<pos>|<chapter>, then a row each, top to bottom:
+ *       L|<x>|<text>  (x: pixels from the text's left; an empty L: an empty row), I|<picture>|<x>|<caption>: a
+ *       picture's button over two rows (the second an empty L)
+ *
+ * The server laid the page out in the reading font for this screen: its lines are drawn as they are. The header:
+ * the chapter, and the page of how many. Space, the right arrow (*), N or a click in the page's right half: the
+ * next page; the left arrow (+), P or a click in its left half: the one before; ESC: the shelf. The next page is
+ * fetched as soon as one is shown (two in BUF), so that turning to it is at once; going back, the page that was
+ * shown is kept as the next.
+ */
+
+#include <geos.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "fujinet.h"
+#include "ui.h"
+#include "prefs.h"
+#include "books.h"
+
+#define HEAD_Y 26           /* the header's baseline */
+#define HEAD_LINE 29
+
+static char *cur = BUF, *nxt = BUF + PAGE_MAX;
+static unsigned nextNo;                 /* the page in nxt, 0: none */
+static unsigned char picTop = 0xff;     /* the page's picture button's top row, 0xff: none */
+static char *f[5];
+
+static unsigned width(const char *s)
+{
+    unsigned w = 0;
+    for (; *s; ++s)
+        if ((unsigned char)*s >= 32)
+            w += GetCharWidth(*s);
+    return w;
+}
+
+/* page n into buf, 0-terminated: 1 if it came */
+static unsigned char fetch(unsigned n, char *buf)
+{
+    sprintf(url, "%s/v1/books/page?id=%u&p=%u&w=%u&lines=%u", prefs.server, bookId, n, TEXT_W, LINES);
+    if (http_get(url, buf, PAGE_MAX) < 0 || strncmp(buf, "PAGE|", 5)) {
+        if (!strncmp(buf, "ERR|", 4))
+            ui_message("The server says:", buf + 4);
+        else
+            ui_net_error("Can't get the page.", prefs.server);
+        return 0;
+    }
+    return 1;
+}
+
+static void clear(void)
+{
+    SetPattern(0);
+    ui_rect(UI_MENU_H + 1, 199, 0, 319);
+    Rectangle();
+}
+
+static void head(const char *chapter)
+{
+    unsigned w;
+    clear();
+    book_font();
+    PutString((char *)chapter, HEAD_Y, TEXT_X);
+    sprintf(row, "%u / %u", page, pages);
+    w = width(row);
+    PutString(row, HEAD_Y, TEXT_X + TEXT_W - w);
+    ui_rect(HEAD_LINE, HEAD_LINE, TEXT_X, TEXT_X + TEXT_W);
+    FrameRectangle(0xff);
+}
+
+/* the page in buf drawn (its lines split in place: it's drawn once) */
+static void show(char *buf)
+{
+    char *p, *nl;
+    unsigned char r = 0, y = TEXT_Y, top;
+
+    picTop = 0xff;
+    for (p = buf; p && *p; p = nl) {
+        nl = strchr(p, '\n');
+        if (nl)
+            *nl++ = 0;
+        if (!strncmp(p, "PAGE|", 5)) {
+            if (split(p, f, 5) == 5) {
+                page = atoi(f[1]);
+                pages = atoi(f[2]);
+                head(f[4]);
+            }
+        } else if (p[0] == 'L' && p[1] == '|' && r < LINES) {
+            if (split(p, f, 3) == 3 && *f[2]) {
+                PutString(CPLAINTEXT, 0, 0);
+                PutString(f[2], y, TEXT_X + atoi(f[1]));
+            }
+            ++r;
+            y += STEP;
+        } else if (p[0] == 'I' && p[1] == '|' && r + 1 < LINES) {
+            if (split(p, f, 4) == 4) {
+                picTop = r;
+                top = TEXT_TOP + r * STEP;
+                ui_rect(top + 2, top + 2 * STEP - 3, TEXT_X + 8, TEXT_X + TEXT_W - 8);
+                FrameRectangle(0xff);
+                PutString(CPLAINTEXT, 0, 0);
+                PutString(f[3], top + STEP + 2, TEXT_X + atoi(f[2]));
+            }
+            ++r;
+            y += STEP;
+        }
+    }
+    PutString(CPLAINTEXT, 0, 0);
+    UseSystemFont();
+}
+
+/* the next page fetched while this one is read */
+static void ahead(void)
+{
+    nextNo = 0;
+    if (page < pages && fetch(page + 1, nxt))
+        nextNo = page + 1;
+}
+
+static void turn(signed char by)
+{
+    char *t;
+    unsigned n = page + by;
+
+    if (!n || n > pages)
+        return;
+    if (by > 0 && nextNo == n) {
+        t = cur, cur = nxt, nxt = t;        /* fetched already */
+        show(cur);
+        ahead();
+        return;
+    }
+    if (!fetch(n, nxt))
+        return;
+    t = cur, cur = nxt, nxt = t;
+    nextNo = by < 0 ? page : 0;             /* going back: the page that was shown is the next one */
+    show(cur);
+    if (!nextNo)
+        ahead();
+}
+
+static unsigned char key(char k)
+{
+    if (k == ' ' || k == KEY_RIGHT || k == '*' || k == 'n' || k == 'N' || k == KEY_DOWN || k == '=') {
+        turn(1);
+        return 1;
+    }
+    if (k == KEY_LEFT || k == '+' || k == 'p' || k == 'P' || k == KEY_UP || k == '-') {
+        turn(-1);
+        return 1;
+    }
+    return 0;
+}
+
+static unsigned char click(void)
+{
+    unsigned char r;
+    if (mouseYPos < TEXT_TOP)
+        return 0;
+    r = (mouseYPos - TEXT_TOP) / STEP;
+    if (picTop != 0xff && (r == picTop || r == picTop + 1)) {
+        ui_message("Pictures in the text:", "coming next.");
+        return 1;
+    }
+    turn(mouseXPos < 160 ? -1 : 1);
+    return 1;
+}
+
+void page_open(void)
+{
+    screenKey = key;
+    screenClick = click;
+    nextNo = 0;
+    cur = BUF;
+    nxt = BUF + PAGE_MAX;
+    clear();
+    UseSystemFont();
+    ui_text("Getting the page...", HEAD_Y, TEXT_X);
+    if (!page)
+        page = 1;
+    if (!fetch(page, cur)) {
+        want = SCR_CATALOG;
+        return;
+    }
+    show(cur);
+    ahead();
+}

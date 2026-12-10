@@ -1,0 +1,17 @@
+; FujiNet Books: Project Gutenberg's science fiction and fantasy through FujiNet (books.h: a VLIR program, its
+; screens in records 1 and 2, its font in 3)
+
+HEADER APPLICATION "FujiNet Books" "FujiNet Book" "V0.1" {
+dostype USR
+author "geos-atari FujiNet edition"
+info "Classic science fiction and fantasy from Project Gutenberg, as pages."
+icon "build/icons/books.raw"
+structure VLIR
+}
+
+; records 1 and 2 (books.h) in the overlay area, just below $6200 (books.cfg); record 3 the reading font, read
+; to FONT_AT once
+MEMORY {
+overlaysize 0x2000
+overlaynums 1 2 3
+}

@@ -34,7 +34,8 @@ COMMON    = $(BUILD)/common.lib common/memset.s
 HEADERS   = $(wildcard common/*.h transport/$(PLATFORM)/*.h)
 CFLAGS    = -t $(TARGET) -O -I common -I transport/$(PLATFORM) -I $(ICONS) -DFN_SERVER='"$(FN_SERVER)"'
 
-all: $(foreach a,$(APPS),$(BUILD)/$(a).cvt) $(BUILD)/term.cvt $(BUILD)/reader.cvt $(BUILD)/epson.cvt $(BUILD)/fonts.cvt
+all: $(foreach a,$(APPS),$(BUILD)/$(a).cvt) $(BUILD)/term.cvt $(BUILD)/reader.cvt $(BUILD)/books.cvt $(BUILD)/epson.cvt \
+     $(BUILD)/fonts.cvt
 
 # the server the apps were built for: a change rebuilds them all (FN_SERVER is compiled in)
 $(BUILD)/fn_server: FORCE | $(BUILD)
@@ -178,6 +179,29 @@ $(BUILD)/reader.cvt: reader/reader.c reader/reader.h reader/reader.grc reader/re
 	$(CL65) $(CFLAGS) -I reader -I $(BUILD) -C reader/reader.cfg -m $(BUILD)/reader.map -o $@ $(BUILD)/readerres.s \
 	    reader/reader.c $(BUILD)/reader/*.o $(TRANSPORT) $(COMMON)
 	rm -f reader/*.o common/*.o transport/*/*.o $(BUILD)/*.o
+
+# FujiNet Books (books/books.h): a VLIR program as the Reader is, records 1-3 built into OVERLAY1-3; the
+# reading font (books/bookfont.h, record 3: data only) made by ../tools/mkbookfont.py from X11's New Century Schoolbook, with
+# its widths for the server (../server/geosnet/bookfont.json): `make bookfont` (both are kept in git)
+BOOKS_REC1 = books/catalog.c common/uilist.c
+BOOKS_REC2 = books/page.c
+BOOKS_REC3 = books/bookfont.c
+BOOKFONT_PCF ?= /usr/share/fonts/X11/75dpi/ncenR10.pcf.gz
+bookfont: ../tools/mkbookfont.py
+	$(PYTHON) ../tools/mkbookfont.py $(BOOKFONT_PCF) bookfont books/bookfont.h ../server/geosnet/bookfont.json
+books: $(BUILD)/books.cvt
+$(BUILD)/books.cvt: books/books.c books/books.h books/books.grc books/books.cfg books/bookfont.h books/colors.s \
+                    $(BOOKS_REC1) $(BOOKS_REC2) $(BOOKS_REC3) $(ICONS)/books.raw $(COMMON) $(TRANSPORT) $(HEADERS) $(BUILD)/fn_server | $(BUILD)
+	grc65 -t $(TARGET) -o $(BUILD)/booksres.h -s $(BUILD)/booksres.s books/books.grc
+	mkdir -p $(BUILD)/books
+	rm -f $(BUILD)/books/*.o
+	for r in 1 2 3; do for f in $$(case $$r in 1) echo $(BOOKS_REC1);; 2) echo $(BOOKS_REC2);; \
+	    3) echo $(BOOKS_REC3);; esac); do \
+	    $(CL65) $(CFLAGS) -I books --code-name OVERLAY$$r --rodata-name OVERLAY$$r --bss-name OVBSS$$r -c \
+	    -o $(BUILD)/books/$$r-$$(basename $$f).o $$f || exit 1; done; done
+	$(CL65) $(CFLAGS) -I books -I $(BUILD) -C books/books.cfg -m $(BUILD)/books.map -o $@ $(BUILD)/booksres.s \
+	    books/books.c books/colors.s $(BUILD)/books/*.o $(TRANSPORT) $(COMMON)
+	rm -f books/*.o common/*.o transport/*/*.o $(BUILD)/*.o
 
 termtest: $(BUILD)/termtest.cvt
 $(BUILD)/termtest.cvt: term/termtest.c term/termtest.grc term/screen.c term/screen.s term/screen.h $(BUILD)/vtfont.s \
