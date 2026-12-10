@@ -5,14 +5,15 @@
  *       book where the shelf says it was left: a place kept by the text, not the page's number, so that it's still
  *       right if the server lays the book out another way)
  *       PAGE|<n>|<pages>|<pos>|<chapter>, then a row each, top to bottom:
- *       L|<x>|<text>  (x: pixels from the text's left; an empty L: an empty row), I|<picture>|<x>|<caption>: a
- *       picture's button over two rows (the second an empty L)
+ *       L|<x>|<text>  (x: pixels from the text's left; an empty L: an empty row), I|<picture>|<x>|<label>|<caption>:
+ *       a picture's button over two rows (the second an empty L), its label the caption or how to see it
  *
  * The server laid the page out in the reading font for this screen: its lines are drawn as they are. The header:
  * the chapter, and the page of how many. Space, the right arrow (*), N or a click in the page's right half: the
- * next page; the left arrow (+), P or a click in its left half: the one before; ESC: the shelf. The next page is
- * fetched as soon as one is shown (two in BUF), so that turning to it is at once; going back, the page that was
- * shown is kept as the next.
+ * next page; the left arrow (+), P or a click in its left half: the one before; ESC: the shelf. A picture is a
+ * button with its caption: a click on it or RETURN shows it (picture.c). The next page is fetched as soon as one
+ * is shown (two in BUF), so that turning to it is at once; going back, the page that was shown is kept as the
+ * next.
  */
 
 #include <geos.h>
@@ -29,6 +30,7 @@
 static char *cur, *nxt;                /* (no starting values: they'd be read again with the record, after help) */
 static unsigned nextNo;                 /* the page in nxt, 0: none */
 static unsigned char picTop;            /* the page's picture button's top row, 0xff: none */
+static char *picAt, *capAt;             /* its id and caption (in cur) */
 static char *f[5];
 
 static unsigned width(const char *s)
@@ -104,8 +106,11 @@ static void show(char *buf)
             ++r;
             y += STEP;
         } else if (p[0] == 'I' && p[1] == '|' && r + 1 < LINES) {
-            if (split(p, f, 4) == 4) {
+            f[4] = 0;
+            if (split(p, f, 5) >= 4) {
                 picTop = r;
+                picAt = f[1];
+                capAt = f[4] ? f[4] : "";   /* (none: the book's title, over the picture) */
                 top = TEXT_TOP + r * STEP;
                 ui_rect(top + 2, top + 2 * STEP - 3, TEXT_X + 8, TEXT_X + TEXT_W - 8);
                 FrameRectangle(0xff);
@@ -152,8 +157,25 @@ static void turn(signed char by)
         ahead();
 }
 
+/* the page's picture, on a screen of its own (SCR_PICTURE) */
+static void picture(void)
+{
+    if (!*picAt) {
+        ui_message("This server has no pictures.", "");
+        return;
+    }
+    strncpy(picId, picAt, sizeof(picId) - 1);
+    strncpy(picCaption, *capAt ? capAt : bookTitle, sizeof(picCaption) - 1);
+    picFrom = SCR_PAGE;
+    want = SCR_PICTURE;
+}
+
 static unsigned char key(char k)
 {
+    if (k == CR && picTop != 0xff) {
+        picture();
+        return 1;
+    }
     if (k == ' ' || k == KEY_RIGHT || k == '*' || k == 'n' || k == 'N' || k == KEY_DOWN || k == '=') {
         turn(1);
         return 1;
@@ -172,7 +194,7 @@ static unsigned char click(void)
         return 0;
     r = (mouseYPos - TEXT_TOP) / STEP;
     if (picTop != 0xff && (r == picTop || r == picTop + 1)) {
-        ui_message("Pictures in the text:", "coming next.");
+        picture();
         return 1;
     }
     turn(mouseXPos < 160 ? -1 : 1);

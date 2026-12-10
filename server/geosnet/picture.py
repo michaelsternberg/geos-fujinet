@@ -8,6 +8,13 @@ most 320 x 200), bytes: the most memory the picture may take (its size is the la
 C64's 936; 1000 for square), so that the picture keeps its proportions on that screen; max: the bytes the app can take.
 
     PIC|<cards>|<height>|<bytes>\\n  then the bitmap in GEOS's compacted form (BitmapUp's), <bytes> long
+
+    GET /v1/picture?id=<id>&w=304&h=1200&par=857&max=5000&y=<row>&rows=<n>
+
+A picture taller than the screen, a piece at a time (FujiNet Books' viewer: a cover or a book's picture, as wide as
+the screen and panned up and down): made once at its whole height (h up to MAX_TALL, no bytes limit) and kept, then
+its rows from y, n of them or as many as fit max:
+    PIC|<cards>|<rows>|<bytes>|<height>\\n  then those rows compacted; height: the whole picture's
     BIG|<bytes>\\n                    it would take <bytes> (more than max): ask again with more room
     ERR|<message>\\n
 
@@ -35,6 +42,7 @@ except ImportError:         # pragma: no cover - the server runs without picture
     Image = None
 
 MAX_W, MAX_H = 320, 200
+MAX_TALL = 1200                     # the most rows of a picture sent a piece at a time
 MAX_SOURCE = 8 * 1024 * 1024        # the most bytes of an image fetched
 MAX_PIXELS = 16_000_000             # the most pixels of an image that isn't a JPEG
 MIN_SIDE = 32                       # an image narrower or lower is a tracker or an icon, not a picture
@@ -178,8 +186,8 @@ def dithered(source, most_w, most_h, par=1000, most_bytes=None, grow=True):
     return pw, ph, atkinson(im)
 
 
-def render(source, most_w, most_h, par=1000, most_bytes=None):
-    """image file bytes -> (cards, height, GEOS compacted bitmap)"""
+def bitmap(source, most_w, most_h, par=1000, most_bytes=None):
+    """image file bytes -> (cards, height, GEOS bitmap: a row's cards, row after row, a set bit black)"""
     pw, ph, rows = dithered(source, most_w, most_h, par, most_bytes)
     cards = pw // 8
     bits = bytearray()
@@ -189,21 +197,51 @@ def render(source, most_w, most_h, par=1000, most_bytes=None):
             for k in range(8):
                 b = b << 1 | (1 - line[c * 8 + k])         # GEOS: a set bit is black
             bits.append(b)
-    return cards, ph, compact(bytes(bits))
+    return cards, ph, bytes(bits)
 
 
-def picture_response(fetch, names, pid, w, h, par, most, keep=lambda key, make: make(), size=None):
+def render(source, most_w, most_h, par=1000, most_bytes=None):
+    """image file bytes -> (cards, height, GEOS compacted bitmap)"""
+    cards, ph, bits = bitmap(source, most_w, most_h, par, most_bytes)
+    return cards, ph, compact(bits)
+
+
+def piece(cards, ph, bits, y, rows, most):
+    """the answer for rows from y (as many of n as fit most bytes, at least one) of a bitmap"""
+    y = max(0, min(ph - 1, y))
+    n = max(1, min(rows, ph - y))
+    while True:
+        data = compact(bits[y * cards:(y + n) * cards])
+        head = f"PIC|{cards}|{n}|{len(data)}|{ph}\n".encode()
+        if len(head) + len(data) <= most:
+            return head + data
+        if n == 1:
+            return f"BIG|{len(head) + len(data)}\n".encode()
+        n = max(1, n - 8 if n > 16 else n // 2)
+
+
+def picture_response(fetch, names, pid, w, h, par, most, keep=lambda key, make: make(), size=None, y=None,
+                     rows=None):
     """the answer to /v1/picture (bytes); fetch(url) -> the image's bytes (cached); keep(key, make): a cache for
     the rendered pictures (the same picture for the next Atari, or the one asking again with more room); size:
-    the most bytes its bitmap may take (bytes=), the compacted form's few more left for"""
+    the most bytes its bitmap may take (bytes=), the compacted form's few more left for; y, rows: a piece of a
+    tall one (piece())"""
     if not available():
         return b"ERR|No pictures on this server\n"
     url = names.url(pid)
     if not url:
         return b"ERR|Picture gone: refresh the list\n"
     w = max(8, min(MAX_W, w))
-    h = max(8, min(MAX_H, h))
+    h = max(8, min(MAX_H if y is None else MAX_TALL, h))
     par = max(500, min(2000, par))
+    if y is not None:
+        try:
+            cards, ph, bits = keep(("tall", url, w, h, par), lambda: bitmap(fetch(url), w, h, par))
+        except NoPicture:
+            return b"ERR|No picture here\n"
+        except (OSError, ValueError, Image.DecompressionBombError):
+            return b"ERR|The picture can't be shown\n"
+        return piece(cards, ph, bits, y, max(1, rows or MAX_H), most)
     bits = size * 63 // 64 if size else None        # a photo compacts to a little more than its bitmap
     try:
         cards, ph, data = keep(("picture", url, w, h, par, bits), lambda: render(fetch(url), w, h, par, bits))

@@ -21,13 +21,15 @@ unsigned bookId;
 char bookTitle[48];
 unsigned page, pages;
 unsigned long bookPos;
-unsigned char view, listOk;
+unsigned char view, listOk, cameFrom, picFrom;
+char picId[12], picCaption[48];
 struct shelved shelf[SHELF_MAX];
 unsigned char shelved;
 void (*restVector)(void);
 
 static char progname[17];
 static unsigned char loaded, screen;
+static unsigned char reading;           /* a book opened since the shelf's list was shown: its place to keep */
 
 /* the colours: a tint, light (dark text on a light background) or dark (light text on a dark one). Each is the
    background's hue and brightness (COLPF2) and the text's brightness (COLPF1: in hi-res the text has the
@@ -172,17 +174,24 @@ static void go(void)
         FreezeProcess(0);
         FreezeProcess(1);
         restVector = 0;
-        if (screen == SCR_PAGE && s != SCR_PAGE)
+        if (s == SCR_PAGE)
+            reading = 1;
+        else if (s == SCR_LIST && reading) {    /* (not on the way to a picture and back) */
             shelf_place();
+            reading = 0;
+        }
         if (!load(s))
             return;
+        cameFrom = screen;
         screen = s;
         screenKey = 0;
         screenClick = 0;
         if (s == SCR_LIST)
             list_open();
-        else
+        else if (s == SCR_PAGE)
             page_open();
+        else
+            picture_open();
     }
 }
 
@@ -231,7 +240,7 @@ static void menuHelp(void)
 
 static void menuQuit(void)
 {
-    if (screen == SCR_PAGE)
+    if (reading)
         shelf_place();
     screen_colors(colours[0][0], colours[0][1]);
     EnterDeskTop();

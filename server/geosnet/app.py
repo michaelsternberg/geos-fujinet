@@ -3,6 +3,7 @@
     GET /v1/ping                                    OK|1
     GET /v1/headlines?src=bbc&region=uk&lang=en&n=15[&pics=1][&max=5119]     headlines.py
     GET /v1/picture?id=3f2a9c01d4&w=288&h=190&bytes=4800&par=857&max=5000   picture.py: a picture a list named
+                                                    (&y=&rows=: a piece of a tall one)
     GET /v1/geo?q=Paris&lang=en                     weather.py: places
     GET /v1/weather?lat=48.85&lon=2.35&name=Paris&region=eu&temp=c&wind=kmh&clock=24&datefmt=dmy.&lang=fr
     GET /v1/scores?league=nhl&region=us             scores.py: a league's games (and the region's in season)
@@ -311,7 +312,9 @@ class Service:
                 body = picture.picture_response(self.picture_fetch, self.picture_names, one("id"),
                                                 int(one("w", "288")), int(one("h", "190")),
                                                 int(one("par", "1000")), int(one("max", "6000")),
-                                                keep=self.pictures.get, size=int(one("bytes", "0")) or None)
+                                                keep=self.pictures.get, size=int(one("bytes", "0")) or None,
+                                                y=int(one("y")) if one("y") else None,
+                                                rows=int(one("rows", "0")) or None)
                 return 200, "application/octet-stream", body
             elif path == "/v1/reader/printout":
                 return 200, "application/octet-stream", self.printout(one, s)

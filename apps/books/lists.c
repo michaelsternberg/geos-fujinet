@@ -12,9 +12,9 @@
  * the same order. Moving the highlight shows the title and author at once; the rest of the details is asked for
  * once the highlight rests (rest_start), so that the arrows go through the list without waiting on the network.
  *
- * The buttons along the bottom: the shelf's Read, Take off and Library; the library's Add to shelf (Read, if it's
- * there already) and My shelf. Keys: RETURN or a double click reads (the library: adds), A adds, DEL takes off,
- * L the library, S or ESC the shelf.
+ * The buttons along the bottom: the shelf's Read, Take off, Cover and Library; the library's Add to shelf (Read,
+ * if it's there already), Cover and My shelf. Keys: RETURN or a double click reads (the library: adds), A adds,
+ * DEL takes off, C the cover (picture.c), L the library, S or ESC the shelf.
  */
 
 #include <geos.h>
@@ -33,7 +33,7 @@
 #define COL_AUTHOR 190      /* the list's columns: (a mark: on the shelf,) title, author (, how far read) */
 #define COL_READ 274
 #define BAR_TOP (194 - 12)  /* the buttons and a message: win.bot - 12 */
-#define BTN_MAX 3
+#define BTN_MAX 4
 
 static struct window listArea = { 33, 102, 8, 311 };
 static ui_list list;
@@ -116,11 +116,14 @@ static void buttons(void)
         if (nshown) {
             btn[nbtn++] = "Read";
             btn[nbtn++] = "Take off";
+            btn[nbtn++] = "Cover";
         }
         btn[nbtn++] = "Library";
     } else {
-        if (nshown)
+        if (nshown) {
             btn[nbtn++] = list.sel != 0xff && onShelf(list.sel) != 0xff ? "Read" : "Add to shelf";
+            btn[nbtn++] = "Cover";
+        }
         btn[nbtn++] = "My shelf";
     }
     SetPattern(0);
@@ -208,8 +211,12 @@ static void rested(void)
         if (nl)
             *nl++ = 0;
         if (!strncmp(p, "BOOK|", 5)) {
-            if (split(p, info, 8) < 7)
+            s = split(p, info, 8);
+            if (s < 7)
                 return;
+            if (s < 8)
+                info[7] = "";               /* (no cover) */
+            s = 0;
         } else if (!strncmp(p, "S|", 2) && s < SYN_LINES) {
             syn[s++] = p + 2;
         } else if (!strncmp(p, "ERR|", 4)) {
@@ -313,6 +320,24 @@ static void takeOff(unsigned char n)
     want = SCR_LIST;                        /* (all of it again: the dialog was over it) */
 }
 
+/* a work's cover, on a screen of its own (SCR_PICTURE): its id comes with the details (fetched now if they
+   haven't come yet) */
+static void cover(unsigned char n)
+{
+    if (infoId != workId(n))
+        rested();
+    if (infoId != workId(n))
+        return;
+    if (!*info[7]) {
+        say("There's no cover for this one.");
+        return;
+    }
+    strncpy(picId, info[7], sizeof(picId) - 1);
+    strncpy(picCaption, info[2], sizeof(picCaption) - 1);
+    picFrom = SCR_LIST;
+    want = SCR_PICTURE;
+}
+
 static void opened(unsigned char n)
 {
     if (n == 0xff || n >= nshown)
@@ -343,6 +368,8 @@ static void action(unsigned char b)
     else if (list.sel != 0xff) {
         if (*s == 'R')
             readBook(list.sel);
+        else if (*s == 'C')
+            cover(list.sel);
         else if (*s == 'T')
             takeOff(list.sel);
         else
@@ -360,6 +387,8 @@ static unsigned char key(char k)
         toView(VIEW_SHELF);
     else if ((k == 'a' || k == 'A') && view == VIEW_LIBRARY && list.sel != 0xff)
         add(list.sel);
+    else if ((k == 'c' || k == 'C') && list.sel != 0xff)
+        cover(list.sel);
     else if ((k == KEY_DELETE || k == 8) && view == VIEW_SHELF && list.sel != 0xff)
         takeOff(list.sel);
     else
@@ -423,7 +452,7 @@ void list_open(void)
         ui_status(&win, "Getting the library...");
         if (!fetch())
             return;
-        toBook = 1;
+        toBook = cameFrom == SCR_PAGE;      /* (back from a cover: the work it's of stays picked) */
     }
     draw();
 }

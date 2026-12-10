@@ -477,8 +477,8 @@ def layout(work, w, lines):
         elif kind == "B":
             put([EMPTY], pos)
         elif kind == "P":
-            cap = fit(text or "Picture", w - 32)
-            put([("I", max(0, (w - width(cap)) // 2), cap, extra), EMPTY], pos, keep=2)
+            cap = fit(text or "A picture: click to see it", w - 32)
+            put([("I", max(0, (w - width(cap)) // 2), cap, (extra, text)), EMPTY], pos, keep=2)
         else:
             margin = QUOTE if kind == "Q" else 0
             pl = wrap(text, w - margin, INDENT)
@@ -654,9 +654,9 @@ def page_response(library, bid, w, lines, page=None, pos=None, name_picture=None
     p, chapter, rows = pages[page - 1]
     out = [record("PAGE", page, len(pages), p, book_text(chapter))]
     for kind, x, t, extra in rows:
-        if kind == "I":
-            pid = name_picture(f"book:{bid}:{extra}") if name_picture else ""
-            out.append(record("I", pid, x, t))
+        if kind == "I":                     # (the button's label, then the caption as it is: none, maybe)
+            pid = name_picture(f"book:{bid}:{extra[0]}") if name_picture else ""
+            out.append(record("I", pid, x, t, extra[1]))
         else:
             out.append(record("L", x if t else "", t))
     return "\n".join(out) + "\n"

@@ -166,6 +166,32 @@ class TestPicture(unittest.TestCase):
         self.assertTrue(picture.picture_response(lambda url: b"not an image", names, pid, 288, 140, 857, 6000)
                         .startswith(b"ERR|"))
 
+    def test_pieces(self):
+        """a tall picture (a cover: 2 x 3) a piece at a time: the pieces are its rows, in order"""
+        names = picture.Names()
+        pid = names.name("https://img.example/tall.png")
+        src = png(200, 300, lambda d: d.ellipse((10, 10, 190, 290), fill=0), fill=255)
+        whole = picture.bitmap(src, 304, 1200, 857)
+        cards, ph = whole[0], whole[1]
+        self.assertEqual(cards, 38)
+        self.assertAlmostEqual(ph, 304 * 1.5 * 0.857, delta=2)          # taller than the screen
+        got, y = b"", 0
+        while y < ph:
+            body = picture.picture_response(lambda url: src, names, pid, 304, 1200, 857, 1500, y=y, rows=170)
+            head, data = body.split(b"\n", 1)
+            f = head.split(b"|")
+            self.assertEqual((f[0], int(f[1]), int(f[4])), (b"PIC", cards, ph))
+            n = int(f[2])
+            self.assertTrue(1 <= n <= 170 and len(body) <= 1500)
+            got += uncompact(data, cards * n)
+            y += n
+        self.assertEqual(got, whole[2])
+        # past the end: the last row; too little room for even a row: how much
+        last = picture.picture_response(lambda url: src, names, pid, 304, 1200, 857, 1500, y=9999, rows=170)
+        self.assertEqual(last.split(b"|")[2], b"1")
+        self.assertTrue(picture.picture_response(lambda url: src, names, pid, 304, 1200, 857, 10, y=0, rows=8)
+                        .startswith(b"BIG|"))
+
 
 @unittest.skipIf(Image is None, "no Pillow")
 class TestService(unittest.TestCase):

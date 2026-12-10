@@ -10,7 +10,8 @@
  *   record 3  bookfont.c: the reading font (New Century Schoolbook: tools/mkbookfont.py), data only
  *   record 4  start.c: what's done once as the program starts (the settings: the server's address)
  *   record 5  help.c: the keys, a dialog over the screen (whose record is loaded again after it)
- * Records 1, 2, 4 and 5 take turns in the overlay area (books.grc's overlaysize, below $6200). Only record 0 loads a
+ *   record 6  picture.c: a picture (a page's, or a work's cover) as wide as the screen, panned up and down
+ * Records 1, 2, 4, 5 and 6 take turns in the overlay area (books.grc's overlaysize, below $6200). Only record 0 loads a
  * record: a screen that wants another sets `want` and returns, and record 0 loads it after the event (the
  * Reader's way, apps/reader/reader.h).
  *
@@ -51,6 +52,7 @@
 #define SCR_FONT 3
 #define REC_START 4
 #define REC_HELP 5
+#define SCR_PICTURE 6
 
 /* the page's text: TEXT_W pixels from TEXT_X, LINES lines STEP apart, the first baseline TEXT_Y (the server lays
    them out for these: w=, lines=) */
@@ -76,7 +78,12 @@ extern unsigned page, pages;
 extern unsigned long bookPos;
 extern unsigned char view;              /* SCR_LIST's list: VIEW_SHELF or VIEW_LIBRARY */
 extern unsigned char pick;              /* the list's row picked */
-extern unsigned char listOk;            /* the library's list is in BUF (the page screen clears it) */
+extern unsigned char listOk;            /* the library's list is in BUF (the page and picture screens clear it) */
+extern unsigned char cameFrom;          /* the screen before this one */
+
+/* the picture to show (SCR_PICTURE): the server's id for it, its caption, the screen to go back to */
+extern char picId[12], picCaption[48];
+extern unsigned char picFrom;
 
 /* the shelf: the works checked out, how far each is read; the "Book Shelf" file, read as the program starts and
    written when it changes (a work added or taken off; its place, after reading) */
@@ -108,6 +115,7 @@ void __fastcall__ screen_colors(unsigned char bg, unsigned char fg);    /* color
 /* the screens' entries, each in its record */
 void list_open(void);
 void page_open(void);
+void picture_open(void);
 void books_start(void);
 void help_run(void);
 
