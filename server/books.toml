@@ -14,5 +14,6 @@ id = 50133          # The Dunwich Horror, H. P. Lovecraft (Weird Tales, April 19
 id = 21092          # On the Trail of the Space Pirates, Carey Rockwell (1953)
 
 [[book]]
-id = 126            # The Poison Belt, Arthur Conan Doyle (PG's made-up cover: none until one's in covers/)
+id = 126            # The Poison Belt, Arthur Conan Doyle (PG's made-up cover: an Art Nouveau one of our own)
 year = 1913
+cover = "covers/126-poison-belt.jpg"

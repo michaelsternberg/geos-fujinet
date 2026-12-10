@@ -166,6 +166,16 @@ class TestPicture(unittest.TestCase):
         self.assertTrue(picture.picture_response(lambda url: b"not an image", names, pid, 288, 140, 857, 6000)
                         .startswith(b"ERR|"))
 
+    def test_shown_as_it_is(self):
+        """even=False: no contrast step (a dark picture stays dark)"""
+        def dusk(d):                            # a dark gradient: many greys, so not a flat drawing
+            for x in range(160):
+                d.line((x, 0, x, 120), fill=10 + x // 2)
+        src = png(160, 120, dusk)
+        dark = sum(1 for r in picture.dithered(src, 160, 120, even=False)[2] for v in r if v == 0)
+        evened = sum(1 for r in picture.dithered(src, 160, 120)[2] for v in r if v == 0)
+        self.assertGreater(dark, evened)
+
     def test_pieces(self):
         """a tall picture (a cover: 2 x 3) a piece at a time: the pieces are its rows, in order"""
         names = picture.Names()

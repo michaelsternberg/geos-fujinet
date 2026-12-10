@@ -21,7 +21,8 @@ its rows from y, n of them or as many as fit max:
 The picture is scaled by the same factor across and down (after the pixel aspect), never cropped: as wide as w,
 less when h or bytes would be passed. It's turned grey, its contrast evened out (half the image, half its histogram
 equalised: dark and flat photos come out readable, without equalising's harshness), sharpened a little and dithered
-with Bill Atkinson's dither. A picture of a few flat colours (a logo, a diagram, a screenshot) skips the contrast step.
+with Bill Atkinson's dither. A picture of a few flat colours (a logo, a diagram, a screenshot) skips the contrast step,
+and so does one drawn to be shown as it is (FujiNet Books' covers of our own: picture_response's even).
 
 Needs Pillow; without it there are no pictures (available() is False and the lists name none).
 """
@@ -160,7 +161,7 @@ def compact(data):
     return bytes(out)
 
 
-def dithered(source, most_w, most_h, par=1000, most_bytes=None, grow=True):
+def dithered(source, most_w, most_h, par=1000, most_bytes=None, grow=True, even=True):
     """image file bytes -> (width, height, rows of 0 (black) / 1): scaled (size_for), dithered; grow False: no
     bigger than the image (a pixel a dot, printout.py's)"""
     im = Image.open(io.BytesIO(source))
@@ -180,15 +181,15 @@ def dithered(source, most_w, most_h, par=1000, most_bytes=None, grow=True):
         most_w, most_h = min(most_w, max(8, im.width)), min(most_h, im.height)
     pw, ph = size_for(im.width, im.height, most_w, most_h, par, most_bytes)
     im = im.resize((pw, ph), Image.LANCZOS)
-    if not flat(im):
+    if even and not flat(im):
         im = Image.blend(im, ImageOps.equalize(im), 0.5)
     im = im.filter(ImageFilter.UnsharpMask(radius=1, percent=50, threshold=2))
     return pw, ph, atkinson(im)
 
 
-def bitmap(source, most_w, most_h, par=1000, most_bytes=None):
+def bitmap(source, most_w, most_h, par=1000, most_bytes=None, even=True):
     """image file bytes -> (cards, height, GEOS bitmap: a row's cards, row after row, a set bit black)"""
-    pw, ph, rows = dithered(source, most_w, most_h, par, most_bytes)
+    pw, ph, rows = dithered(source, most_w, most_h, par, most_bytes, even=even)
     cards = pw // 8
     bits = bytearray()
     for line in rows:
@@ -200,9 +201,9 @@ def bitmap(source, most_w, most_h, par=1000, most_bytes=None):
     return cards, ph, bytes(bits)
 
 
-def render(source, most_w, most_h, par=1000, most_bytes=None):
+def render(source, most_w, most_h, par=1000, most_bytes=None, even=True):
     """image file bytes -> (cards, height, GEOS compacted bitmap)"""
-    cards, ph, bits = bitmap(source, most_w, most_h, par, most_bytes)
+    cards, ph, bits = bitmap(source, most_w, most_h, par, most_bytes, even)
     return cards, ph, compact(bits)
 
 
@@ -221,11 +222,12 @@ def piece(cards, ph, bits, y, rows, most):
 
 
 def picture_response(fetch, names, pid, w, h, par, most, keep=lambda key, make: make(), size=None, y=None,
-                     rows=None):
+                     rows=None, even=lambda url: True):
     """the answer to /v1/picture (bytes); fetch(url) -> the image's bytes (cached); keep(key, make): a cache for
     the rendered pictures (the same picture for the next Atari, or the one asking again with more room); size:
     the most bytes its bitmap may take (bytes=), the compacted form's few more left for; y, rows: a piece of a
-    tall one (piece())"""
+    tall one (piece()); even(url): False for a picture made to be shown as it is (no contrast step: a book's cover
+    drawn for it)"""
     if not available():
         return b"ERR|No pictures on this server\n"
     url = names.url(pid)
@@ -236,7 +238,8 @@ def picture_response(fetch, names, pid, w, h, par, most, keep=lambda key, make: 
     par = max(500, min(2000, par))
     if y is not None:
         try:
-            cards, ph, bits = keep(("tall", url, w, h, par), lambda: bitmap(fetch(url), w, h, par))
+            cards, ph, bits = keep(("tall", url, w, h, par),
+                                   lambda: bitmap(fetch(url), w, h, par, even=even(url)))
         except NoPicture:
             return b"ERR|No picture here\n"
         except (OSError, ValueError, Image.DecompressionBombError):
@@ -244,7 +247,8 @@ def picture_response(fetch, names, pid, w, h, par, most, keep=lambda key, make: 
         return piece(cards, ph, bits, y, max(1, rows or MAX_H), most)
     bits = size * 63 // 64 if size else None        # a photo compacts to a little more than its bitmap
     try:
-        cards, ph, data = keep(("picture", url, w, h, par, bits), lambda: render(fetch(url), w, h, par, bits))
+        cards, ph, data = keep(("picture", url, w, h, par, bits),
+                               lambda: render(fetch(url), w, h, par, bits, even(url)))
     except NoPicture:
         return b"ERR|No picture for this story\n"
     except (OSError, ValueError, Image.DecompressionBombError):

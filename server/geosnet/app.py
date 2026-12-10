@@ -208,6 +208,13 @@ class Service:
             return data
         return self.pictures.get(url, get)
 
+    def picture_even(self, url):
+        """its contrast evened out (picture.py): not a book's cover of our own"""
+        if url.startswith("book:"):
+            _b, bid, which = url.split(":", 2)
+            return not self.library.prepared(int(bid), which)
+        return True
+
     def name_picture(self, url):
         """a list names a picture: its id, and its image fetched meanwhile"""
         self.prefetch.submit(self._prefetch, url)
@@ -316,7 +323,7 @@ class Service:
                                                 int(one("par", "1000")), int(one("max", "6000")),
                                                 keep=self.pictures.get, size=int(one("bytes", "0")) or None,
                                                 y=int(one("y")) if one("y") else None,
-                                                rows=int(one("rows", "0")) or None)
+                                                rows=int(one("rows", "0")) or None, even=self.picture_even)
                 return 200, "application/octet-stream", body
             elif path == "/v1/reader/printout":
                 return 200, "application/octet-stream", self.printout(one, s)

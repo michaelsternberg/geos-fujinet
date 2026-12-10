@@ -628,6 +628,12 @@ class Library:
             out.append((page, title))
         return out
 
+    def prepared(self, bid, which):
+        """the picture is a cover of our own (books.toml's cover =): art made for the screen, its contrast left as
+        it is"""
+        e = self.entry(bid)
+        return which == "cover" and bool(e and e.get("cover"))
+
     def image(self, bid, which):
         """a picture's bytes: "cover" or a file in the EPUB"""
         got = self.work(bid)

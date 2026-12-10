@@ -164,6 +164,7 @@ class TestLibrary(unittest.TestCase):
             f.write('[[book]]\nid = 1\nsynopsis = "' + "A tale told at length. " * 20 + '"\n'
                     '[[book]]\nid = 2\nyear = 1913\n[[book]]\nid = 3\n'
                     '[[book]]\nid = 4\ntitle = "The Zebra"\nauthor = "Ann Aardvark"\nsort = "Aardvark, Ann"\n'
+                    'cover = "covers/4.jpg"\n'
                     '[[book]]\nid = 5\ntitle = "A Beginning"\nyear = 1960\n')
         db = sqlite3.connect(os.path.join(d, "books.db"))
         db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, epub BLOB, rdf BLOB, fetched TEXT)")
@@ -237,6 +238,12 @@ class TestLibrary(unittest.TestCase):
         pages = books.layout(w, 300, 13, marks)
         self.assertEqual([(k, t) for _p, k, t in marks], [("H", "A Story"), ("S", "1"), ("S", "II")])
         self.assertGreater(len(pages), 4)
+
+    def test_prepared(self):
+        """a cover of our own (books.toml's cover =) is shown as it is; the EPUB's pictures are evened out"""
+        self.assertTrue(self.library.prepared(4, "cover"))
+        self.assertFalse(self.library.prepared(4, "OEBPS/pic.jpg"))
+        self.assertFalse(self.library.prepared(1, "cover"))
 
     def test_image(self):
         self.assertEqual(self.library.image(1, "cover"), b"JPEGDATA")
