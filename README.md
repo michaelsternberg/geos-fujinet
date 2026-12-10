@@ -61,11 +61,11 @@ the disk's high speed, and keep downloads in $6000-$7FFF (GEOS on the Atari keep
 expanded RAM). A 130XE (128K) or more.
 
 On the disk: DESK TOP and, on its first page, FConfig, FujiNet Config, WiFi Setup, the Terminal, Headlines,
-Weather and the GEOS Store; FujiNet Reader, DOS File Copy, ATR Import, ATR Export, FujiNet Epson, FujiNet Fonts,
+Weather and the GEOS Store; FujiNet Reader, DOS File Copy, ATR Import, ATR Export, CVT Install, FujiNet Epson, FujiNet Fonts,
 geoWrite, GeoDex, Calendar (its
 years 20xx), Note Pad, Text Manager, the fonts (California, Roma, Dwinelle, University) and "PC Tools" (the PC's
 Python tools in brief, from docs/tools.md). Games, calculators, the other desk accessories from geos-atari and the
-disk's FujiNet programs (updates), CVT Install and FujiNet Clock are in the GEOS Store (`make -C platforms/atari
+disk's FujiNet programs (updates) and FujiNet Clock are in the GEOS Store (`make -C platforms/atari
 packages`).
 
     make                                            # platforms/atari/build/GEOS_FUJINET.ATR

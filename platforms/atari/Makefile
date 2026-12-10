@@ -11,7 +11,7 @@ PYTHON     ?= python3
 
 APPS_DIR   = ../../apps
 # in DESK TOP's order: DESK TOP and the first 7 fill its first page
-APPS       = fconfig config wifi term headlines weather store reader filecopy atrimport atrexport
+APPS       = fconfig config wifi term headlines weather store reader filecopy atrimport atrexport cvtinst
 APP_CVT    = $(foreach a,$(APPS),$(APPS_DIR)/build/atari/$(a).cvt) $(APPS_DIR)/build/atari/epson.cvt \
              $(APPS_DIR)/build/atari/fonts.cvt
 XEX        = $(GEOS_ATARI)/build/atari_130_bigsio/GEOS_BIGSIO.XEX
@@ -34,9 +34,9 @@ CALENDAR   = $(BUILD)/CALENDAR.CVT
 TOOLS_DOC  = $(BUILD)/TOOLS.CVT
 # Scores (apps/scores) is built but neither on the disk nor in the GEOS Store: ESPN's API refuses the server's
 # data-centre address (server/serve.py --scores)
-# the FujiNet programs in the GEOS Store only, not on the disk: CVT Install, and FujiNet Clock (a diagnostic, for
-# a GEOS whose date stays at its default)
-STORE_ONLY = cvtinst clock
+# the FujiNet programs in the GEOS Store only, not on the disk: FujiNet Clock (a diagnostic, for a GEOS whose date
+# stays at its default)
+STORE_ONLY = clock
 STORE_CVT  = $(foreach a,$(STORE_ONLY),$(APPS_DIR)/build/atari/$(a).cvt)
 # the GEOS Store's programs besides the apps (packages.toml in the packages folder: their categories and
 # descriptions); the fonts are on the disk and in the Store
