@@ -144,6 +144,10 @@ void catalog_open(void)
 {
     screenKey = key;
     screenClick = click;
+    /* the page screen whitened everything under the menu: give back the desktop's pattern */
+    SetPattern(2);
+    ui_rect(UI_MENU_H + 1, 199, 0, 319);
+    Rectangle();
     ui_window(&win, "FujiNet Books");
     ui_status(&win, "Getting the shelf...");
     fetch();
