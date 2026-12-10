@@ -230,6 +230,19 @@ class TestLibrary(unittest.TestCase):
             self.assertIn(books.BOLDON + title, [row[2] for row in pages[n - 1][2]])
         self.assertIn("ERR", books.contents_response(self.library, 3, 300, 13))
 
+    def test_marks(self):
+        """bookmarks kept as characters: each's page, chapter and first words, in the order asked"""
+        pages = self.library.pages(1, 300, 13)
+        last = pages[-1][0]
+        lines = books.marks_response(self.library, 1, 300, 13, [last + 1, 0]).splitlines()
+        self.assertEqual(lines[0], "MARKS|2|%d" % len(pages))
+        m = lines[1].split("|")
+        self.assertEqual((m[0], m[1], m[2]), ("M", str(last + 1), str(len(pages))))
+        self.assertTrue(m[4])
+        self.assertNotIn(books.BOLDON, lines[2])
+        self.assertEqual(lines[2].split("|")[2], "1")
+        self.assertIn("ERR", books.marks_response(self.library, 3, 300, 13, [0]))
+
     def test_sections(self):
         """a story without chapters: its numbered sections"""
         w = books.Work([("H", "A Story", None), ("C", "1", None), ("T", "Words. " * 400, None),

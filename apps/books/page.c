@@ -11,7 +11,7 @@
  * The server laid the page out in the reading font for this screen: its lines are drawn as they are. The header:
  * the chapter, and the page of how many. Space, the right arrow (*), N or a click in the page's right half: the
  * next page; the left arrow (+), P or a click in its left half: the one before; C the contents (contents.c), G a
- * page or a percent asked for; ESC: the shelf. A picture is a
+ * page or a percent asked for; B the bookmarks, M this page marked (marks.c); ESC: the shelf. A picture is a
  * button with its caption: a click on it or RETURN shows it (picture.c). The next page is fetched as soon as one
  * is shown (two in BUF), so that turning to it is at once; going back, the page that was shown is kept as the
  * next.
@@ -204,6 +204,11 @@ static unsigned char key(char k)
     }
     if (k == 'g' || k == 'G') {
         page_goto();
+        return 1;
+    }
+    if (k == 'b' || k == 'B' || k == 'm' || k == 'M') {
+        markAdd = k == 'm' || k == 'M';     /* (M: the bookmarks screen marks this page as it opens) */
+        want = SCR_MARKS;
         return 1;
     }
     return 0;

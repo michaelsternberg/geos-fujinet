@@ -22,6 +22,7 @@ char bookTitle[48];
 unsigned page, pages;
 unsigned long bookPos;
 unsigned jumpTo;
+unsigned char markAdd;
 unsigned char view, listOk, cameFrom, picFrom;
 char picId[12], picCaption[48];
 struct shelved shelf[SHELF_MAX];
@@ -193,8 +194,10 @@ static void go(void)
             page_open();
         else if (s == SCR_PICTURE)
             picture_open();
-        else
+        else if (s == SCR_CONTENTS)
             contents_open();
+        else
+            marks_open();
     }
 }
 
@@ -262,26 +265,33 @@ static void __fastcall__ menuColour(unsigned char n)   /* GEOS passes the item i
     screen_colors(c[0], c[1]);
 }
 
-/* the book menu: only while a book's open (its page or its contents) */
-static void menuContents(void)
+/* the book menu: only while a book's open (its page, its contents or its bookmarks) */
+static unsigned char bookOpen(void)
 {
     GotoFirstMenu();
-    if (screen == SCR_PAGE)
-        want = SCR_CONTENTS;
-    else if (screen != SCR_CONTENTS)
-        ui_message("Open a book on your shelf first.", "");
-    go();
+    if (screen == SCR_PAGE || screen == SCR_CONTENTS || screen == SCR_MARKS)
+        return 1;
+    ui_message("Open a book on your shelf first.", "");
+    return 0;
 }
 
-static void menuGoto(void)
+static void menuBook(unsigned char n)
 {
-    GotoFirstMenu();
-    if (screen == SCR_PAGE)
-        page_goto();
-    else if (screen == SCR_CONTENTS)
-        contents_goto();
-    else
-        ui_message("Open a book on your shelf first.", "");
+    if (bookOpen()) {
+        if (n == 0)
+            want = SCR_CONTENTS;
+        else if (n == 2)
+            want = SCR_MARKS;
+        else if (n == 3) {
+            markAdd = 1;
+            want = SCR_MARKS;
+        } else if (screen == SCR_PAGE)      /* go to page: its record's */
+            page_goto();
+        else if (screen == SCR_CONTENTS)
+            contents_goto();
+        else
+            marks_goto();
+    }
     go();
 }
 
@@ -330,10 +340,12 @@ static struct menu colourMenu = {
 };
 
 static struct menu bookMenu = {
-    { 0, 0, 0, 0 }, 2 | VERTICAL,
+    { 0, 0, 0, 0 }, 4 | VERTICAL,
     {
-        { "contents", MENU_ACTION, menuContents },
-        { "go to page", MENU_ACTION, menuGoto },
+        { "contents", MENU_ACTION, (void *)menuBook },
+        { "go to page", MENU_ACTION, (void *)menuBook },
+        { "bookmarks", MENU_ACTION, (void *)menuBook },
+        { "mark this page", MENU_ACTION, (void *)menuBook },
     }
 };
 

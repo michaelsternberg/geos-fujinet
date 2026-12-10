@@ -619,14 +619,7 @@ class Library:
         chapters = [m for m in marks if m[1] == "H"]
         if len(chapters) <= 1:
             chapters += [(p, "S", f"Section {t}") for p, k, t in marks if k == "S"]
-        out = []
-        for pos, _k, title in chapters:
-            page = 1
-            for i, (p, _c, _r) in enumerate(pages):
-                if p <= pos:
-                    page = i + 1
-            out.append((page, title))
-        return out
+        return [(page_of(pages, pos), title) for pos, _k, title in chapters]
 
     def prepared(self, bid, which):
         """the picture is a cover of our own (books.toml's cover =): art made for the screen, its contrast left as
@@ -693,15 +686,48 @@ def contents_response(library, bid, w, lines):
     return "\n".join(out) + "\n"
 
 
+_FONT_CHARS = {chr(code): ch for ch, code in _CODES.items()}
+MAX_MARKS = 64
+
+
+def plain(t):
+    """a laid-out row back to ASCII: its styles dropped, the font's own characters spelled (the lists' system
+    font)"""
+    return _text.ascii_text("".join(_FONT_CHARS.get(c, c) for c in t if c not in STYLES))
+
+
+def page_of(pages, pos):
+    """the page (from 1) with the character pos on it"""
+    page = 1
+    for i, (p, _c, _r) in enumerate(pages):
+        if p <= pos:
+            page = i + 1
+    return page
+
+
+def marks_response(library, bid, w, lines, at):
+    """MARKS|<n>|<pages>, then M|<pos>|<page>|<chapter>|<words> for each place in at (the characters the app
+    keeps: bookmarks still right when the book's laid out another way), in the order given: the page it's on,
+    its chapter and the page's first words (ASCII: the list is the system font's)"""
+    pages = library.pages(bid, w, lines)
+    if pages is None:
+        return record("ERR", "That book isn't in the library") + "\n"
+    at = at[:MAX_MARKS]
+    out = [record("MARKS", len(at), len(pages))]
+    for pos in at:
+        page = page_of(pages, pos)
+        _p, chapter, rows = pages[page - 1]
+        words = " ".join(plain(t) for kind, _x, t, _e in rows if kind == "L" and t)
+        out.append(record("M", pos, page, _text.field(_text.ascii_text(chapter), 32), _text.field(words, 60)))
+    return "\n".join(out) + "\n"
+
+
 def page_response(library, bid, w, lines, page=None, pos=None, name_picture=None):
     pages = library.pages(bid, w, lines)
     if pages is None:
         return record("ERR", "That book isn't in the library") + "\n"
     if pos is not None:
-        page = 1
-        for i, (p, _c, _r) in enumerate(pages):
-            if p <= pos:
-                page = i + 1
+        page = page_of(pages, pos)
     page = max(1, min(len(pages), page or 1))
     p, chapter, rows = pages[page - 1]
     out = [record("PAGE", page, len(pages), p, book_text(chapter))]
