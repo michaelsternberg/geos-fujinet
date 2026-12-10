@@ -29,14 +29,18 @@ void (*restVector)(void);
 static char progname[17];
 static unsigned char loaded, screen;
 
-/* the colours: the background (GTIA's hue and brightness) and the text's brightness. GEOS's blue first; a smaller
-   step between the two softens the colour fringes a TV's composite input puts on thin strokes */
-static unsigned char scheme, inverse;  /* the colours chosen; inverse: the text's and background's swapped */
-static const unsigned char colours[4][2] = {
-    { 0x9a, 0x94 },             /* GEOS */
-    { 0x0c, 0x02 },             /* paper: grey, dark text */
-    { 0x2c, 0x24 },             /* sepia: warm, soft */
-    { 0x02, 0x0c },             /* night: light text on dark */
+/* the colours: a tint, light (dark text on a light background) or dark (light text on a dark one). Each is the
+   background's hue and brightness (COLPF2) and the text's brightness (COLPF1: in hi-res the text has the
+   background's hue, so only its brightness is chosen). GEOS's blue first; a smaller step between the two softens
+   the colour fringes a TV's composite input puts on thin strokes */
+static unsigned char tint, dark;
+static const unsigned char colours[5][4] = {
+    /* light: bg, text   dark: bg, text */
+    { 0x9a, 0x94,        0x94, 0x0a },  /* GEOS blue (light: GEOS's own; dark: as Atari BASIC's screen) */
+    { 0x0c, 0x02,        0x02, 0x0c },  /* grey: paper, or night */
+    { 0x2c, 0x24,        0x24, 0x0c },  /* sepia: warm and soft */
+    { 0x1c, 0x02,        0x10, 0x0c },  /* amber: dark, an amber monitor's */
+    { 0x7c, 0x02,        0x72, 0x0c },  /* dark blue: deep (dark) or a pale blue (light) */
 };
 
 unsigned char split(char *line, char **f, unsigned char max)
@@ -217,22 +221,17 @@ static void menuQuit(void)
     EnterDeskTop();
 }
 
-/* the scheme's colours, or inverse: the background the text's brightness (its hue kept: in hi-res the text has
-   the background's), the text the background's brightness */
+/* a tint chosen, or "dark mode" (on or off: for every tint, until chosen again) */
 static void __fastcall__ menuColour(unsigned char n)   /* GEOS passes the item in A */
 {
-    unsigned char bg, fg;
+    const unsigned char *c;
     GotoFirstMenu();
-    if (n == 4)
-        inverse ^= 1;
+    if (n == 5)
+        dark ^= 1;
     else
-        scheme = n;
-    bg = colours[scheme][0];
-    fg = colours[scheme][1];
-    if (inverse)
-        screen_colors((bg & 0xf0) | (fg & 0x0f), bg & 0x0f);
-    else
-        screen_colors(bg, fg);
+        tint = n;
+    c = colours[tint] + (dark << 1);
+    screen_colors(c[0], c[1]);
 }
 
 static void menuView(unsigned char v)
@@ -268,13 +267,14 @@ static struct menu fileMenu = {
 };
 
 static struct menu colourMenu = {
-    { 0, 0, 0, 0 }, 5 | VERTICAL,
+    { 0, 0, 0, 0 }, 6 | VERTICAL,
     {
         { "GEOS blue", MENU_ACTION, (void *)menuColour },
-        { "paper", MENU_ACTION, (void *)menuColour },
+        { "grey", MENU_ACTION, (void *)menuColour },
         { "sepia", MENU_ACTION, (void *)menuColour },
-        { "night", MENU_ACTION, (void *)menuColour },
-        { "inverse", MENU_ACTION, (void *)menuColour },
+        { "amber", MENU_ACTION, (void *)menuColour },
+        { "dark blue", MENU_ACTION, (void *)menuColour },
+        { "dark mode", MENU_ACTION, (void *)menuColour },
     }
 };
 
