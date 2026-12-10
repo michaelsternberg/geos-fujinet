@@ -1,15 +1,10 @@
 # The FujiNet Reader's feeds to start with (geosnet/reader.py, /v1/reader/defaults): blogs and podcasts about the
-# Atari 8-bit. The app offers them; the user keeps, adds and removes their own. lang: the posts' language (text.py's
+# Atari 8-bit and computing history. The app offers them; the user keeps, adds and removes their own. lang: the posts' language (text.py's
 # letters, the app's font).
 
 [[feed]]
-name = "pagetable.com"
-url = "https://www.pagetable.com/feed.xml"
-lang = "en"
-
-[[feed]]
-name = "Unfinished Bitness"
-url = "https://unfinishedbitness.info/feed/"
+name = "ANTIC The Atari 8-bit Podcast"
+url = "https://feeds.libsyn.com/45000/rss"
 lang = "en"
 
 [[feed]]
@@ -18,16 +13,26 @@ url = "https://atariprojects.org/feed/"
 lang = "en"
 
 [[feed]]
-name = "ANTIC The Atari 8-bit Podcast"
-url = "https://feeds.libsyn.com/45000/rss"
-lang = "en"
-
-[[feed]]
 name = "Atariteca"
 url = "https://www.atariteca.net.pe/feeds/posts/default?alt=rss"
 lang = "es"
 
 [[feed]]
-name = "Vintage Computing and Gaming"
-url = "https://www.vintagecomputing.com/index.php/feed"
+name = "Unfinished Bitness"
+url = "https://unfinishedbitness.info/feed/"
+lang = "en"
+
+[[feed]]
+name = "The Digital Antiquarian"
+url = "https://www.filfre.net/feed/"
+lang = "en"
+
+[[feed]]
+name = "Ken Shirriff's blog"
+url = "https://www.righto.com/feeds/posts/default"
+lang = "en"
+
+[[feed]]
+name = "pagetable.com"
+url = "https://www.pagetable.com/feed.xml"
 lang = "en"
