@@ -12,8 +12,9 @@
     GET /v1/reader/defaults, find?url=, counts?f=, items?id=, post?id=&key=      reader.py: the FujiNet Reader's
                                                     feeds (the user's own: fetched with safe_fetch)
     GET /v1/reader/printout?id=&key=&page=&w=80&h=94...  printout.py: a post printed with its pictures (bytes)
-    GET /v1/books/list?from=&n=&w=&lines=, page?id=&p=|pos=&w=&lines=   books.py: FujiNet Books' shelf (books.toml)
-                                                    and its works' pages (their EPUBs in books.db, BOOKS_DB)
+    GET /v1/books/list?from=&n=, info?id=&w=&lines=, page?id=&p=|pos=&w=&lines=   books.py: FujiNet Books' library
+                                                    (books.toml), a work's details and its pages (their EPUBs in
+                                                    books.db, BOOKS_DB)
     GET /v1/index?platform=atari                    packages.py (the platform's programs, packages/<platform>/)
     GET /v1/pkg/<file>.cvt?platform=atari           a package
 
@@ -188,8 +189,8 @@ class Service:
         self.feed_pool = concurrent.futures.ThreadPoolExecutor(max_workers=6, thread_name_prefix="feed")
         # FujiNet Books: books.toml's works, fetched into books.db (tools/books_fetch.py)
         here = os.path.dirname(feeds_path)
-        self.shelf = books.Shelf(os.path.join(here, "books.toml"),
-                                 os.environ.get("BOOKS_DB") or os.path.join(here, "books.db"))
+        self.library = books.Library(os.path.join(here, "books.toml"),
+                                     os.environ.get("BOOKS_DB") or os.path.join(here, "books.db"))
 
     def fetch_feed(self, url):
         return self.feed_cache.get(url, lambda: reader.parse(self.raw_fetch(url)))
@@ -197,7 +198,7 @@ class Service:
     def picture_fetch(self, url):
         if url.startswith("book:"):         # a book's cover or picture: from its EPUB (books.py)
             _b, bid, which = url.split(":", 2)
-            return self.shelf.image(int(bid), which)
+            return self.library.image(int(bid), which)
 
         def get():
             data = self.raw_fetch(picture.smaller(url))
@@ -248,11 +249,14 @@ class Service:
         w = max(100, min(books.MAX_W, int(one("w", "300") or 300)))
         lines = max(2, min(books.MAX_LINES, int(one("lines", "13") or 13)))
         if what == "list":
-            return books.list_response(self.shelf, max(0, int(one("from", "0") or 0)),
-                                       max(1, min(40, int(one("n", "20") or 20))), w, lines, pics)
+            return books.list_response(self.library, max(0, int(one("from", "0") or 0)),
+                                       max(1, min(books.MAX_LIST, int(one("n", "20") or 20))))
+        if what == "info":
+            return books.info_response(self.library, int(one("id", "0") or 0), w,
+                                       min(lines, 8) if one("lines") else 4, pics)
         if what == "page":
             pos = one("pos")
-            return books.page_response(self.shelf, int(one("id", "0") or 0), w, lines,
+            return books.page_response(self.library, int(one("id", "0") or 0), w, lines,
                                        page=int(one("p", "1") or 1), pos=int(pos) if pos else None,
                                        name_picture=pics)
         return record("ERR", "Unknown request") + "\n"

@@ -1,0 +1,429 @@
+/*
+ * FujiNet Books, record 1 (books.h): the shelf (the works checked out, how far each is read) or the library (all
+ * the server's works), a list, and under it the one picked's details
+ *
+ *   GET <server>/v1/books/list?from=0&n=128
+ *       LIST|<works>, then W|id|title|author each, by author and title (the system font's: ASCII)
+ *   GET <server>/v1/books/info?id=<id>&w=300&lines=4
+ *       BOOK|id|title|author|year|minutes|source|cover, then S|x|line: the synopsis, laid out by the server in the
+ *       reading font (up to 4 lines, drawn as they come)
+ *
+ * Both lists are the library's, fetched once (until a book's pages take BUF): the shelf shows the works on it, in
+ * the same order. Moving the highlight shows the title and author at once; the rest of the details is asked for
+ * once the highlight rests (rest_start), so that the arrows go through the list without waiting on the network.
+ *
+ * The buttons along the bottom: the shelf's Read, Take off and Library; the library's Add to shelf (Read, if it's
+ * there already) and My shelf. Keys: RETURN or a double click reads (the library: adds), A adds, DEL takes off,
+ * L the library, S or ESC the shelf.
+ */
+
+#include <geos.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "fujinet.h"
+#include "ui.h"
+#include "books.h"
+
+#define SYN_LINES 4
+#define SYN_W 300
+#define DETAIL_TOP 104
+#define SYN_Y 138           /* the synopsis' first baseline */
+#define SYN_STEP 12
+#define COL_AUTHOR 190      /* the list's columns: (a mark: on the shelf,) title, author (, how far read) */
+#define COL_READ 274
+#define BAR_TOP (194 - 12)  /* the buttons and a message: win.bot - 12 */
+#define BTN_MAX 3
+
+static struct window listArea = { 33, 102, 8, 311 };
+static ui_list list;
+static unsigned char nworks, nshown, toBook;
+static unsigned char shown[WORKS_MAX];  /* the list's rows: works (WORKS) */
+static unsigned infoId;                 /* the work in INFO, 0: none */
+static char *info[8], *syn[SYN_LINES];
+static const char *btn[BTN_MAX];
+static unsigned btnX[BTN_MAX + 1];
+static unsigned char nbtn;
+
+static unsigned workId(unsigned char n)
+{
+    return atoi(WORKS[shown[n]]);
+}
+
+static char *workTitle(unsigned char n)
+{
+    char *s = WORKS[shown[n]];
+    return s + strlen(s) + 1;
+}
+
+static char *workAuthor(unsigned char n)
+{
+    char *s = workTitle(n);
+    return s + strlen(s) + 1;
+}
+
+static unsigned char onShelf(unsigned char n)
+{
+    return shelf_find(workId(n));
+}
+
+/* how far a work on the shelf is read, into row */
+static void progress(unsigned char s, unsigned char longer)
+{
+    if (!shelf[s].page)
+        strcpy(row, longer ? "not started" : "new");
+    else if (longer)
+        sprintf(row, "page %u of %u", shelf[s].page, shelf[s].pages);
+    else
+        sprintf(row, "%u%%", (unsigned)(((unsigned long)shelf[s].page * 100 + shelf[s].pages - 1) / shelf[s].pages));
+}
+
+static void drawRow(unsigned char n, unsigned char y, unsigned left, unsigned right)
+{
+    unsigned char s = onShelf(n);
+    if (view == VIEW_LIBRARY) {
+        if (s != 0xff) {                    /* on the shelf: a mark */
+            SetPattern(1);
+            ui_rect(y - 5, y - 2, left, left + 3);
+            Rectangle();
+        }
+        left += 8;
+    } else {
+        progress(s, 0);
+        ui_text(row, y, right - ui_width(row));
+        right = COL_READ - 4;
+    }
+    ui_text_fit(workTitle(n), y, left, COL_AUTHOR - 6 - left);
+    ui_text_fit(workAuthor(n), y, COL_AUTHOR, right - COL_AUTHOR);
+}
+
+/* a message at the right of the buttons */
+static void say(const char *s)
+{
+    SetPattern(0);
+    ui_rect(BAR_TOP, win.bot - 1, btnX[nbtn], win.right - 1);
+    Rectangle();
+    ui_text_fit(s, win.bot - 4, btnX[nbtn] + 4, win.right - 4 - btnX[nbtn] - 4);
+}
+
+static void buttons(void)
+{
+    unsigned x = win.left + 6, w;
+    unsigned char i;
+
+    nbtn = 0;
+    if (view == VIEW_SHELF) {
+        if (nshown) {
+            btn[nbtn++] = "Read";
+            btn[nbtn++] = "Take off";
+        }
+        btn[nbtn++] = "Library";
+    } else {
+        if (nshown)
+            btn[nbtn++] = list.sel != 0xff && onShelf(list.sel) != 0xff ? "Read" : "Add to shelf";
+        btn[nbtn++] = "My shelf";
+    }
+    SetPattern(0);
+    ui_rect(BAR_TOP, win.bot - 1, win.left + 1, win.right - 1);
+    Rectangle();
+    for (i = 0; i < nbtn; ++i) {
+        w = ui_width(btn[i]) + 12;
+        btnX[i] = x;
+        ui_rect(BAR_TOP, win.bot - 2, x, x + w);
+        FrameRectangle(0xff);
+        ui_text(btn[i], win.bot - 5, x + 6);
+        x += w + 6;
+    }
+    btnX[nbtn] = x;
+}
+
+/* the details of the list's row n: what the list has at once, the rest when it's come (infoId) */
+static void details(unsigned char n)
+{
+    unsigned char i, s;
+    unsigned w = SYN_W;
+    char *t;
+
+    SetPattern(0);
+    ui_rect(DETAIL_TOP, BAR_TOP - 2, win.left + 1, win.right - 1);
+    Rectangle();
+    ui_rect(DETAIL_TOP, DETAIL_TOP, win.left + 4, win.right - 4);
+    FrameRectangle(0xff);
+    if (n >= nshown) {
+        if (view == VIEW_SHELF) {
+            ui_text("Your shelf is empty.", DETAIL_TOP + 21, TEXT_X);
+            ui_text("Visit the library (L, or the Library button) to check out a book.", DETAIL_TOP + 33, TEXT_X);
+        }
+        return;
+    }
+    s = onShelf(n);
+    if (view == VIEW_SHELF && s != 0xff) {
+        progress(s, 1);
+        w -= ui_width(row) + 12;
+        ui_text(row, DETAIL_TOP + 10, TEXT_X + SYN_W - ui_width(row));
+    }
+    PutString(CBOLDON, 0, 0);
+    ui_text_fit(infoId == workId(n) ? info[2] : workTitle(n), DETAIL_TOP + 10, TEXT_X, w);
+    PutString(CPLAINTEXT, 0, 0);
+    if (infoId != workId(n)) {
+        ui_text_fit(workAuthor(n), DETAIL_TOP + 21, TEXT_X, SYN_W);
+        rest_start();
+        return;
+    }
+    strcpy(row, info[3]);
+    if (*info[4])
+        sprintf(row + strlen(row), ", %s", info[4]);
+    sprintf(row + strlen(row), "  -  %s min", info[5]);
+    if (*info[6])
+        sprintf(row + strlen(row), "  -  %s", info[6]);
+    ui_text_fit(row, DETAIL_TOP + 21, TEXT_X, SYN_W);
+    book_font();
+    for (i = 0; i < SYN_LINES && syn[i]; ++i) {
+        t = strchr(syn[i], '|');
+        PutString(t ? t + 1 : syn[i], SYN_Y + i * SYN_STEP, TEXT_X + atoi(syn[i]));
+    }
+    UseSystemFont();
+}
+
+/* the highlight rested: the picked work's details from the server */
+static void rested(void)
+{
+    char *p, *nl;
+    unsigned id;
+    unsigned char s = 0;
+
+    if (list.sel == 0xff || list.sel >= nshown)
+        return;
+    id = workId(list.sel);
+    if (id == infoId)
+        return;
+    sprintf(url, "%s/v1/books/info?id=%u&w=%u&lines=%u", server, id, SYN_W, SYN_LINES);
+    if (http_get(url, INFO, INFO_MAX) < 0) {
+        say("Can't get its details.");
+        return;
+    }
+    memset(syn, 0, sizeof(syn));
+    for (p = INFO; p && *p; p = nl) {
+        nl = strchr(p, '\n');
+        if (nl)
+            *nl++ = 0;
+        if (!strncmp(p, "BOOK|", 5)) {
+            if (split(p, info, 8) < 7)
+                return;
+        } else if (!strncmp(p, "S|", 2) && s < SYN_LINES) {
+            syn[s++] = p + 2;
+        } else if (!strncmp(p, "ERR|", 4)) {
+            say(p + 4);
+            return;
+        }
+    }
+    infoId = id;
+    details(list.sel);
+}
+
+static void picked(unsigned char n)
+{
+    if (n == 0xff)
+        return;
+    pick = n;
+    if (view == VIEW_LIBRARY)
+        buttons();                          /* (Add to shelf or Read) */
+    details(n);
+}
+
+/* the library's list into BUF, a pointer to each work in WORKS */
+static unsigned char fetch(void)
+{
+    char *p, *nl;
+    unsigned char bars;
+
+    nworks = 0;
+    infoId = 0;
+    sprintf(url, "%s/v1/books/list?from=0&n=%u", server, WORKS_MAX);
+    if (http_get(url, BUF, LIST_MAX) < 0) {
+        ui_status(&win, "");
+        ui_net_error("Can't get the library.", server);
+        return 0;
+    }
+    for (p = BUF; p && *p; p = nl) {
+        nl = strchr(p, '\n');
+        if (nl)
+            *nl++ = 0;
+        if (!strncmp(p, "W|", 2) && nworks < WORKS_MAX) {
+            WORKS[nworks] = p + 2;
+            for (bars = 0, p += 2; *p; ++p)
+                if (*p == '|') {
+                    *p = 0;
+                    ++bars;
+                }
+            if (bars == 2)                  /* (a line cut short at the end: left out) */
+                ++nworks;
+        } else if (!strncmp(p, "ERR|", 4)) {
+            ui_message("The server says:", p + 4);
+        }
+    }
+    listOk = 1;
+    return 1;
+}
+
+static void readBook(unsigned char n)
+{
+    unsigned char s = onShelf(n);
+    if (s == 0xff)
+        return;
+    bookId = shelf[s].id;
+    strncpy(bookTitle, workTitle(n), sizeof(bookTitle) - 1);
+    bookTitle[sizeof(bookTitle) - 1] = 0;
+    page = shelf[s].page;
+    bookPos = shelf[s].pos;
+    want = SCR_PAGE;
+}
+
+static void add(unsigned char n)
+{
+    if (onShelf(n) != 0xff) {
+        readBook(n);
+        return;
+    }
+    if (shelved >= SHELF_MAX) {
+        say("The shelf is full: take a book off it first.");
+        return;
+    }
+    shelf[shelved].id = workId(n);
+    shelf[shelved].page = shelf[shelved].pages = 0;
+    shelf[shelved].pos = 0;
+    ++shelved;
+    shelf_save();
+    ui_list_draw(&list);                    /* (its mark) */
+    buttons();
+    say("It's on your shelf now.");
+}
+
+static void takeOff(unsigned char n)
+{
+    unsigned char s = onShelf(n);
+    if (s == 0xff)
+        return;
+    if (DlgBoxYesNo("Take this book off your shelf?", workTitle(n)) == YES) {
+        shelf[s] = shelf[--shelved];
+        shelf_save();
+        if (pick && pick >= nshown - 1)
+            --pick;
+    }
+    want = SCR_LIST;                        /* (all of it again: the dialog was over it) */
+}
+
+static void opened(unsigned char n)
+{
+    if (n == 0xff || n >= nshown)
+        return;
+    pick = n;
+    if (view == VIEW_LIBRARY)
+        add(n);
+    else
+        readBook(n);
+}
+
+static void toView(unsigned char v)
+{
+    if (view != v) {
+        view = v;
+        pick = 0;
+        want = SCR_LIST;
+    }
+}
+
+static void action(unsigned char b)
+{
+    const char *s = btn[b];
+    if (*s == 'L')
+        toView(VIEW_LIBRARY);
+    else if (*s == 'M')
+        toView(VIEW_SHELF);
+    else if (list.sel != 0xff) {
+        if (*s == 'R')
+            readBook(list.sel);
+        else if (*s == 'T')
+            takeOff(list.sel);
+        else
+            add(list.sel);
+    }
+}
+
+static unsigned char key(char k)
+{
+    if (ui_list_key(&list, k))
+        return 1;
+    if (k == 'l' || k == 'L')
+        toView(VIEW_LIBRARY);
+    else if (k == 's' || k == 'S' || UI_KEY_BACK(k))
+        toView(VIEW_SHELF);
+    else if ((k == 'a' || k == 'A') && view == VIEW_LIBRARY && list.sel != 0xff)
+        add(list.sel);
+    else if ((k == KEY_DELETE || k == 8) && view == VIEW_SHELF && list.sel != 0xff)
+        takeOff(list.sel);
+    else
+        return 0;
+    return 1;
+}
+
+static unsigned char click(void)
+{
+    unsigned char i;
+    if (mouseYPos >= BAR_TOP) {
+        for (i = 0; i < nbtn; ++i)
+            if (mouseXPos >= btnX[i] && mouseXPos < btnX[i + 1] - 6) {
+                action(i);
+                return 1;
+            }
+        return 0;
+    }
+    return ui_list_click(&list);
+}
+
+/* the screen, from the list in BUF */
+static void draw(void)
+{
+    unsigned char i;
+
+    nshown = 0;
+    for (i = 0; i < nworks; ++i) {
+        shown[nshown] = i;
+        if (view == VIEW_LIBRARY || onShelf(nshown) != 0xff)
+            ++nshown;
+    }
+    for (i = 0; toBook && i < nshown; ++i)  /* back from a book: it, if it's here */
+        if (workId(i) == bookId)
+            pick = i;
+    toBook = 0;
+    ui_list_init(&list, &listArea);
+    list.draw = drawRow;
+    list.picked = picked;
+    list.opened = opened;
+    list.count = nshown;
+    list.sel = nshown ? (pick < nshown ? pick : 0) : 0xff;
+    if (list.sel != 0xff && list.sel >= list.rows)
+        list.top = list.sel - list.rows + 1;
+    ui_list_draw(&list);
+    buttons();
+    details(list.sel);
+}
+
+void list_open(void)
+{
+    screenKey = key;
+    screenClick = click;
+    restVector = rested;
+    /* the page screen whitened everything under the menu: give back the desktop's pattern */
+    SetPattern(2);
+    ui_rect(UI_MENU_H + 1, 199, 0, 319);
+    Rectangle();
+    ui_window(&win, view == VIEW_SHELF ? "My Shelf" : "The Library");
+    if (!listOk) {                          /* (the first time, or back from a book) */
+        ui_status(&win, "Getting the library...");
+        if (!fetch())
+            return;
+        toBook = 1;
+    }
+    draw();
+}

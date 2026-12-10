@@ -1,7 +1,9 @@
 /*
  * FujiNet Books, record 2 (books.h): a work, a page at a time
  *
- *   GET <server>/v1/books/page?id=<id>&p=<n>&w=300&lines=13
+ *   GET <server>/v1/books/page?id=<id>&p=<n>&w=300&lines=13   (or pos=<character>: the page it's on, opening the
+ *       book where the shelf says it was left: a place kept by the text, not the page's number, so that it's still
+ *       right if the server lays the book out another way)
  *       PAGE|<n>|<pages>|<pos>|<chapter>, then a row each, top to bottom:
  *       L|<x>|<text>  (x: pixels from the text's left; an empty L: an empty row), I|<picture>|<x>|<caption>: a
  *       picture's button over two rows (the second an empty L)
@@ -19,7 +21,6 @@
 #include <stdlib.h>
 #include "fujinet.h"
 #include "ui.h"
-#include "prefs.h"
 #include "books.h"
 
 #define HEAD_Y 26           /* the header's baseline */
@@ -39,15 +40,19 @@ static unsigned width(const char *s)
     return w;
 }
 
-/* page n into buf, 0-terminated: 1 if it came */
+/* page n into buf, 0-terminated (n 0: the one at bookPos): 1 if it came */
 static unsigned char fetch(unsigned n, char *buf)
 {
-    sprintf(url, "%s/v1/books/page?id=%u&p=%u&w=%u&lines=%u", prefs.server, bookId, n, TEXT_W, LINES);
+    sprintf(url, "%s/v1/books/page?id=%u&w=%u&lines=%u", server, bookId, TEXT_W, LINES);
+    if (n)
+        sprintf(url + strlen(url), "&p=%u", n);
+    else
+        sprintf(url + strlen(url), "&pos=%lu", bookPos);
     if (http_get(url, buf, PAGE_MAX) < 0 || strncmp(buf, "PAGE|", 5)) {
         if (!strncmp(buf, "ERR|", 4))
             ui_message("The server says:", buf + 4);
         else
-            ui_net_error("Can't get the page.", prefs.server);
+            ui_net_error("Can't get the page.", server);
         return 0;
     }
     return 1;
@@ -88,6 +93,7 @@ static void show(char *buf)
             if (split(p, f, 5) == 5) {
                 page = atoi(f[1]);
                 pages = atoi(f[2]);
+                bookPos = atol(f[3]);
                 head(f[4]);
             }
         } else if (p[0] == 'L' && p[1] == '|' && r < LINES) {
@@ -178,13 +184,12 @@ void page_open(void)
     nextNo = 0;
     cur = BUF;
     nxt = BUF + PAGE_MAX;
+    listOk = 0;                             /* (BUF is the pages') */
     clear();
     UseSystemFont();
     ui_text("Getting the page...", HEAD_Y, TEXT_X);
-    if (!page)
-        page = 1;
-    if (!fetch(page, cur)) {
-        want = SCR_CATALOG;
+    if (!fetch(bookPos ? 0 : 1, cur)) {
+        want = SCR_LIST;
         return;
     }
     show(cur);

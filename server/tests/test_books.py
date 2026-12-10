@@ -1,4 +1,4 @@
-"""FujiNet Books (geosnet/books.py): an EPUB read, its pages laid out in the app's font, the shelf's answers.
+"""FujiNet Books (geosnet/books.py): an EPUB read, its pages laid out in the app's font, the library's answers.
 No network: a small EPUB made here, shaped as Project Gutenberg's ebookmaker makes them."""
 
 import io
@@ -156,60 +156,70 @@ class TestLayout(unittest.TestCase):
                     self.assertEqual(rows[i + 1] if i + 1 < len(rows) else books.EMPTY, books.EMPTY)
 
 
-class TestShelf(unittest.TestCase):
+class TestLibrary(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         d = self.tmp.name
         with open(os.path.join(d, "books.toml"), "w") as f:
             f.write('[[book]]\nid = 1\nsynopsis = "' + "A tale told at length. " * 20 + '"\n'
-                    '[[book]]\nid = 2\nyear = 1913\n[[book]]\nid = 3\n')
+                    '[[book]]\nid = 2\nyear = 1913\n[[book]]\nid = 3\n'
+                    '[[book]]\nid = 4\ntitle = "The Zebra"\nauthor = "Ann Aardvark"\nsort = "Aardvark, Ann"\n'
+                    '[[book]]\nid = 5\ntitle = "A Beginning"\n')
         db = sqlite3.connect(os.path.join(d, "books.db"))
         db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, epub BLOB, rdf BLOB, fetched TEXT)")
         db.execute("INSERT INTO books VALUES (1, ?, ?, '')", (make_epub(), RDF))
         db.execute("INSERT INTO books VALUES (2, ?, ?, '')", (make_epub("9-cover.png"), RDF))
+        for bid in (4, 5):
+            db.execute("INSERT INTO books VALUES (?, ?, ?, '')", (bid, make_epub(), RDF))
         db.commit()
         db.close()
-        self.shelf = books.Shelf(os.path.join(d, "books.toml"), os.path.join(d, "books.db"))
+        self.library = books.Library(os.path.join(d, "books.toml"), os.path.join(d, "books.db"))
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def test_list(self):
+        lines = books.list_response(self.library, 0, 20).splitlines()
+        # by the author's last name, then the title without its article; 3 isn't fetched: left out
+        self.assertEqual(lines, ["LIST|4", "W|4|The Zebra|Ann Aardvark", "W|5|A Beginning|Anne Writer",
+                                 "W|1|The Story|Anne Writer", "W|2|The Story|Anne Writer"])
+        self.assertEqual(books.list_response(self.library, 3, 2).splitlines(), ["LIST|4", "W|2|The Story|Anne Writer"])
+
+    def test_info(self):
         named = []
-        body = books.list_response(self.shelf, 0, 20, 300, 3, lambda u: named.append(u) or "ab12")
-        lines = body.splitlines()
-        self.assertEqual(lines[0], "LIST|3")
-        self.assertEqual(lines[1], "BOOK|1|The Story|Anne Writer|1959|3|Astounding Science Fiction, Mar 1959|ab12")
-        syn = [s for s in lines if s.startswith("S|")][:3]
-        self.assertEqual(len(syn), 3)
-        self.assertTrue(syn[2].endswith(chr(books._CODES["…"])))                # cut, with an ellipsis
-        # PG's made-up cover (<n>-cover.png): none; the year from books.toml
-        self.assertIn("BOOK|2|The Story|Anne Writer|1913|3|Astounding Science Fiction, Mar 1959|", lines)
+        lines = books.info_response(self.library, 1, 300, 3, lambda u: named.append(u) or "ab12").splitlines()
+        self.assertEqual(lines[0], "BOOK|1|The Story|Anne Writer|1959|3|Astounding Science Fiction, Mar 1959|ab12")
+        self.assertEqual(len(lines), 4)
+        self.assertTrue(all(s.startswith("S|") for s in lines[1:]))
+        self.assertTrue(lines[3].endswith(chr(books._CODES["…"])))              # cut, with an ellipsis
         self.assertEqual(named, ["book:1:cover"])
-        self.assertFalse(any(s.startswith("BOOK|3|") for s in lines))           # not fetched: left out
+        # PG's made-up cover (<n>-cover.png): none; the year from books.toml
+        self.assertEqual(books.info_response(self.library, 2, 300, 3, lambda u: "x").splitlines()[0],
+                         "BOOK|2|The Story|Anne Writer|1913|3|Astounding Science Fiction, Mar 1959|")
+        self.assertIn("ERR", books.info_response(self.library, 3, 300, 3))
 
     def test_page(self):
-        body = books.page_response(self.shelf, 1, 300, 13, page=2)
+        body = books.page_response(self.library, 1, 300, 13, page=2)
         head = body.splitlines()[0].split("|")
         self.assertEqual(head[:2], ["PAGE", "2"])
         pages = int(head[2])
-        last = books.page_response(self.shelf, 1, 300, 13, page=999).splitlines()[0].split("|")
+        last = books.page_response(self.library, 1, 300, 13, page=999).splitlines()[0].split("|")
         self.assertEqual(int(last[1]), pages)
         # a position: the page it's on
-        pos = int(books.page_response(self.shelf, 1, 300, 13, page=3).splitlines()[0].split("|")[3])
-        self.assertEqual(books.page_response(self.shelf, 1, 300, 13, pos=pos + 1).splitlines()[0].split("|")[1], "3")
-        self.assertIn("ERR", books.page_response(self.shelf, 3, 300, 13))
+        pos = int(books.page_response(self.library, 1, 300, 13, page=3).splitlines()[0].split("|")[3])
+        self.assertEqual(books.page_response(self.library, 1, 300, 13, pos=pos + 1).splitlines()[0].split("|")[1], "3")
+        self.assertIn("ERR", books.page_response(self.library, 3, 300, 13))
         pic = [r for p in range(1, pages + 1)
-               for r in books.page_response(self.shelf, 1, 300, 13, page=p, name_picture=lambda u: "pp").splitlines()
+               for r in books.page_response(self.library, 1, 300, 13, page=p, name_picture=lambda u: "pp").splitlines()
                if r.startswith("I|")]
         self.assertEqual(len(pic), 1)
         self.assertTrue(pic[0].startswith("I|pp|") and pic[0].endswith("|A caption"))
 
     def test_image(self):
-        self.assertEqual(self.shelf.image(1, "cover"), b"JPEGDATA")
-        self.assertEqual(self.shelf.image(1, "OEBPS/pic.jpg"), b"PICDATA")
+        self.assertEqual(self.library.image(1, "cover"), b"JPEGDATA")
+        self.assertEqual(self.library.image(1, "OEBPS/pic.jpg"), b"PICDATA")
         with self.assertRaises(ValueError):
-            self.shelf.image(2, "cover")
+            self.library.image(2, "cover")
 
 
 if __name__ == "__main__":

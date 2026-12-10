@@ -1,4 +1,4 @@
-"""FujiNet Books: a curated shelf of Project Gutenberg's science fiction and fantasy, its works laid out as the
+"""FujiNet Books: a curated library of Project Gutenberg's science fiction and fantasy, its works laid out as the
 app's screens of text (apps/books).
 
     GET /v1/books/list?from=0&n=20&w=300&lines=5
@@ -45,6 +45,7 @@ WPM = 250                       # reading speed, for the minutes a work takes
 INDENT = 12                     # a paragraph's first line, pixels
 QUOTE = 16                      # a block quote's left margin
 MAX_W, MAX_LINES = 320, 30
+MAX_LIST = 120         # works in one list answer (the app keeps them all: about 50 bytes each)
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(_HERE, "bookfont.json"), encoding="utf-8") as _f:
@@ -340,7 +341,8 @@ def read_rdf(data):
     creator = one(r"<dcterms:creator>.*?<pgterms:name>(.*?)</pgterms:name>")
     summary = one(r"<pgterms:marc520>(.*?)</pgterms:marc520>")
     summary = re.sub(r"\s*\(This is an automatically generated summary\.\)", "", summary)
-    return {"title": title.split("\n")[0], "author": person(creator), "summary": summary}
+    return {"title": title.split("\n")[0], "author": person(creator), "summary": summary,
+            "sort": re.sub(r"\s*\(.*?\)", "", creator).strip()}
 
 
 def person(name):
@@ -489,9 +491,9 @@ def layout(work, w, lines):
     return pages
 
 
-# --- the shelf --------------------------------------------------------------------------------------------------
+# --- the library ------------------------------------------------------------------------------------------------
 
-class Shelf:
+class Library:
     """server/books.toml's works, their downloads in the SQLite file, their layouts as asked for"""
 
     def __init__(self, toml_path, db_path):
@@ -503,6 +505,7 @@ class Shelf:
         self.db_path = db_path
         self.lock = threading.Lock()
         self.works = {}                 # id -> (Work, meta)
+        self.briefs = {}                # id -> {title, author, key}: the list's, from the RDF alone
         self.layouts = {}               # (id, w, lines) -> pages
 
     def _row(self, bid):
@@ -517,8 +520,36 @@ class Shelf:
                 return e
         return None
 
+    def brief(self, bid):
+        """{title, author, key} without reading the EPUB, or None: one not fetched (yet). The key sorts by the
+        author's last name ("Lovecraft, H. P.", or books.toml's sort =), then the title without its article"""
+        with self.lock:
+            if bid in self.briefs:
+                return self.briefs[bid]
+        e = self.entry(bid)
+        if not e or not os.path.exists(self.db_path):
+            return None
+        with sqlite3.connect(self.db_path) as db:
+            row = db.execute("SELECT rdf FROM books WHERE id = ?", (bid,)).fetchone()
+        if not row:
+            return None
+        meta = read_rdf(row[0] or b"")
+        title = e.get("title") or title_case(meta["title"])
+        author = e.get("author") or meta["author"]
+        key = ((e.get("sort") or meta["sort"] or author).lower(),
+               re.sub(r"^(the|a|an) ", "", title.lower()))
+        b = {"title": title, "author": author, "key": key}
+        with self.lock:
+            self.briefs[bid] = b
+        return b
+
+    def ordered(self):
+        """[(id, brief)] of the works fetched, by author and title"""
+        got = [(e.get("id"), self.brief(e.get("id"))) for e in self.entries]
+        return sorted(((bid, b) for bid, b in got if b), key=lambda x: x[1]["key"])
+
     def work(self, bid):
-        """(Work, {title, author, year, source, synopsis, minutes, cover}) or None: one the shelf hasn't (yet)"""
+        """(Work, {title, author, year, source, synopsis, minutes, cover}) or None: one the library hasn't (yet)"""
         with self.lock:
             if bid in self.works:
                 return self.works[bid]
@@ -577,31 +608,40 @@ class Shelf:
         return zipfile.ZipFile(io.BytesIO(m["epub"])).read(which)
 
 
-def list_response(shelf, start, n, w, lines, name_picture=None):
-    out = [record("LIST", len(shelf.entries))]
-    for e in shelf.entries[start:start + n]:
-        got = shelf.work(e.get("id"))
-        if not got:
-            continue
-        m = got[1]
-        cover = name_picture(f"book:{e['id']}:cover") if m["cover"] and name_picture else ""
-        # (the list is the system font's: ASCII; the synopsis the reading font's)
-        out.append(record("BOOK", e["id"], _text.ascii_text(m["title"]), _text.ascii_text(m["author"]),
-                          m["year"] or "", m["minutes"], _text.ascii_text(m["source"] or ""), cover))
-        syn = [(x, t) for x, t, _o in wrap(book_text(m["synopsis"]), w)]
-        if len(syn) > lines:
-            syn = syn[:lines]
-            x, last = syn[-1]
-            syn[-1] = (x, fit(last, w - x, cut=True))
-        for x, s in syn:
-            out.append(record("S", x, s))
+def list_response(library, start, n):
+    """LIST|<works>, then W|id|title|author for n of them from start, by author and title (ASCII: the list is the
+    system font's)"""
+    works = library.ordered()
+    out = [record("LIST", len(works))]
+    for bid, b in works[start:start + n]:
+        out.append(record("W", bid, _text.ascii_text(b["title"]), _text.ascii_text(b["author"])))
     return "\n".join(out) + "\n"
 
 
-def page_response(shelf, bid, w, lines, page=None, pos=None, name_picture=None):
-    pages = shelf.pages(bid, w, lines)
+def info_response(library, bid, w, lines, name_picture=None):
+    """BOOK|id|title|author|year|minutes|source|cover, then S|x|line: the synopsis in the reading font, at most
+    lines of it (the last cut with an ellipsis)"""
+    got = library.work(bid)
+    if not got:
+        return record("ERR", "That book isn't in the library") + "\n"
+    m = got[1]
+    cover = name_picture(f"book:{bid}:cover") if m["cover"] and name_picture else ""
+    out = [record("BOOK", bid, _text.ascii_text(m["title"]), _text.ascii_text(m["author"]), m["year"] or "",
+                  m["minutes"], _text.ascii_text(m["source"] or ""), cover)]
+    syn = [(x, t) for x, t, _o in wrap(book_text(m["synopsis"]), w)]
+    if len(syn) > lines:
+        syn = syn[:lines]
+        x, last = syn[-1]
+        syn[-1] = (x, fit(last, w - x, cut=True))
+    for x, t in syn:
+        out.append(record("S", x, t))
+    return "\n".join(out) + "\n"
+
+
+def page_response(library, bid, w, lines, page=None, pos=None, name_picture=None):
+    pages = library.pages(bid, w, lines)
     if pages is None:
-        return record("ERR", "That book isn't on the shelf") + "\n"
+        return record("ERR", "That book isn't in the library") + "\n"
     if pos is not None:
         page = 1
         for i, (p, _c, _r) in enumerate(pages):

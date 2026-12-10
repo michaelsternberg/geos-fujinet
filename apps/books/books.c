@@ -1,5 +1,6 @@
 /*
- * FujiNet Books for GEOS, record 0 (books.h): the menus, the events, the colours, loading the screens' records
+ * FujiNet Books for GEOS, record 0 (books.h): the menus, the events, the colours, the shelf's file, loading the
+ * screens' records
  */
 
 #include <geos.h>
@@ -7,18 +8,23 @@
 #include <stdio.h>
 #include "fujinet.h"
 #include "ui.h"
-#include "prefs.h"
+#include "datafile.h"
 #include "books.h"
 #include "booksres.h"           /* grc65's OVERLAY_ADDR, OVERLAY_SIZE */
 
 struct window win = { 18, 194, 4, 315 };
 unsigned char want, pick;
-char url[200], row[80];
+char url[200], row[80], server[48];
 unsigned char (*screenKey)(char key);
 unsigned char (*screenClick)(void);
 unsigned bookId;
 char bookTitle[48];
 unsigned page, pages;
+unsigned long bookPos;
+unsigned char view, listOk;
+struct shelved shelf[SHELF_MAX];
+unsigned char shelved;
+void (*restVector)(void);
 
 static char progname[17];
 static unsigned char loaded, screen;
@@ -47,6 +53,63 @@ unsigned char split(char *line, char **f, unsigned char max)
 void book_font(void)
 {
     LoadCharSet((struct fontdesc *)FONT_AT);
+}
+
+unsigned char shelf_find(unsigned id)
+{
+    unsigned char i;
+    for (i = 0; i < shelved; ++i)
+        if (shelf[i].id == id)
+            return i;
+    return 0xff;
+}
+
+static void shelf_load(void)
+{
+    shelved = 0;
+    if (FindFile(SHELF_NAME) || ReadFile(&dirEntryBuf.n_block, (char *)shelf, sizeof(shelf)))
+        return;
+    shelved = (r7 - (unsigned)shelf) / sizeof(struct shelved);
+}
+
+void shelf_save(void)
+{
+    unsigned char err;
+    ui_status(&win, "Saving the shelf...");
+    err = save_data(SHELF_NAME, "Book Shelf  V1.0", 0, shelf, shelved * sizeof(struct shelved), HDR);
+    ui_status(&win, "");
+    if (err) {
+        sprintf(row, "Disk error %u", err);
+        ui_message("Can't save the shelf.", row);
+    }
+}
+
+/* the book read: its place kept on the shelf (written if it moved) */
+static void shelf_place(void)
+{
+    unsigned char i = shelf_find(bookId);
+    if (i == 0xff || !page || (shelf[i].page == page && shelf[i].pages == pages))
+        return;
+    shelf[i].page = page;
+    shelf[i].pages = pages;
+    shelf[i].pos = bookPos;
+    shelf_save();
+}
+
+/* GEOS's process 0: the rest timer (books.h). Once it runs out, stopped until rest_start again */
+static void rested(void);
+static struct process procs[2] = { { (unsigned)rested, 30 }, { 0, 0 } };
+
+static void rested(void)
+{
+    FreezeProcess(0);
+    if (restVector)
+        restVector();
+}
+
+void rest_start(void)
+{
+    RestartProcess(0);
 }
 
 /* a record of this program's file to memory */
@@ -85,13 +148,17 @@ static void go(void)
     while (want) {
         s = want;
         want = 0;
+        FreezeProcess(0);
+        restVector = 0;
+        if (screen == SCR_PAGE && s != SCR_PAGE)
+            shelf_place();
         if (!load(s))
             return;
         screen = s;
         screenKey = 0;
         screenClick = 0;
-        if (s == SCR_CATALOG)
-            catalog_open();
+        if (s == SCR_LIST)
+            list_open();
         else
             page_open();
     }
@@ -111,8 +178,10 @@ static void keyPress(void)
     char k = keyData;
     if (screenKey && screenKey(k))
         ;
-    else if (screen == SCR_PAGE && UI_KEY_BACK(k))
-        want = SCR_CATALOG;
+    else if (screen == SCR_PAGE && UI_KEY_BACK(k)) {
+        view = VIEW_SHELF;
+        want = SCR_LIST;
+    }
     go();
 }
 
@@ -124,6 +193,8 @@ static void menuInfo(void)
 
 static void menuQuit(void)
 {
+    if (screen == SCR_PAGE)
+        shelf_place();
     screen_colors(colours[0][0], colours[0][1]);
     EnterDeskTop();
 }
@@ -134,11 +205,22 @@ static void __fastcall__ menuColour(unsigned char n)   /* GEOS passes the item i
     screen_colors(colours[n][0], colours[n][1]);
 }
 
-static void menuShelf(void)
+static void menuView(unsigned char v)
 {
     GotoFirstMenu();
-    want = SCR_CATALOG;
+    view = v;
+    want = SCR_LIST;
     go();
+}
+
+static void menuShelf(void)
+{
+    menuView(VIEW_SHELF);
+}
+
+static void menuLibrary(void)
+{
+    menuView(VIEW_LIBRARY);
 }
 
 static struct menu geosMenu = {
@@ -147,9 +229,10 @@ static struct menu geosMenu = {
 };
 
 static struct menu fileMenu = {
-    { 0, 0, 0, 0 }, 2 | VERTICAL,
+    { 0, 0, 0, 0 }, 3 | VERTICAL,
     {
-        { "shelf", MENU_ACTION, menuShelf },
+        { "my shelf", MENU_ACTION, menuShelf },
+        { "visit the library", MENU_ACTION, menuLibrary },
         { "quit", MENU_ACTION, menuQuit },
     }
 };
@@ -178,9 +261,9 @@ void main(int argc, char *argv[])
     (void)argc;
     strncpy(progname, argv[0], sizeof(progname) - 1);
     ui_background();
-    prefs_load();
-    if (!read_record(SCR_FONT, FONT_AT, FONT_MAX))
+    if (!read_record(SCR_FONT, FONT_AT, FONT_MAX) || !load(REC_START))
         EnterDeskTop();
+    books_start();
     ui_menu(&mainMenu);
     if (!fn_present()) {
         fn_error = FN_NODRIVER;
@@ -189,7 +272,10 @@ void main(int argc, char *argv[])
     }
     otherPressVec = otherPress;
     keyVector = keyPress;
-    want = SCR_CATALOG;
+    InitProcesses(1, procs);
+    shelf_load();
+    view = shelved ? VIEW_SHELF : VIEW_LIBRARY;     /* nothing checked out yet: the library */
+    want = SCR_LIST;
     go();
     MainLoop();
 }

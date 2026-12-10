@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FujiNet Books: the shelf's works (server/books.toml) fetched from Project Gutenberg once, into the SQLite file
+"""FujiNet Books: the library's works (server/books.toml) fetched from Project Gutenberg once, into the SQLite file
 the server reads (server/books.db, or BOOKS_DB): each one's EPUB3 with its pictures and its catalogue record (RDF).
 Works already in the file are left as they are (--again: fetched again). A pause between works: PG asks robots
 not to crawl, and this is a handful of downloads, once.
@@ -58,11 +58,11 @@ def main():
         db.execute("INSERT OR REPLACE INTO books VALUES (?, ?, ?, datetime('now'))", (bid, epub, rdf))
         db.commit()
     db.close()
-    shelf = books.Shelf(a.toml, a.db)
+    library = books.Library(a.toml, a.db)
     for bid in ids:
-        got = shelf.work(bid)
+        got = library.work(bid)
         if not got:
-            print(f"{bid}: not on the shelf (books.toml) or not fetched")
+            print(f"{bid}: not in the library (books.toml) or not fetched")
             continue
         w, m = got
         chapters = sum(1 for b in w.blocks if b[0] == "H")

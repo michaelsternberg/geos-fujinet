@@ -1,7 +1,8 @@
-# FujiNet Books' shelf (server/geosnet/books.py): Project Gutenberg's works, in the order the app lists them.
+# FujiNet Books' library (server/geosnet/books.py): Project Gutenberg's works, listed by author, then title.
 # id: the ebook's number (gutenberg.org/ebooks/<id>). Fetched once into server/books.db by tools/books_fetch.py.
 # Optional overrides of what's read from the EPUB and PG's catalogue record:
-#   title, author, year (first published), source (the magazine: "Weird Tales, Apr 1929"),
+#   title, author, sort (the author as sorted: "Le Guin, Ursula K."; PG's "Last, First" otherwise),
+#   year (first published), source (the magazine: "Weird Tales, Apr 1929"),
 #   synopsis (PG's is machine-written and long: a sentence or two of your own reads better),
 #   cover (a JPEG in server/covers/, for a work whose EPUB has only PG's made-up cover)
 
