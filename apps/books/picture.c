@@ -8,8 +8,7 @@
  *
  * The screen's view is filled from the top a piece at a time, each drawn as it comes. A picture shorter than the
  * view is centred in it. Scrolling, the rows still in view are moved (the screen's memory, then GEOS's back buffer
- * for menus and dialogs to restore) and only the rows new to it are fetched, drawn over the old ones (nothing is
- * cleared: there's something to look at meanwhile). Down (=, SPACE) and up (-) half a view, T and B its top and bottom; a click in the view's
+ * for menus and dialogs to restore) and only the rows new to it are fetched, into a strip cleared for them. Down (=, SPACE) and up (-) half a view, T and B its top and bottom; a click in the view's
  * lower half down, in its upper half up (or back, when there's no more to see); ESC, RETURN or a click on the
  * header: back. BUF is the pieces' (the screen gone back to fetches its own again).
  */
@@ -116,6 +115,14 @@ static void move(int by)
         memmove(SCREEN_ROW(VIEW_TOP - by), SCREEN_ROW(VIEW_TOP), (VIEW_H + by) * 40);
 }
 
+/* the view's rows at to end, white */
+static void clear(unsigned at, unsigned end)
+{
+    SetPattern(0);
+    ui_rect(VIEW_TOP + at, VIEW_TOP + end - 1, 0, 319);
+    Rectangle();
+}
+
 static void imprint(void)
 {
     ui_rect(VIEW_TOP, 199, 0, 319);
@@ -137,12 +144,16 @@ static void scroll(int by)
     top = (unsigned)t;
     if (by > 0 && by < VIEW_H) {            /* down: the lower rows up, the new ones below them */
         move(by);
+        clear(VIEW_H - by, VIEW_H);
         fill(VIEW_H - by, VIEW_H);
     } else if (by < 0 && -by < VIEW_H) {    /* up: the upper rows down, the new ones above */
         move(by);
+        clear(0, -by);
         fill(0, -by);
-    } else
-        fill(0, VIEW_H);                    /* (a jump: all of it, over what was there) */
+    } else {                                /* (a jump: all of it) */
+        clear(0, VIEW_H);
+        fill(0, VIEW_H);
+    }
     imprint();
 }
 
@@ -181,8 +192,6 @@ void picture_open(void)
     listOk = 0;                             /* (BUF is the picture's) */
     top = total = 0;
     head();
-    SetPattern(0);
-    ui_rect(VIEW_TOP, 199, 0, 319);
-    Rectangle();
+    clear(0, VIEW_H);
     fill(0, VIEW_H);
 }
