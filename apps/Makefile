@@ -34,7 +34,7 @@ COMMON    = $(BUILD)/common.lib common/memset.s
 HEADERS   = $(wildcard common/*.h transport/$(PLATFORM)/*.h)
 CFLAGS    = -t $(TARGET) -O -I common -I transport/$(PLATFORM) -I $(ICONS) -DFN_SERVER='"$(FN_SERVER)"'
 
-all: $(foreach a,$(APPS),$(BUILD)/$(a).cvt) $(BUILD)/epson.cvt $(BUILD)/fonts.cvt
+all: $(foreach a,$(APPS),$(BUILD)/$(a).cvt) $(BUILD)/term.cvt $(BUILD)/reader.cvt $(BUILD)/epson.cvt $(BUILD)/fonts.cvt
 
 # the server the apps were built for: a change rebuilds them all (FN_SERVER is compiled in)
 $(BUILD)/fn_server: FORCE | $(BUILD)

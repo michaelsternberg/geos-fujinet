@@ -29,6 +29,10 @@ description = "Headlines from news sources in North America and Europe."
 category = "FujiNet"
 description = "Weather now and for 15 days from today, anywhere. Data: Open-Meteo.com."
 
+[package.reader]
+category = "FujiNet"
+description = "FujiNet Reader: blogs and podcasts' feeds, their posts read with pictures, printed too."
+
 [package.store]
 category = "FujiNet"
 description = "This program: installs, updates and deletes GEOS programs."

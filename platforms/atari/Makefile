@@ -10,8 +10,8 @@ FN_SERVER  ?= N:HTTP://localhost:8089
 PYTHON     ?= python3
 
 APPS_DIR   = ../../apps
-# in DESK TOP's order: DESK TOP and these 7 fill its first page
-APPS       = fconfig config wifi term headlines weather store
+# in DESK TOP's order: DESK TOP and the first 7 fill its first page
+APPS       = fconfig config wifi term headlines weather store reader
 APP_CVT    = $(foreach a,$(APPS),$(APPS_DIR)/build/atari/$(a).cvt) $(APPS_DIR)/build/atari/epson.cvt \
              $(APPS_DIR)/build/atari/fonts.cvt
 XEX        = $(GEOS_ATARI)/build/atari_130_bigsio/GEOS_BIGSIO.XEX

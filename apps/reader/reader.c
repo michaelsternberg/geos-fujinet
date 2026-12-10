@@ -54,12 +54,12 @@ const char *query(void)
 
 unsigned char refind(const char *id, const char *address)
 {
-    static char enc[200];
+    char *p = url + sprintf(url, "%s/v1/reader/find?url=", prefs.server);
+    unsigned room = url + sizeof(url) - p;
     int got;
-    url_encode(enc, address, sizeof(enc));
-    if (strlen(prefs.server) + strlen(enc) + 22 > sizeof(url) - 1)
+    url_encode(p, address, room);   /* (encoded in place: no buffer of its own) */
+    if (strlen(p) + 6 > room)       /* (cut short, maybe: too long for a request) */
         return 0;
-    sprintf(url, "%s/v1/reader/find?url=%s", prefs.server, enc);
     got = http_get(url, FIND_AT, 319);
     /* FEED|<id>|...: the same feed (its address hashes the same) */
     return got > 14 && !strncmp(FIND_AT, "FEED|", 5) && !strncmp(FIND_AT + 5, id, 8);
