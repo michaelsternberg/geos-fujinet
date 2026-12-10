@@ -91,7 +91,8 @@ def size_for(w, h, most_w, most_h, par=1000, most_bytes=None):
     """(width, height) in the screen's pixels: the image scaled the same both ways on a screen whose pixels are
     par/1000 as wide as high, as wide as most_w unless most_h or most_bytes (its bitmap's) is passed first; the
     width whole cards (8 pixels)"""
-    shown_h = h * 1000 / par             # the image's height in the screen's pixels at its width
+    shown_h = h * par / 1000             # the image's height in the screen's pixels at its width: a narrow pixel
+                                         # (par < 1000) is the taller, so fewer of them make the same height
     k = min(most_w / w, most_h / shown_h)
     pw = max(8, int(w * k) // 8 * 8)
     while True:

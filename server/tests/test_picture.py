@@ -100,7 +100,7 @@ class TestPicture(unittest.TestCase):
         # an NTSC Atari's pixels are 6/7 as wide as high: fewer lines for the same shape
         w, h = picture.size_for(1600, 400, 288, 140, par=857)
         self.assertEqual(w, 288)
-        self.assertAlmostEqual(h, 288 / 4 / 0.857, delta=1)
+        self.assertAlmostEqual(h, 288 / 4 * 0.857, delta=1)
         w, h = picture.size_for(300, 900, 288, 140)                              # tall: narrow, never stretched
         self.assertEqual(w % 8, 0)
         self.assertLessEqual(h, 140)
@@ -109,8 +109,8 @@ class TestPicture(unittest.TestCase):
     def test_size_fits_the_memory(self):
         w, h = picture.size_for(1600, 900, 288, 190, par=857, most_bytes=4800)
         self.assertLessEqual(w // 8 * h, 4800)
-        self.assertEqual(w, 240)                                                 # 16:9 on NTSC: 240 x 158
-        self.assertAlmostEqual(h, w * 9 / 16 / 0.857, delta=1)
+        self.assertEqual(w, 280)                                                 # 16:9 on NTSC: 280 x 135
+        self.assertAlmostEqual(h, w * 9 / 16 * 0.857, delta=1)
 
     def test_smaller_copies(self):
         npr = ("https://npr.brightspotcdn.com/dims3/default/strip/false/crop/8640x5760+0+0/resize/8640x5760!"
