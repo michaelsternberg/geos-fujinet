@@ -521,8 +521,10 @@ class Library:
         return None
 
     def brief(self, bid):
-        """{title, author, key} without reading the EPUB, or None: one not fetched (yet). The key sorts by the
-        author's last name ("Lovecraft, H. P.", or books.toml's sort =), then the title without its article"""
+        """{title, author, key} without laying out the EPUB, or None: one not fetched (yet). The key sorts by the
+        author's last name ("Lovecraft, H. P.", or books.toml's sort =), then the year first published (a series
+        read in the order it was written: books.toml's year = where the EPUB doesn't tell; none: after the
+        author's dated works), then the title without its article"""
         with self.lock:
             if bid in self.briefs:
                 return self.briefs[bid]
@@ -530,13 +532,14 @@ class Library:
         if not e or not os.path.exists(self.db_path):
             return None
         with sqlite3.connect(self.db_path) as db:
-            row = db.execute("SELECT rdf FROM books WHERE id = ?", (bid,)).fetchone()
+            row = db.execute("SELECT rdf, epub FROM books WHERE id = ?", (bid,)).fetchone()
         if not row:
             return None
         meta = read_rdf(row[0] or b"")
+        year = e.get("year") or (guess_source(epub_note(row[1]))[0] if row[1] else None)
         title = e.get("title") or title_case(meta["title"])
         author = e.get("author") or meta["author"]
-        key = ((e.get("sort") or meta["sort"] or author).lower(),
+        key = ((e.get("sort") or meta["sort"] or author).lower(), year or 9999,
                re.sub(r"^(the|a|an) ", "", title.lower()))
         b = {"title": title, "author": author, "key": key}
         with self.lock:
@@ -544,7 +547,7 @@ class Library:
         return b
 
     def ordered(self):
-        """[(id, brief)] of the works fetched, by author and title"""
+        """[(id, brief)] of the works fetched, by author, year and title"""
         got = [(e.get("id"), self.brief(e.get("id"))) for e in self.entries]
         return sorted(((bid, b) for bid, b in got if b), key=lambda x: x[1]["key"])
 
@@ -609,7 +612,7 @@ class Library:
 
 
 def list_response(library, start, n):
-    """LIST|<works>, then W|id|title|author for n of them from start, by author and title (ASCII: the list is the
+    """LIST|<works>, then W|id|title|author for n of them from start, by author, year and title (ASCII: the list is the
     system font's)"""
     works = library.ordered()
     out = [record("LIST", len(works))]

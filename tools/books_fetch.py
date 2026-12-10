@@ -70,6 +70,8 @@ def main():
         cover = "none (PG's made-up one)" if not m["cover"] else m["cover"][0]
         print(f"{bid}: {m['title']} / {m['author']} / {m['year'] or '?'} / {m['source'] or '-'} / "
               f"{w.words} words ({m['minutes']} min) / {chapters} chapters / {pics} pictures / cover: {cover}")
+        if not m["year"]:
+            print(f"    no year found: give it year = in books.toml (the library lists an author's works by year)")
 
 
 if __name__ == "__main__":

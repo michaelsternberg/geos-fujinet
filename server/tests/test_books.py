@@ -164,7 +164,7 @@ class TestLibrary(unittest.TestCase):
             f.write('[[book]]\nid = 1\nsynopsis = "' + "A tale told at length. " * 20 + '"\n'
                     '[[book]]\nid = 2\nyear = 1913\n[[book]]\nid = 3\n'
                     '[[book]]\nid = 4\ntitle = "The Zebra"\nauthor = "Ann Aardvark"\nsort = "Aardvark, Ann"\n'
-                    '[[book]]\nid = 5\ntitle = "A Beginning"\n')
+                    '[[book]]\nid = 5\ntitle = "A Beginning"\nyear = 1960\n')
         db = sqlite3.connect(os.path.join(d, "books.db"))
         db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, epub BLOB, rdf BLOB, fetched TEXT)")
         db.execute("INSERT INTO books VALUES (1, ?, ?, '')", (make_epub(), RDF))
@@ -180,10 +180,12 @@ class TestLibrary(unittest.TestCase):
 
     def test_list(self):
         lines = books.list_response(self.library, 0, 20).splitlines()
-        # by the author's last name, then the title without its article; 3 isn't fetched: left out
-        self.assertEqual(lines, ["LIST|4", "W|4|The Zebra|Ann Aardvark", "W|5|A Beginning|Anne Writer",
-                                 "W|1|The Story|Anne Writer", "W|2|The Story|Anne Writer"])
-        self.assertEqual(books.list_response(self.library, 3, 2).splitlines(), ["LIST|4", "W|2|The Story|Anne Writer"])
+        # by the author's last name, then the year (1's from the EPUB: 1959; 2's from books.toml: 1913; 5's
+        # 1960), then the title without its article; 3 isn't fetched: left out
+        self.assertEqual(lines, ["LIST|4", "W|4|The Zebra|Ann Aardvark", "W|2|The Story|Anne Writer",
+                                 "W|1|The Story|Anne Writer", "W|5|A Beginning|Anne Writer"])
+        self.assertEqual(books.list_response(self.library, 3, 2).splitlines(),
+                         ["LIST|4", "W|5|A Beginning|Anne Writer"])
 
     def test_info(self):
         named = []
