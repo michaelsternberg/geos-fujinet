@@ -7,7 +7,9 @@
  *       as fit the room. The server makes the picture once at its whole height and keeps it.
  *
  * The screen's view is filled from the top a piece at a time, each drawn as it comes. A picture shorter than the
- * view is centred in it. Down (=, SPACE) and up (-) half a view, T and B its top and bottom; a click in the view's
+ * view is centred in it. Scrolling, the rows still in view are moved (the screen's memory, then GEOS's back buffer
+ * for menus and dialogs to restore) and only the rows new to it are fetched, drawn over the old ones (nothing is
+ * cleared: there's something to look at meanwhile). Down (=, SPACE) and up (-) half a view, T and B its top and bottom; a click in the view's
  * lower half down, in its upper half up (or back, when there's no more to see); ESC, RETURN or a click on the
  * header: back. BUF is the pieces' (the screen gone back to fetches its own again).
  */
@@ -58,20 +60,17 @@ static void head(void)
     FrameRectangle(0xff);
 }
 
-/* the view from row top: its pieces fetched and drawn */
-static void fill(void)
+/* the view's rows at to end (from its top), the picture's from row top + at: its pieces fetched and drawn */
+static void fill(unsigned at, unsigned end)
 {
-    unsigned at = 0, base = VIEW_TOP, n, bytes;
+    unsigned base = VIEW_TOP, n, bytes;
     int got;
     char *nl;
     unsigned char hadTotal = total != 0;
 
-    SetPattern(0);
-    ui_rect(VIEW_TOP, 199, 0, 319);
-    Rectangle();
-    while (at < VIEW_H && (!total || top + at < total)) {
+    while (at < end && (!total || top + at < total)) {
         sprintf(url, "%s/v1/picture?id=%s&w=%u&h=%u&par=%u&max=%u&y=%u&rows=%u", server, picId, PIC_W, PIC_H,
-                PIXEL_ASPECT, BUF_SIZE - 1, top + at, VIEW_H - at);
+                PIXEL_ASPECT, BUF_SIZE - 1, top + at, end - at);
         got = http_get(url, BUF, BUF_SIZE);
         if (got < 0) {
             message(ui_fn_reason());
@@ -108,6 +107,21 @@ static void fill(void)
         head();                             /* (its hint: whether there's more to see) */
 }
 
+/* the view's rows moved up (by > 0) or down by rows, on the screen (GEOS's back buffer: imprint, after) */
+static void move(int by)
+{
+    if (by > 0)
+        memmove(SCREEN_ROW(VIEW_TOP), SCREEN_ROW(VIEW_TOP + by), (VIEW_H - by) * 40);
+    else
+        memmove(SCREEN_ROW(VIEW_TOP - by), SCREEN_ROW(VIEW_TOP), (VIEW_H + by) * 40);
+}
+
+static void imprint(void)
+{
+    ui_rect(VIEW_TOP, 199, 0, 319);
+    ImprintRectangle();
+}
+
 static void scroll(int by)
 {
     long t = (long)top + by;
@@ -117,10 +131,19 @@ static void scroll(int by)
         t = total - VIEW_H;
     if (t < 0)
         t = 0;
-    if ((unsigned)t != top) {
-        top = (unsigned)t;
-        fill();
-    }
+    by = (int)(t - top);
+    if (!by)
+        return;
+    top = (unsigned)t;
+    if (by > 0 && by < VIEW_H) {            /* down: the lower rows up, the new ones below them */
+        move(by);
+        fill(VIEW_H - by, VIEW_H);
+    } else if (by < 0 && -by < VIEW_H) {    /* up: the upper rows down, the new ones above */
+        move(by);
+        fill(0, -by);
+    } else
+        fill(0, VIEW_H);                    /* (a jump: all of it, over what was there) */
+    imprint();
 }
 
 static unsigned char key(char k)
@@ -142,6 +165,8 @@ static unsigned char key(char k)
 
 static unsigned char click(void)
 {
+    if (mouseYPos <= UI_MENU_H)             /* (the menus': one closed by a click there) */
+        return 0;
     if (mouseYPos < VIEW_TOP || total <= VIEW_H)
         want = picFrom;
     else
@@ -156,5 +181,8 @@ void picture_open(void)
     listOk = 0;                             /* (BUF is the picture's) */
     top = total = 0;
     head();
-    fill();
+    SetPattern(0);
+    ui_rect(VIEW_TOP, 199, 0, 319);
+    Rectangle();
+    fill(0, VIEW_H);
 }

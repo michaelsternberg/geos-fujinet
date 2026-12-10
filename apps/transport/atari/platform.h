@@ -20,6 +20,10 @@
    pixels on 240 lines, 6/7 as wide as high; PAL: 7.09MHz on 288 lines, a little wider than high */
 #define PIXEL_ASPECT ((*(volatile unsigned char *)0xD014 & 0x0E) ? 857 : 1040)
 
+/* the screen's row y in memory (geos-atari's front buffer at $A000: 40 bytes a row, one after another, from 56
+   bytes in), for moving rows of it at once; GEOS's back buffer (in extended memory) is ImprintRectangle's */
+#define SCREEN_ROW(y) ((char *)0xa038 + (unsigned)(y) * 40)
+
 /* and Headlines' and Weather's font for their language (font.c), at its end */
 #define FONT_RAM ((char *)0x7c00)
 #define FONT_RAM_SIZE 0x400
