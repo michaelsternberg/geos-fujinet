@@ -13,9 +13,9 @@
     GET /v1/reader/defaults, find?url=, counts?f=, items?id=, post?id=&key=      reader.py: the FujiNet Reader's
                                                     feeds (the user's own: fetched with safe_fetch)
     GET /v1/reader/printout?id=&key=&page=&w=80&h=94...  printout.py: a post printed with its pictures (bytes)
-    GET /v1/books/list?from=&n=, info?id=&w=&lines=, page?id=&p=|pos=&w=&lines=   books.py: FujiNet Books' library
-                                                    (books.toml), a work's details and its pages (their EPUBs in
-                                                    books.db, BOOKS_DB)
+    GET /v1/books/list?from=&n=, info?id=&w=&lines=, toc?id=&w=&lines=, page?id=&p=|pos=&w=&lines=   books.py:
+                                                    FujiNet Books' library (books.toml), a work's details, its
+                                                    contents and its pages (their EPUBs in books.db, BOOKS_DB)
     GET /v1/index?platform=atari                    packages.py (the platform's programs, packages/<platform>/)
     GET /v1/pkg/<file>.cvt?platform=atari           a package
 
@@ -252,6 +252,8 @@ class Service:
         if what == "list":
             return books.list_response(self.library, max(0, int(one("from", "0") or 0)),
                                        max(1, min(books.MAX_LIST, int(one("n", "20") or 20))))
+        if what == "toc":
+            return books.contents_response(self.library, int(one("id", "0") or 0), w, lines)
         if what == "info":
             return books.info_response(self.library, int(one("id", "0") or 0), w,
                                        min(lines, 8) if one("lines") else 4, pics)

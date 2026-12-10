@@ -421,9 +421,13 @@ def fit(t, w, cut=False):
     return t.rstrip(" ,.;:") + ell
 
 
-def layout(work, w, lines):
+_SECTION = re.compile(r"^(\d+|[IVXLC]+)\.?$")
+
+
+def layout(work, w, lines, marks=None):
     """the work as pages: [(pos, chapter, rows)], a row ("L", x, text, None) or ("I", x, caption, picture file),
-    which takes two rows (the second EMPTY); pos: the page's first character in the work's text"""
+    which takes two rows (the second EMPTY); pos: the page's first character in the work's text. marks: a list for
+    the contents' places, (pos, kind, title): "H" a chapter, "S" a numbered section ("1", "IV": a story's parts)"""
     pages = []
     rows, poss = [], []
     st = {"chapter": "", "page_chapter": ""}
@@ -465,13 +469,18 @@ def layout(work, w, lines):
         if kind == "H":
             if text_on_page:
                 new_page()
-            st["chapter"] = _text.field(t.replace(ITALICON, "").replace(PLAINTEXT, "").replace(BOLDON, ""), 40)
+            plain = t.replace(ITALICON, "").replace(PLAINTEXT, "").replace(BOLDON, "")
+            st["chapter"] = _text.field(plain, 40)
+            if marks is not None:
+                marks.append((pos, "H", plain))
             hl = centred(BOLDON + text)
             put(hl + [EMPTY], pos, keep=len(hl) + 1)
         elif kind == "h":
             hl = centred(BOLDON + text)
             put([EMPTY] + hl + [EMPTY], pos, keep=len(hl) + 4)      # and two lines of what follows
         elif kind == "C":
+            if marks is not None and _SECTION.match(t.strip()):
+                marks.append((pos, "S", t.strip().rstrip(".")))
             cl = centred(text)
             put([EMPTY] + cl + [EMPTY], pos, keep=len(cl) + 4)
         elif kind == "B":
@@ -579,7 +588,8 @@ class Library:
                 self.works.pop(next(iter(self.works)))
         return w, m
 
-    def pages(self, bid, w, lines):
+    def _laid(self, bid, w, lines):
+        """(pages, marks) for the layout, or None"""
         key = (bid, w, lines)
         with self.lock:
             if key in self.layouts:
@@ -587,12 +597,36 @@ class Library:
         got = self.work(bid)
         if not got:
             return None
-        pages = layout(got[0], w, lines)
+        marks = []
+        laid = (layout(got[0], w, lines, marks), marks)
         with self.lock:
-            self.layouts[key] = pages
+            self.layouts[key] = laid
             if len(self.layouts) > 60:
                 self.layouts.pop(next(iter(self.layouts)))
-        return pages
+        return laid
+
+    def pages(self, bid, w, lines):
+        laid = self._laid(bid, w, lines)
+        return laid[0] if laid else None
+
+    def contents(self, bid, w, lines):
+        """[(page, title)]: the chapters, each where it starts; a work of one chapter or none (a story), its
+        numbered sections ("Section 4") after it"""
+        laid = self._laid(bid, w, lines)
+        if not laid:
+            return None
+        pages, marks = laid
+        chapters = [m for m in marks if m[1] == "H"]
+        if len(chapters) <= 1:
+            chapters += [(p, "S", f"Section {t}") for p, k, t in marks if k == "S"]
+        out = []
+        for pos, _k, title in chapters:
+            page = 1
+            for i, (p, _c, _r) in enumerate(pages):
+                if p <= pos:
+                    page = i + 1
+            out.append((page, title))
+        return out
 
     def image(self, bid, which):
         """a picture's bytes: "cover" or a file in the EPUB"""
@@ -638,6 +672,18 @@ def info_response(library, bid, w, lines, name_picture=None):
         syn[-1] = (x, fit(last, w - x, cut=True))
     for x, t in syn:
         out.append(record("S", x, t))
+    return "\n".join(out) + "\n"
+
+
+def contents_response(library, bid, w, lines):
+    """TOC|<places>|<pages>, then CH|<page>|<title> each (ASCII: the list is the system font's), in order"""
+    got = library.contents(bid, w, lines)
+    if got is None:
+        return record("ERR", "That book isn't in the library") + "\n"
+    got = got[:MAX_LIST]
+    out = [record("TOC", len(got), len(library.pages(bid, w, lines)))]
+    for page, title in got:
+        out.append(record("CH", page, _text.field(_text.ascii_text(title), 48)))
     return "\n".join(out) + "\n"
 
 

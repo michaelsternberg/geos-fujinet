@@ -10,7 +10,8 @@
  *
  * The server laid the page out in the reading font for this screen: its lines are drawn as they are. The header:
  * the chapter, and the page of how many. Space, the right arrow (*), N or a click in the page's right half: the
- * next page; the left arrow (+), P or a click in its left half: the one before; ESC: the shelf. A picture is a
+ * next page; the left arrow (+), P or a click in its left half: the one before; C the contents (contents.c), G a
+ * page or a percent asked for; ESC: the shelf. A picture is a
  * button with its caption: a click on it or RETURN shows it (picture.c). The next page is fetched as soon as one
  * is shown (two in BUF), so that turning to it is at once; going back, the page that was shown is kept as the
  * next.
@@ -23,6 +24,7 @@
 #include "fujinet.h"
 #include "ui.h"
 #include "books.h"
+#include "askpage.h"
 
 #define HEAD_Y 26           /* the header's baseline */
 #define HEAD_LINE 29
@@ -133,28 +135,40 @@ static void ahead(void)
         nextNo = page + 1;
 }
 
-static void turn(signed char by)
+/* page n: the one fetched ahead already, or fetched now */
+static void to(unsigned n)
 {
     char *t;
-    unsigned n = page + by;
+    unsigned was = page;
 
-    if (!n || n > pages)
+    if (!n || n > pages || n == page)
         return;
-    if (by > 0 && nextNo == n) {
+    if (n == nextNo) {
         t = cur, cur = nxt, nxt = t;        /* fetched already */
         show(cur);
-    pause_start();
+        pause_start();
         ahead();
         return;
     }
     if (!fetch(n, nxt))
         return;
     t = cur, cur = nxt, nxt = t;
-    nextNo = by < 0 ? page : 0;             /* going back: the page that was shown is the next one */
+    nextNo = n + 1 == was ? was : 0;        /* a page back: the page that was shown is the next one */
     show(cur);
     pause_start();
     if (!nextNo)
         ahead();
+}
+
+static void turn(signed char by)
+{
+    to(page + by);
+}
+
+/* G and the book menu's "go to page": a page asked for (askpage.h) */
+void page_goto(void)
+{
+    to(ask_page());
 }
 
 /* the page's picture, on a screen of its own (SCR_PICTURE) */
@@ -184,6 +198,14 @@ static unsigned char key(char k)
         turn(-1);
         return 1;
     }
+    if (k == 'c' || k == 'C') {
+        want = SCR_CONTENTS;
+        return 1;
+    }
+    if (k == 'g' || k == 'G') {
+        page_goto();
+        return 1;
+    }
     return 0;
 }
 
@@ -203,6 +225,8 @@ static unsigned char click(void)
 
 void page_open(void)
 {
+    unsigned n;
+
     screenKey = key;
     screenClick = click;
     nextNo = 0;
@@ -212,7 +236,9 @@ void page_open(void)
     clear();
     UseSystemFont();
     ui_text("Getting the page...", HEAD_Y, TEXT_X);
-    if (!fetch(bookPos ? 0 : 1, cur)) {
+    n = jumpTo ? jumpTo : bookPos ? 0 : 1;  /* the contents' page, or where it was left */
+    jumpTo = 0;
+    if (!fetch(n, cur)) {
         want = SCR_LIST;
         return;
     }

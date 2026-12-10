@@ -21,6 +21,7 @@ unsigned bookId;
 char bookTitle[48];
 unsigned page, pages;
 unsigned long bookPos;
+unsigned jumpTo;
 unsigned char view, listOk, cameFrom, picFrom;
 char picId[12], picCaption[48];
 struct shelved shelf[SHELF_MAX];
@@ -190,8 +191,10 @@ static void go(void)
             list_open();
         else if (s == SCR_PAGE)
             page_open();
-        else
+        else if (s == SCR_PICTURE)
             picture_open();
+        else
+            contents_open();
     }
 }
 
@@ -259,6 +262,29 @@ static void __fastcall__ menuColour(unsigned char n)   /* GEOS passes the item i
     screen_colors(c[0], c[1]);
 }
 
+/* the book menu: only while a book's open (its page or its contents) */
+static void menuContents(void)
+{
+    GotoFirstMenu();
+    if (screen == SCR_PAGE)
+        want = SCR_CONTENTS;
+    else if (screen != SCR_CONTENTS)
+        ui_message("Open a book on your shelf first.", "");
+    go();
+}
+
+static void menuGoto(void)
+{
+    GotoFirstMenu();
+    if (screen == SCR_PAGE)
+        page_goto();
+    else if (screen == SCR_CONTENTS)
+        contents_goto();
+    else
+        ui_message("Open a book on your shelf first.", "");
+    go();
+}
+
 static void menuView(unsigned char v)
 {
     GotoFirstMenu();
@@ -303,16 +329,25 @@ static struct menu colourMenu = {
     }
 };
 
+static struct menu bookMenu = {
+    { 0, 0, 0, 0 }, 2 | VERTICAL,
+    {
+        { "contents", MENU_ACTION, menuContents },
+        { "go to page", MENU_ACTION, menuGoto },
+    }
+};
+
 static struct menu helpMenu = {
     { 0, 0, 0, 0 }, 1 | VERTICAL,
     { { "keys", MENU_ACTION, menuHelp } }
 };
 
 static struct menu mainMenu = {
-    { 0, UI_MENU_H - 1, 0, 0 }, 4 | HORIZONTAL,
+    { 0, UI_MENU_H - 1, 0, 0 }, 5 | HORIZONTAL,
     {
         { "geos", SUB_MENU, &geosMenu },
         { "file", SUB_MENU, &fileMenu },
+        { "book", SUB_MENU, &bookMenu },
         { "colours", SUB_MENU, &colourMenu },
         { "help", SUB_MENU, &helpMenu },
     }

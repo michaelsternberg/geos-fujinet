@@ -11,7 +11,8 @@
  *   record 4  start.c: what's done once as the program starts (the settings: the server's address)
  *   record 5  help.c: the keys, a dialog over the screen (whose record is loaded again after it)
  *   record 6  picture.c: a picture (a page's, or a work's cover) as wide as the screen, panned up and down
- * Records 1, 2, 4, 5 and 6 take turns in the overlay area (books.grc's overlaysize, below $6200). Only record 0 loads a
+ *   record 7  contents.c: the book's chapters and their pages; going to one, or to a page asked for
+ * Records 1, 2 and 4 to 7 take turns in the overlay area (books.grc's overlaysize, below $6200). Only record 0 loads a
  * record: a screen that wants another sets `want` and returns, and record 0 loads it after the event (the
  * Reader's way, apps/reader/reader.h).
  *
@@ -53,6 +54,7 @@
 #define REC_START 4
 #define REC_HELP 5
 #define SCR_PICTURE 6
+#define SCR_CONTENTS 7
 
 /* the page's text: TEXT_W pixels from TEXT_X, LINES lines STEP apart, the first baseline TEXT_Y (the server lays
    them out for these: w=, lines=) */
@@ -75,6 +77,7 @@ extern unsigned char (*screenClick)(void);
 extern unsigned bookId;
 extern char bookTitle[48];
 extern unsigned page, pages;
+extern unsigned jumpTo;                 /* the page the page screen opens at (the contents'), 0: where it was left */
 extern unsigned long bookPos;
 extern unsigned char view;              /* SCR_LIST's list: VIEW_SHELF or VIEW_LIBRARY */
 extern unsigned char pick;              /* the list's row picked */
@@ -116,6 +119,10 @@ void __fastcall__ screen_colors(unsigned char bg, unsigned char fg);    /* color
 void list_open(void);
 void page_open(void);
 void picture_open(void);
+void contents_open(void);
+/* the book menu's "go to page", in the screen's record (page.c's or contents.c's): only while it's loaded */
+void page_goto(void);
+void contents_goto(void);
 void books_start(void);
 void help_run(void);
 

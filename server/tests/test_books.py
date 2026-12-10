@@ -217,6 +217,27 @@ class TestLibrary(unittest.TestCase):
         self.assertEqual(len(pic), 1)
         self.assertTrue(pic[0].startswith("I|pp|") and pic[0].endswith("|A caption|A caption"))
 
+    def test_contents(self):
+        lines = books.contents_response(self.library, 1, 300, 13).splitlines()
+        head = lines[0].split("|")
+        self.assertEqual(head[:2], ["TOC", "3"])
+        self.assertEqual([r.split("|")[2] for r in lines[1:]], ["THE STORY", "CHAPTER 1", "CHAPTER 2"])
+        # each on the page with its heading (a chapter starts a page, unless that page has only headings so far)
+        pages = self.library.pages(1, 300, 13)
+        for r in lines[1:]:
+            n, title = int(r.split("|")[1]), r.split("|")[2]
+            self.assertIn(books.BOLDON + title, [row[2] for row in pages[n - 1][2]])
+        self.assertIn("ERR", books.contents_response(self.library, 3, 300, 13))
+
+    def test_sections(self):
+        """a story without chapters: its numbered sections"""
+        w = books.Work([("H", "A Story", None), ("C", "1", None), ("T", "Words. " * 400, None),
+                        ("C", "II.", None), ("T", "More words. " * 400, None)], None, 2000, "")
+        marks = []
+        pages = books.layout(w, 300, 13, marks)
+        self.assertEqual([(k, t) for _p, k, t in marks], [("H", "A Story"), ("S", "1"), ("S", "II")])
+        self.assertGreater(len(pages), 4)
+
     def test_image(self):
         self.assertEqual(self.library.image(1, "cover"), b"JPEGDATA")
         self.assertEqual(self.library.image(1, "OEBPS/pic.jpg"), b"PICDATA")
