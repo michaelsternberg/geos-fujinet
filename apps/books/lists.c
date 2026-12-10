@@ -4,17 +4,18 @@
  *
  *   GET <server>/v1/books/list?from=0&n=128
  *       LIST|<works>, then W|id|title|author each, by author and title (the system font's: ASCII)
- *   GET <server>/v1/books/info?id=<id>&w=300&lines=4
+ *   GET <server>/v1/books/info?id=<id>&w=300&lines=5&font=system
  *       BOOK|id|title|author|year|minutes|source|cover, then S|x|line: the synopsis, laid out by the server in the
- *       reading font (up to 4 lines, drawn as they come)
+ *       system font (up to 5 lines, drawn as they come: ASCII, as the rest of the screen)
  *
  * Both lists are the library's, fetched once (until a book's pages take BUF): the shelf shows the works on it, in
  * the same order. Moving the highlight shows the title and author at once; the rest of the details is asked for
  * once the highlight rests (rest_start), so that the arrows go through the list without waiting on the network.
  *
- * The buttons along the bottom: the shelf's Read, Take off, Cover and Library; the library's Add to shelf (Read,
- * if it's there already), Cover and My shelf. Keys: RETURN or a double click reads (the library: adds), A adds,
- * DEL takes off, C the cover (picture.c), L the library, S or ESC the shelf.
+ * The buttons along the bottom, each key's letter underlined: the shelf's Open, Return book, Cover and Library;
+ * the library's Add to shelf (Open, if it's there already), Cover and My shelf. Keys: O, RETURN or a double click
+ * opens (the library: adds), A adds, B or DEL returns the book to the library (asked first: its place is lost),
+ * C the cover (picture.c), L the library, S or ESC the shelf.
  */
 
 #include <geos.h>
@@ -25,11 +26,12 @@
 #include "ui.h"
 #include "books.h"
 
-#define SYN_LINES 4
+#define SYN_LINES 5         /* the synopsis: in the system font, as the rest of the screen (the server's wrapped it
+                               for it: font=system) */
 #define SYN_W 300
 #define DETAIL_TOP 104
-#define SYN_Y 138           /* the synopsis' first baseline */
-#define SYN_STEP 12
+#define SYN_Y 136           /* its first baseline */
+#define SYN_STEP 10
 #define COL_AUTHOR 190      /* the list's columns: (a mark: on the shelf,) title, author (, how far read) */
 #define COL_READ 274
 #define BAR_TOP (194 - 12)  /* the buttons and a message: win.bot - 12 */
@@ -41,7 +43,8 @@ static unsigned char nworks, nshown, toBook;
 static unsigned char shown[WORKS_MAX];  /* the list's rows: works (WORKS) */
 static unsigned infoId;                 /* the work in INFO, 0: none */
 static char *info[8], *syn[SYN_LINES];
-static const char *btn[BTN_MAX];
+static const char *btn[BTN_MAX];       /* the buttons: their labels (the key's letter underlined), their actions */
+static char act[BTN_MAX];
 static unsigned btnX[BTN_MAX + 1];
 static unsigned char nbtn;
 
@@ -112,19 +115,27 @@ static void buttons(void)
     unsigned char i;
 
     nbtn = 0;
+    if (nshown) {
+        if (view == VIEW_SHELF || (list.sel != 0xff && onShelf(list.sel) != 0xff)) {
+            act[nbtn] = 'O';
+            btn[nbtn++] = CULINEON "O" CULINEOFF "pen";
+        } else {
+            act[nbtn] = 'A';
+            btn[nbtn++] = CULINEON "A" CULINEOFF "dd to shelf";
+        }
+        if (view == VIEW_SHELF) {
+            act[nbtn] = 'B';
+            btn[nbtn++] = "Return " CULINEON "b" CULINEOFF "ook";
+        }
+        act[nbtn] = 'C';
+        btn[nbtn++] = CULINEON "C" CULINEOFF "over";
+    }
     if (view == VIEW_SHELF) {
-        if (nshown) {
-            btn[nbtn++] = "Read";
-            btn[nbtn++] = "Take off";
-            btn[nbtn++] = "Cover";
-        }
-        btn[nbtn++] = "Library";
+        act[nbtn] = 'L';
+        btn[nbtn++] = CULINEON "L" CULINEOFF "ibrary";
     } else {
-        if (nshown) {
-            btn[nbtn++] = list.sel != 0xff && onShelf(list.sel) != 0xff ? "Read" : "Add to shelf";
-            btn[nbtn++] = "Cover";
-        }
-        btn[nbtn++] = "My shelf";
+        act[nbtn] = 'S';
+        btn[nbtn++] = "My " CULINEON "s" CULINEOFF "helf";
     }
     SetPattern(0);
     ui_rect(BAR_TOP, win.bot - 1, win.left + 1, win.right - 1);
@@ -180,12 +191,10 @@ static void details(unsigned char n)
     if (*info[6])
         sprintf(row + strlen(row), "  -  %s", info[6]);
     ui_text_fit(row, DETAIL_TOP + 21, TEXT_X, SYN_W);
-    book_font();
     for (i = 0; i < SYN_LINES && syn[i]; ++i) {
         t = strchr(syn[i], '|');
-        PutString(t ? t + 1 : syn[i], SYN_Y + i * SYN_STEP, TEXT_X + atoi(syn[i]));
+        ui_text(t ? t + 1 : syn[i], SYN_Y + i * SYN_STEP, TEXT_X + atoi(syn[i]));
     }
-    UseSystemFont();
 }
 
 /* the highlight rested: the picked work's details from the server */
@@ -200,7 +209,7 @@ static void rested(void)
     id = workId(list.sel);
     if (id == infoId)
         return;
-    sprintf(url, "%s/v1/books/info?id=%u&w=%u&lines=%u&font=%s", server, id, SYN_W, SYN_LINES, fontArg);
+    sprintf(url, "%s/v1/books/info?id=%u&w=%u&lines=%u&font=system", server, id, SYN_W, SYN_LINES);
     if (http_get(url, INFO, INFO_MAX) < 0) {
         say("Can't get its details.");
         return;
@@ -234,7 +243,7 @@ static void picked(unsigned char n)
         return;
     pick = n;
     if (view == VIEW_LIBRARY)
-        buttons();                          /* (Add to shelf or Read) */
+        buttons();                          /* (Add to shelf or Open) */
     details(n);
 }
 
@@ -293,7 +302,7 @@ static void add(unsigned char n)
         return;
     }
     if (shelved >= SHELF_MAX) {
-        say("The shelf is full: take a book off it first.");
+        say("The shelf is full: return a book first.");
         return;
     }
     shelf[shelved].id = workId(n);
@@ -306,12 +315,17 @@ static void add(unsigned char n)
     say("It's on your shelf now.");
 }
 
-static void takeOff(unsigned char n)
+/* the book returned to the library: off the shelf, its place forgotten (asked first) */
+static void giveBack(unsigned char n)
 {
     unsigned char s = onShelf(n);
     if (s == 0xff)
         return;
-    if (DlgBoxYesNo("Take this book off your shelf?", workTitle(n)) == YES) {
+    if (shelf[s].page)
+        sprintf(row, "You'll lose your place: page %u of %u.", shelf[s].page, shelf[s].pages);
+    else
+        strcpy(row, workTitle(n));
+    if (DlgBoxYesNo("Return this book to the library?", row) == YES) {
         shelf[s] = shelf[--shelved];
         shelf_save();
         if (pick && pick >= nshown - 1)
@@ -358,20 +372,19 @@ static void toView(unsigned char v)
     }
 }
 
-static void action(unsigned char b)
+static void action(char a)
 {
-    const char *s = btn[b];
-    if (*s == 'L')
+    if (a == 'L')
         toView(VIEW_LIBRARY);
-    else if (*s == 'M')
+    else if (a == 'S')
         toView(VIEW_SHELF);
     else if (list.sel != 0xff) {
-        if (*s == 'R')
+        if (a == 'O')
             readBook(list.sel);
-        else if (*s == 'C')
+        else if (a == 'C')
             cover(list.sel);
-        else if (*s == 'T')
-            takeOff(list.sel);
+        else if (a == 'B')
+            giveBack(list.sel);
         else
             add(list.sel);
     }
@@ -381,18 +394,16 @@ static unsigned char key(char k)
 {
     if (ui_list_key(&list, k))
         return 1;
-    if (k == 'l' || k == 'L')
-        toView(VIEW_LIBRARY);
-    else if (k == 's' || k == 'S' || UI_KEY_BACK(k))
-        toView(VIEW_SHELF);
-    else if ((k == 'a' || k == 'A') && view == VIEW_LIBRARY && list.sel != 0xff)
-        add(list.sel);
-    else if ((k == 'c' || k == 'C') && list.sel != 0xff)
-        cover(list.sel);
-    else if ((k == KEY_DELETE || k == 8) && view == VIEW_SHELF && list.sel != 0xff)
-        takeOff(list.sel);
-    else
+    if (k >= 'a' && k <= 'z')
+        k -= 'a' - 'A';
+    if (k == KEY_DELETE || k == 8)
+        k = 'B';
+    if (UI_KEY_BACK(k))
+        k = 'S';
+    if ((k == 'A' && view != VIEW_LIBRARY) || (k == 'B' && view != VIEW_SHELF)
+        || !strchr("OABCLS", k))
         return 0;
+    action(k);
     return 1;
 }
 
@@ -402,7 +413,7 @@ static unsigned char click(void)
     if (mouseYPos >= BAR_TOP) {
         for (i = 0; i < nbtn; ++i)
             if (mouseXPos >= btnX[i] && mouseXPos < btnX[i + 1] - 6) {
-                action(i);
+                action(act[i]);
                 return 1;
             }
         return 0;

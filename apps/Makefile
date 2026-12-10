@@ -205,7 +205,7 @@ bookfont: ../tools/mkbookfont.py
 	$(PYTHON) ../tools/mkfont.py $(GEOS_ATARI)/kernal/bswfont/bswfont.s --widths ../server/geosnet/sysfont.json
 books: $(BUILD)/books.cvt
 $(BUILD)/books.cvt: books/books.c books/books.h books/books.grc books/books.cfg books/bookfont.h books/colors.s \
-                    books/askpage.h books/fontload.h books/sansfont.h \
+                    books/askpage.h books/sansfont.h \
                     $(BOOKS_REC1) $(BOOKS_REC2) $(BOOKS_REC3) $(BOOKS_REC4) $(BOOKS_REC5) $(BOOKS_REC6) \
                     $(BOOKS_REC7) $(BOOKS_REC8) $(BOOKS_REC9) $(BOOKS_REC10) $(ICONS)/books.raw $(ICONS)/prefs_icon.h \
                     $(COMMON) $(TRANSPORT) $(HEADERS) $(BUILD)/fn_server | $(BUILD)

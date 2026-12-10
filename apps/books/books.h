@@ -13,7 +13,7 @@
  *   record 6  picture.c: a picture (a page's, or a work's cover) as wide as the screen, panned up and down
  *   record 7  contents.c: the book's chapters and their pages; going to one, or to a page asked for
  *   record 8  marks.c: the book's bookmarks (the "Book Marks" file), going to one, marking the page
- *   record 9  options.c: the options (the reading font, the colours), kept in the "Books Prefs" file
+ *   record 9  options.c: the options menu's choices (the reading font, the colours), kept in "Books Prefs"
  *   record 10 sansfont.c: the sans serif reading font (Lucida Sans: tools/mkbookfont.py), data only
  * Records 1, 2 and 4 to 9 take turns in the overlay area (books.grc's overlaysize, below $6200). Only record 0 loads a
  * record: a screen that wants another sets `want` and returns, and record 0 loads it after the event (the
@@ -59,26 +59,31 @@
 #define SCR_PICTURE 6
 #define SCR_CONTENTS 7
 #define SCR_MARKS 8
-#define SCR_OPTIONS 9
+#define REC_OPTIONS 9
 #define REC_SANS 10
 
-/* the options, the "Books Prefs" file: read as the program starts, written when one changes */
-#define FONT_BOOK 0         /* New Century Schoolbook (record 3) */
-#define FONT_SANS 1         /* sans serif (record 10) */
-#define FONT_SYSTEM 2       /* GEOS's own, with the language's letters (FujiNet Fonts' record, if it's on the disk) */
+/* the options, the "Books Prefs" file: read as the program starts, written when one changes (version: another
+   file's, or an older layout's, is left alone and the defaults used) */
+#define FONT_SYSTEM 0       /* GEOS's own, with the language's letters (FujiNet Fonts' record, if it's on the disk) */
+#define FONT_SERIF 1        /* New Century Schoolbook (record 3) */
+#define FONT_SANS 2         /* sans serif (record 10) */
+#define OPTIONS_VERSION 2
 struct options {
-    unsigned char font, tint, dark;
+    unsigned char version, font, tint, dark;
 };
 extern struct options opts;
 extern char progname[17];
 extern char lang[3];                    /* FujiNet Prefs' language */
 extern unsigned char langNo;            /* its record in FujiNet Fonts, 0xff: none */
-/* the reading font's (fontload.h): its lines on the page, their step, its baseline; drawn in the system font
+/* the reading font's (options.c): its lines on the page, their step, its baseline; drawn in the system font
    (fontPlain: FujiNet Fonts isn't on the disk); the server's name for it ("book", "sans", "system&lang=de") */
 extern unsigned char textLines, textStep, textBase, fontPlain;
 extern char fontArg[16];
-void colours_set(void);                 /* opts' colours on the screen */
-void options_save(void);
+extern struct menu optionMenu;
+/* record 9's: the options read (or the defaults) and used, as the program starts; the options menu's item n chosen
+   (1: the font changed) */
+void options_start(void);
+unsigned char option_pick(unsigned char n);
 
 /* the page's text: TEXT_W pixels from TEXT_X, LINES lines STEP apart, the first baseline TEXT_Y (the server lays
    them out for these and the font: w=, lines=, font=) */
@@ -146,7 +151,6 @@ void page_open(void);
 void picture_open(void);
 void contents_open(void);
 void marks_open(void);
-void options_open(void);
 /* the book menu's "go to page", in the screen's record (page.c's, contents.c's or marks.c's): while it's loaded */
 void page_goto(void);
 void contents_goto(void);

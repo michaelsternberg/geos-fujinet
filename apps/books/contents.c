@@ -5,8 +5,8 @@
  *   GET <server>/v1/books/toc?id=<id>&w=300&lines=13
  *       TOC|<places>|<pages>, then CH|<page>|<title> each, in order (the pages of the reading screen's layout)
  *
- * The chapter being read is picked as it opens. RETURN, a double click or "Go there": its first page; G or "Go to
- * page": a page or a percent asked for (askpage.h); ESC or "Back": the page that was being read.
+ * The chapter being read is picked as it opens. J, RETURN, a double click or "Jump to chapter": its first page; G
+ * or "Go to page": a page or a percent asked for (askpage.h); B, ESC or "Back": the page that was being read.
  */
 
 #include <geos.h>
@@ -28,7 +28,9 @@ static unsigned char n;
 static char *title[TOC_MAX];
 static unsigned at[TOC_MAX];
 static char *f[3];
-static const char *const btn[BTN_N] = { "Go there", "Go to page", "Back" };
+static const char *const btn[BTN_N] = {     /* (the key's letter underlined) */
+    CULINEON "J" CULINEOFF "ump to chapter", CULINEON "G" CULINEOFF "o to page", CULINEON "B" CULINEOFF "ack"
+};
 static unsigned btnX[BTN_N + 1];
 
 static void drawRow(unsigned char i, unsigned char y, unsigned left, unsigned right)
@@ -55,7 +57,7 @@ static void buttons(void)
         x += w + 6;
     }
     btnX[BTN_N] = x;
-    sprintf(row, "Reading page %u of %u", page, pages);
+    sprintf(row, "Page %u of %u", page, pages);
     ui_text(row, win.bot - 5, win.right - 4 - ui_width(row));
 }
 
@@ -93,9 +95,11 @@ static unsigned char key(char k)
 {
     if (ui_list_key(&list, k))
         return 1;
-    if (k == 'g' || k == 'G')
+    if (k == 'j' || k == 'J')
+        opened(list.sel);
+    else if (k == 'g' || k == 'G')
         contents_goto();
-    else if (UI_KEY_BACK(k))
+    else if (k == 'b' || k == 'B' || UI_KEY_BACK(k))
         want = SCR_PAGE;
     else
         return 0;

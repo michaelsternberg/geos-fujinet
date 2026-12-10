@@ -30,14 +30,14 @@ static const dlgBoxStr keys = {
     DB_TXTSTR(KX, LN(7) + 3, CBOLDON "Your shelf and the library"),
     DB_TXTSTR(KX, LN(8) + 3, CPLAINTEXT "CTRL up, down"),
     DB_TXTSTR(MX, LN(8) + 3, "choose a book"),
-    DB_TXTSTR(KX, LN(9) + 3, "RETURN"),
-    DB_TXTSTR(MX, LN(9) + 3, "read it (the library: add it)"),
-    DB_TXTSTR(KX, LN(10) + 3, "A;  DEL"),
-    DB_TXTSTR(MX, LN(10) + 3, "add it to your shelf;  take it off"),
+    DB_TXTSTR(KX, LN(9) + 3, "O, RETURN"),
+    DB_TXTSTR(MX, LN(9) + 3, "open it (the library: add it)"),
+    DB_TXTSTR(KX, LN(10) + 3, "A;  B, DEL"),
+    DB_TXTSTR(MX, LN(10) + 3, "add it to your shelf;  return it"),
     DB_TXTSTR(KX, LN(11) + 3, "C;  L;  S, ESC"),
     DB_TXTSTR(MX, LN(11) + 3, "its cover;  the library;  your shelf"),
     DB_TXTSTR(KX, LN(12) + 6, CBOLDON "A picture" CPLAINTEXT "   - =: up, down;  T, B;  ESC: back"),
-    DB_TXTSTR(KX, LN(13) + 6, "Bookmarks: M, DEL, RETURN"),  /* (left of OK) */
+    DB_TXTSTR(KX, LN(13) + 6, "Contents, bookmarks: J, M, D, B"),  /* (left of OK) */
     DB_ICON(OK, 28, 158),
     DB_END
 };

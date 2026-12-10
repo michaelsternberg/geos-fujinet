@@ -8,10 +8,10 @@
  *   GET <server>/v1/books/marks?id=<id>&at=<pos>,<pos>...&w=300&lines=13
  *       MARKS|<n>|<pages>, then M|<pos>|<page>|<chapter>|<the page's first words> each, in the order asked
  *
- * The list is the book's marks in the book's order: the chapter and first words, the page on the right. RETURN, a
- * double click or "Go there": that page; M or "Mark this page": the page being read marked (M on the page comes
- * here to do it, markAdd); DEL or "Remove": the mark picked taken away; G: a page or a percent (askpage.h); ESC or
- * "Back": the page being read.
+ * The list is the book's marks in the book's order: the chapter and first words, the page on the right. J, RETURN,
+ * a double click or "Jump to mark": that page; M or "Mark this page": the page being read marked (M on the page
+ * comes here to do it, markAdd); D, DEL or "Delete": the mark picked taken away; G: a page or a percent
+ * (askpage.h); B, ESC or "Back": the page being read (B there opens this screen: B goes back and forth).
  */
 
 #include <geos.h>
@@ -46,7 +46,10 @@ static unsigned char which[BOOK_MARKS];         /* each one's in MARKS, in the b
 static unsigned at[BOOK_MARKS];                 /* its page */
 static char *chapter[BOOK_MARKS], *words[BOOK_MARKS];
 static char *f[5];
-static const char *const btn[BTN_N] = { "Go there", "Mark this page", "Remove", "Back" };
+static const char *const btn[BTN_N] = {     /* (the key's letter underlined) */
+    CULINEON "J" CULINEOFF "ump to mark", CULINEON "M" CULINEOFF "ark this page", CULINEON "D" CULINEOFF "elete",
+    CULINEON "B" CULINEOFF "ack"
+};
 static unsigned btnX[BTN_N + 1];
 
 static void drawRow(unsigned char i, unsigned char y, unsigned left, unsigned right)
@@ -252,13 +255,15 @@ static unsigned char key(char k)
 {
     if (ui_list_key(&list, k))
         return 1;
-    if (k == 'm' || k == 'M')
+    if (k == 'j' || k == 'J')
+        goThere(list.sel);
+    else if (k == 'm' || k == 'M')
         mark();
-    else if (k == KEY_DELETE || k == 8)
+    else if (k == 'd' || k == 'D' || k == KEY_DELETE || k == 8)
         removeMark();
     else if (k == 'g' || k == 'G')
         marks_goto();
-    else if (UI_KEY_BACK(k))
+    else if (k == 'b' || k == 'B' || UI_KEY_BACK(k))
         want = SCR_PAGE;
     else
         return 0;
