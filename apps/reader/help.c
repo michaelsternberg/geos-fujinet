@@ -37,6 +37,8 @@ static const dlgBoxStr keys = {
     DB_TXTSTR(MX, LN(11) + 4, "back to the feeds (the posts' list)"),
     DB_TXTSTR(KX, LN(12) + 4, "R"),
     DB_TXTSTR(MX, LN(12) + 4, "the feeds' new posts counted again"),
+    DB_TXTSTR(KX, LN(13) + 4, "OPTION up, down"),
+    DB_TXTSTR(MX, LN(13) + 4, "move the feed"),  /* (left of OK) */
     DB_ICON(OK, 28, 158),
     DB_END
 };

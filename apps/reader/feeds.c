@@ -10,7 +10,7 @@
  *
  * The feeds menu (record 0's, through feedAction): a feed added by a site's or a feed's address (/v1/reader/find:
  * FEED|<id>|<name>|<address>|<language>, a line each feed found there, a yes or no asked for each), the selected
- * one renamed or removed.
+ * one renamed or removed. OPTION+up and OPTION+down move the highlighted feed (saved each time).
  */
 
 #include <geos.h>
@@ -30,8 +30,14 @@
 #define PER_ASK 9               /* feeds a counts request (FujiNet's 256 characters) */
 
 static const char fname[] = "Reader Feeds";
-static char *fid[MAXFEEDS], *fkey[MAXFEEDS], *flang[MAXFEEDS], *fname_[MAXFEEDS], *furl[MAXFEEDS],
-    *fplace[MAXFEEDS];
+/* the feeds' fields, a list each, in the file's order (one table: filled, and a feed moved, in a loop) */
+static char *fl[6][MAXFEEDS];
+#define fid fl[0]
+#define fkey fl[1]
+#define flang fl[2]
+#define fname_ fl[3]
+#define furl fl[4]
+#define fplace fl[5]
 static unsigned char nfeeds;
 static unsigned fileLen;
 /* the counts, kept from one visit to the next: in record 0's memory (BSS), not this record's (OVBSS1) */
@@ -43,23 +49,38 @@ static char newest[MAXFEEDS][7];
 /* the file's header block while it's written: the end of BUF (FIND_AT, refind's, not in use then) */
 #define hdr (*(struct fileheader *)FIND_AT)
 
-/* the feeds menu's: a feed to add at the end (find's fields: add()), and one to leave out (0xff: none) */
-static char **added, t[41], place[20];
+/* the feeds menu's: a feed's name (asked for), and one to leave out (0xff: none) */
+static char t[41], place[20];
 static unsigned char removed = 0xff;
 
 static unsigned char save(void)
 {
-    char *out = BUF + fileLen + 1, *p = out;
-    unsigned char i;
+    char *out = BUF + fileLen + 1, *p = out, **q;
+    unsigned char i, j;
     for (i = 0; i < nfeeds; ++i)
-        if (i != removed)
-            p += sprintf(p, "%s|%s|%s|%s|%s|%s\r", fid[i], fkey[i], flang[i], fname_[i], furl[i], fplace[i]);
-    if (added)      /* FEED|<id>|<name>|<address>|<language>: named t */
-        p += sprintf(p, "%s||%s|%s|%s|\r", added[1], added[4], t, added[3]);
+        if (i != removed) {
+            for (q = &fl[0][i], j = 6; j; --j, q += MAXFEEDS) {
+                p += strlen(strcpy(p, *q));
+                *p++ = '|';
+            }
+            p[-1] = '\r';
+        }
     i = save_data(fname, "Reader Feeds V1.0", reader_icon, out, p - out, &hdr);
     if (i)
         ui_message("Couldn't save the feeds.", "(Mounted read-only in FujiNet?)");
     return i;
+}
+
+/* FEED|<id>|<name>|<address>|<language> (find's, the defaults'; f[0] made ""): the file's order */
+static const unsigned char feed[6] = { 1, 0, 4, 2, 3, 0 };
+
+/* a feed's fields (v[ord[0]] its id... in the file's order) put after the others */
+static void put(char **v, const unsigned char *ord)
+{
+    char **q = &fl[0][nfeeds++];
+    unsigned char j;
+    for (j = 0; j < 6; ++j, q += MAXFEEDS)
+        *q = v[ord[j]];
 }
 
 /* the file into BUF, its lines into the arrays; 0 if there's none */
@@ -82,12 +103,8 @@ static unsigned char readFile(void)
             nl = p + strlen(p);
         f[5] = "";
         if (split(p, f, 6) >= 5 && strlen(f[0]) == 8) {
-            fplace[nfeeds] = f[5];
-            fid[nfeeds] = f[0];
-            fkey[nfeeds] = f[1];
-            flang[nfeeds] = f[2];
-            fname_[nfeeds] = f[3];
-            furl[nfeeds++] = f[4];
+            static const unsigned char line[6] = { 0, 1, 2, 3, 4, 5 };
+            put(f, line);
         }
     }
     return 1;
@@ -114,12 +131,8 @@ static unsigned char defaults(void)
         if (nl)
             *nl++ = 0;
         if (!strncmp(p, "FEED|", 5) && split(p, f, 5) == 5) {
-            fid[nfeeds] = f[1];
-            fkey[nfeeds] = "";
-            flang[nfeeds] = f[4];
-            fname_[nfeeds] = f[2];
-            fplace[nfeeds] = "";
-            furl[nfeeds++] = f[3];
+            f[0] = "";
+            put(f, feed);
         }
     }
     return nfeeds && !save() && readFile();
@@ -139,8 +152,7 @@ static unsigned char named(void)
 
 static unsigned char find(const char *id);
 
-/* a site's or feed's address asked for, its feeds found, the one the user wants named and added (save()'s
-   added) */
+/* a site's or feed's address asked for, its feeds found, the one the user wants named and added (at the end) */
 static void add(void)
 {
     static char addr[61], *f[5];
@@ -183,9 +195,11 @@ static void add(void)
         strncpy(t, f[2], 40);
         if (!f[4][0])
             f[4] = "en";
-        added = f;
         if (named()) {
             strcpy(feedId, f[1]);   /* (before save(): its file header is written where find's answer is) */
+            f[0] = "";
+            f[2] = t;
+            put(f, feed);           /* (at the end: nfeeds < MAXFEEDS, above) */
             save();
             counted = 0;
         }
@@ -325,11 +339,45 @@ static void opened(unsigned char n)
     want = SCR_STORIES;
 }
 
+/* the highlighted feed one up or down (KEY_UP, KEY_DOWN), its fields and count with it, and saved; the list's own
+   key moves the highlight after it. (Statics: cc65's code for them is much smaller.) */
+static unsigned char ma, mb;
+static char **sq, t7[7];
+
+/* elements ma and mb of the array at p (n bytes each) swapped */
+static void swap(char *p, unsigned char n)
+{
+    char *x = p + ma * n, *y = p + mb * n;
+    memcpy(t7, x, n);
+    memcpy(x, y, n);
+    memcpy(y, t7, n);
+}
+
+static void move(unsigned char k)
+{
+    ma = list.sel;
+    mb = k == KEY_UP ? ma - 1 : ma + 1;
+    if (ma == 0xff || mb >= nfeeds)
+        return;
+    for (sq = fl[0]; sq < fl[6]; sq += MAXFEEDS)
+        swap((char *)sq, 2);
+    swap(cnt, 1);
+    swap(cflag, 1);
+    swap(newest[0], 7);
+    ui_list_key(&list, k);
+    ui_list_draw(&list);
+    save();
+}
+
 static unsigned char key(char k)
 {
     if (k == 'r' || k == 'R') {
         counted = 0;
         feeds_open();
+        return 1;
+    }
+    if (k == (char)(KEY_UP | 0x80) || k == (char)(KEY_DOWN | 0x80)) {     /* OPTION+up, OPTION+down */
+        move(k & 0x7f);
         return 1;
     }
     return ui_list_key(&list, k);
@@ -342,10 +390,9 @@ static unsigned char click(void)
 
 void feeds_open(void)
 {
-    unsigned char i;
+    unsigned char i, cur;
     screenKey = key;
     screenClick = click;
-    added = 0;              /* (this record's variables aren't zeroed as it's loaded) */
     ui_list_init(&list, &listArea);
     font_lang(prefs.lang);
     ui_window(&win, "Feeds");
@@ -353,7 +400,7 @@ void feeds_open(void)
         nfeeds = 0;
     }
     /* the place in the feed just read, saved with it when it moved */
-    i = find(feedId);
+    i = cur = find(feedId);
     if (i != 0xff && postKey[0] && page) {
         sprintf(place, "%s.%u.%u", postKey, page, postOff);
         if (strcmp(place, fplace[i])) {
@@ -369,10 +416,7 @@ void feeds_open(void)
     list.opened = opened;
     list.count = nfeeds;
     list.top = 0;
-    list.sel = nfeeds ? 0 : 0xff;
-    for (i = 0; i < nfeeds; ++i)
-        if (!strcmp(feedId, fid[i]))
-            list.sel = i;
+    list.sel = cur == 0xff && nfeeds ? 0 : cur;     /* the feed read, or the first */
     if (chosen && chosen <= nfeeds)     /* (the one highlighted, for the feeds menu) */
         list.sel = chosen - 1;
     if (list.sel != 0xff && list.sel >= list.rows)
