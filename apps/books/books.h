@@ -36,7 +36,7 @@
 
 #define BUF ((char *)0x6400)
 #define BUF_SIZE 0x1600
-#define PAGE_MAX 0x0b00     /* a page's answer: two in BUF */
+#define PAGE_MAX 0x0a80     /* a page's answer (under 900 bytes so far): two in BUF, then HDR */
 /* SCR_LIST's BUF: the library's list (W|id|title|author lines, the server's, cut in place), a pointer to each
    line, the picked work's details (/v1/books/info), a header block for save_data */
 #define LIST_MAX 0x1200
@@ -44,7 +44,7 @@
 #define WORKS_MAX 128
 #define INFO (BUF + 0x1300)
 #define INFO_MAX 0x0200
-#define HDR ((struct fileheader *)(BUF + 0x1500))  /* (in the page screen's second page: it's fetched again) */
+#define HDR ((struct fileheader *)(BUF + 0x1500))  /* (past the page screen's two pages too) */
 #define FONT_AT ((char *)0x7a00)    /* the reading font, record 3 (bookfont.c), to $7FFF */
 #define FONT_MAX 0x0600
 #define SCR_FONT 3
@@ -93,6 +93,9 @@ void shelf_save(void);                  /* writes the file (its header block mad
    half a second (GEOS's process 0) */
 extern void (*restVector)(void);
 void rest_start(void);
+/* reading: after pause_start (a page shown), the place is saved once the page has been read for about a minute
+   (GEOS's process 1), so that switching the Atari off loses no more than that, and turning isn't held up */
+void pause_start(void);
 
 unsigned char split(char *line, char **f, unsigned char max);
 /* the reading font (record 3's, at FONT_AT) for the text below; UseSystemFont() after */

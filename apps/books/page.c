@@ -138,6 +138,7 @@ static void turn(signed char by)
     if (by > 0 && nextNo == n) {
         t = cur, cur = nxt, nxt = t;        /* fetched already */
         show(cur);
+    pause_start();
         ahead();
         return;
     }
@@ -146,6 +147,7 @@ static void turn(signed char by)
     t = cur, cur = nxt, nxt = t;
     nextNo = by < 0 ? page : 0;             /* going back: the page that was shown is the next one */
     show(cur);
+    pause_start();
     if (!nextNo)
         ahead();
 }
@@ -193,5 +195,6 @@ void page_open(void)
         return;
     }
     show(cur);
+    pause_start();
     ahead();
 }

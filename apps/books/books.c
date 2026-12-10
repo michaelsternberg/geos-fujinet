@@ -31,6 +31,7 @@ static unsigned char loaded, screen;
 
 /* the colours: the background (GTIA's hue and brightness) and the text's brightness. GEOS's blue first; a smaller
    step between the two softens the colour fringes a TV's composite input puts on thin strokes */
+static unsigned char scheme, inverse;  /* the colours chosen; inverse: the text's and background's swapped */
 static const unsigned char colours[4][2] = {
     { 0x9a, 0x94 },             /* GEOS */
     { 0x0c, 0x02 },             /* paper: grey, dark text */
@@ -75,9 +76,11 @@ static void shelf_load(void)
 void shelf_save(void)
 {
     unsigned char err;
-    ui_status(&win, "Saving the shelf...");
+    if (screen != SCR_PAGE)                 /* (on a page, quietly: its last row is where the status goes) */
+        ui_status(&win, "Saving the shelf...");
     err = save_data(SHELF_NAME, "Book Shelf  V1.0", 0, shelf, shelved * sizeof(struct shelved), HDR);
-    ui_status(&win, "");
+    if (screen != SCR_PAGE)
+        ui_status(&win, "");
     if (err) {
         sprintf(row, "Disk error %u", err);
         ui_message("Can't save the shelf.", row);
@@ -96,9 +99,11 @@ static void shelf_place(void)
     shelf_save();
 }
 
-/* GEOS's process 0: the rest timer (books.h). Once it runs out, stopped until rest_start again */
+/* GEOS's process 0: the rest timer, 1 the reading pause's (books.h). Once one runs out, it's stopped until it's
+   started again. (Jiffies: 60 a second on NTSC, 50 on PAL) */
 static void rested(void);
-static struct process procs[2] = { { (unsigned)rested, 30 }, { 0, 0 } };
+static void paused(void);
+static struct process procs[3] = { { (unsigned)rested, 30 }, { (unsigned)paused, 3600 }, { 0, 0 } };
 
 static void rested(void)
 {
@@ -110,6 +115,18 @@ static void rested(void)
 void rest_start(void)
 {
     RestartProcess(0);
+}
+
+static void paused(void)
+{
+    FreezeProcess(1);
+    if (screen == SCR_PAGE)
+        shelf_place();
+}
+
+void pause_start(void)
+{
+    RestartProcess(1);
 }
 
 /* a record of this program's file to memory */
@@ -149,6 +166,7 @@ static void go(void)
         s = want;
         want = 0;
         FreezeProcess(0);
+        FreezeProcess(1);
         restVector = 0;
         if (screen == SCR_PAGE && s != SCR_PAGE)
             shelf_place();
@@ -199,10 +217,22 @@ static void menuQuit(void)
     EnterDeskTop();
 }
 
+/* the scheme's colours, or inverse: the background the text's brightness (its hue kept: in hi-res the text has
+   the background's), the text the background's brightness */
 static void __fastcall__ menuColour(unsigned char n)   /* GEOS passes the item in A */
 {
+    unsigned char bg, fg;
     GotoFirstMenu();
-    screen_colors(colours[n][0], colours[n][1]);
+    if (n == 4)
+        inverse ^= 1;
+    else
+        scheme = n;
+    bg = colours[scheme][0];
+    fg = colours[scheme][1];
+    if (inverse)
+        screen_colors((bg & 0xf0) | (fg & 0x0f), bg & 0x0f);
+    else
+        screen_colors(bg, fg);
 }
 
 static void menuView(unsigned char v)
@@ -238,12 +268,13 @@ static struct menu fileMenu = {
 };
 
 static struct menu colourMenu = {
-    { 0, 0, 0, 0 }, 4 | VERTICAL,
+    { 0, 0, 0, 0 }, 5 | VERTICAL,
     {
         { "GEOS blue", MENU_ACTION, (void *)menuColour },
         { "paper", MENU_ACTION, (void *)menuColour },
         { "sepia", MENU_ACTION, (void *)menuColour },
         { "night", MENU_ACTION, (void *)menuColour },
+        { "inverse", MENU_ACTION, (void *)menuColour },
     }
 };
 
@@ -272,7 +303,9 @@ void main(int argc, char *argv[])
     }
     otherPressVec = otherPress;
     keyVector = keyPress;
-    InitProcesses(1, procs);
+    InitProcesses(2, procs);
+    FreezeProcess(0);
+    FreezeProcess(1);
     shelf_load();
     view = shelved ? VIEW_SHELF : VIEW_LIBRARY;     /* nothing checked out yet: the library */
     want = SCR_LIST;
