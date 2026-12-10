@@ -37,6 +37,7 @@ static unsigned fileLen;
 /* the counts, kept from one visit to the next: in record 0's memory (BSS), not this record's (OVBSS1) */
 #pragma bss-name (push, "BSS")
 static unsigned char counted, cnt[MAXFEEDS], cflag[MAXFEEDS];
+static unsigned char chosen;    /* the feed highlighted here + 1, for the feeds menu (0: none, the one read's) */
 static char newest[MAXFEEDS][7];
 #pragma bss-name (pop)
 /* the file's header block while it's written: the end of BUF (FIND_AT, refind's, not in use then) */
@@ -287,7 +288,7 @@ static void row_draw(unsigned char n, unsigned char y, unsigned left, unsigned r
 
 static void picked(unsigned char n)
 {
-    (void)n;
+    chosen = n + 1;
 }
 
 static void opened(unsigned char n)
@@ -297,13 +298,15 @@ static void opened(unsigned char n)
     static unsigned char other, fresh;
     if (n == 0xff)
         return;
+    chosen = 0;
+    /* its posts fetched again (stories.c): this screen's file took their memory (BUF), the same feed's too */
+    nitems = 0;
     nw = newest[n];
     other = strcmp(feedId, fid[n]) != 0;
     fresh = nw[0] && strcmp(nw, fkey[n]);
     if (other || fresh)
         strcpy(seenKey, fkey[n]);       /* the posts after it new (another feed, or new posts) */
-    if (other) {                        /* another feed: its posts fetched (stories.c), its place as saved */
-        nitems = 0;
+    if (other) {                        /* another feed: its place as saved */
         storyN = 0;
         strncpy(postKey, fplace[n], sizeof(postKey) - 1);
         page = 0;                       /* (the place read by stories.c) */
@@ -370,6 +373,8 @@ void feeds_open(void)
     for (i = 0; i < nfeeds; ++i)
         if (!strcmp(feedId, fid[i]))
             list.sel = i;
+    if (chosen && chosen <= nfeeds)     /* (the one highlighted, for the feeds menu) */
+        list.sel = chosen - 1;
     if (list.sel != 0xff && list.sel >= list.rows)
         list.top = list.sel - list.rows + 1;
     ui_window(&win, "Feeds");
@@ -395,6 +400,8 @@ void feeds_open(void)
         counted = 0;
     }
     if (feedAction) {
+        if (feedAction != FA_RENAME)    /* (added or removed: the list's order changed) */
+            chosen = 0;
         feedAction = 0;
         removed = 0xff;
         want = SCR_FEEDS;

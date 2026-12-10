@@ -37,6 +37,9 @@
 #define BUTTON_W 104
 #define TITLE_Y 10          /* the title's first baseline, from the page's top */
 #define GAP 5               /* between paragraphs */
+/* a screen key's step: a line is drawn when its baseline is from off + 7 to off + viewH - 3 (lines()), so a line is
+   on one screen or the next, never both, never neither */
+#define SCREEN (viewH - STEP + 2)
 #define MAXBLOCKS 64
 #define PIC_W 288
 #define PIC_H 190
@@ -333,7 +336,7 @@ static void place(void)
         o = postOff > most ? most : postOff;
     else if (resume == AT_LAST)
         while (o < most)
-            o += viewH - STEP;
+            o += SCREEN;
     else if (resume == AT_END)
         o = most;
     off = o;
@@ -459,13 +462,13 @@ static unsigned char key(char k)
         scroll(1, KEY_STEP);
     else if (k == ' ' || k == KEY_RIGHT || k == '*') {
         if (off < most) {
-            off += viewH - STEP;
+            off += SCREEN;
             draw();
         } else
             turn(page + 1, AT_TOP);
     } else if (k == KEY_LEFT || k == '+') {
         if (off)
-            scroll(-1, viewH - STEP);
+            scroll(-1, SCREEN);
         else
             turn(page - 1, AT_LAST);
     } else if ((k |= 0x20) == 'n')      /* (n or N) */
@@ -495,7 +498,7 @@ static unsigned char click(void)
             else if (y > bot - 10)
                 scroll(1, STEP);
             else
-                scroll(y < top + viewH / 2 ? -1 : 1, viewH - STEP);
+                scroll(y < top + viewH / 2 ? -1 : 1, SCREEN);
         }
         return 1;
     }
