@@ -1,0 +1,215 @@
+"""FujiNet Books (geosnet/books.py): an EPUB read, its pages laid out in the app's font, the shelf's answers.
+No network: a small EPUB made here, shaped as Project Gutenberg's ebookmaker makes them."""
+
+import io
+import os
+import sqlite3
+import sys
+import tempfile
+import unittest
+import zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from geosnet import books  # noqa: E402
+
+OPF = """<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf"><manifest>
+<item href="cover.jpg" id="c" media-type="image/jpeg" properties="cover-image"/>
+<item href="pic.jpg" id="p" media-type="image/jpeg"/>
+<item href="wrap0000.xhtml" id="w" media-type="application/xhtml+xml" properties="svg"/>
+<item href="toc.xhtml" id="nav" media-type="application/xhtml+xml" properties="nav"/>
+<item href="text.xhtml" id="t" media-type="application/xhtml+xml"/>
+</manifest><spine><itemref idref="w"/><itemref idref="t"/></spine></package>"""
+
+NAV = """<html><body><nav><ol>
+<li><a href="text.xhtml#title">THE STORY</a></li><li><a href="text.xhtml#toc">CONTENTS</a></li>
+<li><a href="text.xhtml#ch1">CHAPTER 1</a></li><li><a href="text.xhtml#cap">A caption</a></li>
+<li><a href="text.xhtml#ch2">CHAPTER 2</a></li></ol></nav></body></html>"""
+
+TEXT = """<html><head><title>x</title><style>p {}</style></head><body>
+<header class="pg-boilerplate pgheader" id="pg-header"><h2>The Project Gutenberg eBook of The Story</h2>
+<p>This eBook is for the use of anyone anywhere.</p>
+<div>*** START OF THE PROJECT GUTENBERG EBOOK THE STORY ***</div></header>
+<p>[Transcriber's note: This etext was produced from Astounding Science Fiction March 1959.]</p>
+<h1 id="title">THE STORY</h1>
+<h2 id="toc">CONTENTS</h2>
+<h5><a href="text.xhtml#ch1" class="pginternal">CHAPTER 1</a></h5>
+<h2 id="ch1">CHAPTER 1</h2>
+<p>It was a <i>dark and stormy</i> night;
+the rain fell in torrents—except at occasional intervals.</p>
+<div class="figcenter"><img alt="" src="pic.jpg"/></div>
+<h3 id="cap"><i>A caption</i></h3>
+<p class="ph3">2</p>
+<p>&#8220;Who goes there?&#8221; he said.<br/>A second line.</p>
+<blockquote><p>A quoted letter.</p></blockquote>
+<h2 id="ch2">CHAPTER 2</h2>
+<p>""" + " ".join(["word"] * 600) + """</p>
+<section class="pg-boilerplate" id="pg-footer"><h2>THE FULL PROJECT GUTENBERG LICENSE</h2><p>Legal.</p></section>
+</body></html>"""
+
+RDF = """<rdf:RDF><pgterms:ebook><dcterms:title>The story</dcterms:title>
+<dcterms:creator><pgterms:agent><pgterms:name>Writer, Anne (Anne Q.)</pgterms:name></pgterms:agent></dcterms:creator>
+<pgterms:marc520>"The Story" is a tale. (This is an automatically generated summary.)</pgterms:marc520>
+</pgterms:ebook></rdf:RDF>""".encode()
+
+
+def make_epub(cover_name="cover.jpg"):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("mimetype", "application/epub+zip")
+        z.writestr("META-INF/container.xml", '<container><rootfiles><rootfile full-path="OEBPS/content.opf"/>'
+                                             "</rootfiles></container>")
+        z.writestr("OEBPS/content.opf", OPF.replace("cover.jpg", cover_name))
+        z.writestr("OEBPS/toc.xhtml", NAV)
+        z.writestr("OEBPS/text.xhtml", TEXT)
+        z.writestr("OEBPS/wrap0000.xhtml", "<html><body><img src='cover.jpg'/></body></html>")
+        z.writestr("OEBPS/" + cover_name, b"JPEGDATA")
+        z.writestr("OEBPS/pic.jpg", b"PICDATA")
+    return b.getvalue()
+
+
+class TestEpub(unittest.TestCase):
+    def setUp(self):
+        self.work = books.read_epub(make_epub())
+
+    def test_blocks(self):
+        kinds = [(k, t) for k, t, _x in self.work.blocks]
+        plain = [t.replace(books.ITALICON, "").replace(books.PLAINTEXT, "") for _k, t in kinds]
+        self.assertNotIn("The Project Gutenberg eBook of The Story", plain)     # the boilerplate
+        self.assertFalse(any("License" in t or "LICENSE" in t for t in plain))
+        self.assertFalse(any(t.startswith("[Transcriber") for t in plain))
+        self.assertNotIn("CONTENTS", plain)                                     # and the list after it
+        self.assertEqual([t for k, t in kinds if k == "H"], ["THE STORY", "CHAPTER 1", "CHAPTER 2"])
+        self.assertIn(("C", "2"), kinds)                                        # a numbered section
+        self.assertIn(("Q", "A quoted letter."), kinds)
+        pic = [b for b in self.work.blocks if b[0] == "P"]
+        self.assertEqual(pic, [("P", "A caption", "OEBPS/pic.jpg")])            # its caption, the heading after it
+        self.assertEqual(self.work.cover, "OEBPS/cover.jpg")
+        para = next(t for k, t in kinds if t.startswith("It was"))
+        self.assertIn(books.ITALICON + "dark and stormy" + books.PLAINTEXT, para)
+        self.assertNotIn("\n", para)                    # the file's line end is a space
+        self.assertIn("he said.\nA second line.", next(t for k, t in kinds if "Who goes" in t))   # <br>
+
+    def test_source(self):
+        note = books.epub_note(make_epub().replace(b"*** START", b"*** START")) or ""
+        self.assertEqual(books.guess_source("This etext was produced from Weird Tales April 1929. Extensive"),
+                         (1929, "Weird Tales, Apr 1929"))
+        self.assertEqual(books.guess_source("produced from Astounding Science Fiction March 1959"),
+                         (1959, "Astounding Science Fiction, Mar 1959"))
+        self.assertEqual(books.guess_source("COPYRIGHT, 1953, BY ROCKHILL RADIO"), (1953, None))
+        self.assertEqual(books.guess_source("nothing here"), (None, None))
+        self.assertIsInstance(note, str)
+
+    def test_rdf(self):
+        m = books.read_rdf(RDF)
+        self.assertEqual(m["author"], "Anne Writer")
+        self.assertEqual(m["summary"], '"The Story" is a tale.')
+        self.assertEqual(books.title_case("The Dunwich horror"), "The Dunwich Horror")
+        self.assertEqual(books.title_case("War of the worlds"), "War of the Worlds")
+
+
+class TestLayout(unittest.TestCase):
+    def test_font_codes(self):
+        t = books.book_text("“Celæno”—yes…")
+        self.assertTrue(all(32 <= ord(c) < 127 or 128 <= ord(c) <= 157 for c in t))
+        self.assertEqual(len(t), 13)                                            # a code each
+        self.assertEqual(books.book_text("Œuvre"), "OEuvre")                     # not in the font: spelled
+
+    def test_widths(self):
+        self.assertEqual(books.width("ab"), books.char_width("a") + books.char_width("b"))
+        self.assertEqual(books.width(books.BOLDON + "ab"), books.width("ab") + 2)  # GEOS's bold: a pixel more
+        self.assertEqual(books.width(books.ITALICON + "ab" + books.PLAINTEXT), books.width("ab"))
+
+    def test_wrap_fits(self):
+        text = books.book_text("It was a " + books.ITALICON + "dark and stormy night; the rain fell in torrents"
+                               + books.PLAINTEXT + " except at occasional intervals, when it was checked. " * 4)
+        lines = books.wrap(text, 200, 12)
+        self.assertEqual(lines[0][0], 12)
+        for x, s, _off in lines:
+            self.assertLessEqual(x + books.width(s), 200)
+        # the italics carried over: a line that starts inside them starts with the code
+        self.assertTrue(lines[1][1].startswith(books.ITALICON))
+        # the offsets point into the text
+        self.assertTrue(text[lines[1][2]:].startswith(lines[1][1].lstrip(books.STYLES).split(" ")[0]))
+        long = books.wrap("x" * 200, 100)
+        self.assertTrue(all(books.width(s) <= 100 for _x, s, _o in long))
+
+    def test_pages(self):
+        work = books.read_epub(make_epub())
+        pages = books.layout(work, 300, 13)
+        self.assertGreater(len(pages), 3)
+        for pos, chapter, rows in pages:
+            self.assertLessEqual(len(rows), 13)
+            self.assertNotEqual(rows[0], books.EMPTY)
+            for kind, x, s, _e in rows:
+                if kind == "L":
+                    self.assertLessEqual(x + books.width(s), 300, s)
+        poss = [p for p, _c, _r in pages]
+        self.assertEqual(poss, sorted(poss))
+        # a chapter starts a page; the title's page has only headings, so CHAPTER 1 follows on its own
+        self.assertTrue(any(r[2] == books.BOLDON + "CHAPTER 2" for r in pages[[c for _p, c, _r in pages]
+                                                                               .index("CHAPTER 2")][2][:1]))
+        # the picture's button: two rows, the second empty
+        for _p, _c, rows in pages:
+            for i, r in enumerate(rows):
+                if r[0] == "I":
+                    self.assertEqual(r[3], "OEBPS/pic.jpg")
+                    self.assertEqual(rows[i + 1] if i + 1 < len(rows) else books.EMPTY, books.EMPTY)
+
+
+class TestShelf(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.tmp.name
+        with open(os.path.join(d, "books.toml"), "w") as f:
+            f.write('[[book]]\nid = 1\nsynopsis = "' + "A tale told at length. " * 20 + '"\n'
+                    '[[book]]\nid = 2\nyear = 1913\n[[book]]\nid = 3\n')
+        db = sqlite3.connect(os.path.join(d, "books.db"))
+        db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, epub BLOB, rdf BLOB, fetched TEXT)")
+        db.execute("INSERT INTO books VALUES (1, ?, ?, '')", (make_epub(), RDF))
+        db.execute("INSERT INTO books VALUES (2, ?, ?, '')", (make_epub("9-cover.png"), RDF))
+        db.commit()
+        db.close()
+        self.shelf = books.Shelf(os.path.join(d, "books.toml"), os.path.join(d, "books.db"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_list(self):
+        named = []
+        body = books.list_response(self.shelf, 0, 20, 300, 3, lambda u: named.append(u) or "ab12")
+        lines = body.splitlines()
+        self.assertEqual(lines[0], "LIST|3")
+        self.assertEqual(lines[1], "BOOK|1|The Story|Anne Writer|1959|3|Astounding Science Fiction, Mar 1959|ab12")
+        syn = [s for s in lines if s.startswith("S|")][:3]
+        self.assertEqual(len(syn), 3)
+        self.assertTrue(syn[2].endswith(chr(books._CODES["…"])))                # cut, with an ellipsis
+        # PG's made-up cover (<n>-cover.png): none; the year from books.toml
+        self.assertIn("BOOK|2|The Story|Anne Writer|1913|3|Astounding Science Fiction, Mar 1959|", lines)
+        self.assertEqual(named, ["book:1:cover"])
+        self.assertFalse(any(s.startswith("BOOK|3|") for s in lines))           # not fetched: left out
+
+    def test_page(self):
+        body = books.page_response(self.shelf, 1, 300, 13, page=2)
+        head = body.splitlines()[0].split("|")
+        self.assertEqual(head[:2], ["PAGE", "2"])
+        pages = int(head[2])
+        last = books.page_response(self.shelf, 1, 300, 13, page=999).splitlines()[0].split("|")
+        self.assertEqual(int(last[1]), pages)
+        # a position: the page it's on
+        pos = int(books.page_response(self.shelf, 1, 300, 13, page=3).splitlines()[0].split("|")[3])
+        self.assertEqual(books.page_response(self.shelf, 1, 300, 13, pos=pos + 1).splitlines()[0].split("|")[1], "3")
+        self.assertIn("ERR", books.page_response(self.shelf, 3, 300, 13))
+        pic = [r for p in range(1, pages + 1)
+               for r in books.page_response(self.shelf, 1, 300, 13, page=p, name_picture=lambda u: "pp").splitlines()
+               if r.startswith("I|")]
+        self.assertEqual(pic, ["I|pp|0|A caption"])
+
+    def test_image(self):
+        self.assertEqual(self.shelf.image(1, "cover"), b"JPEGDATA")
+        self.assertEqual(self.shelf.image(1, "OEBPS/pic.jpg"), b"PICDATA")
+        with self.assertRaises(ValueError):
+            self.shelf.image(2, "cover")
+
+
+if __name__ == "__main__":
+    unittest.main()

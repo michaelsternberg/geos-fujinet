@@ -1,0 +1,16 @@
+# FujiNet Books' shelf (server/geosnet/books.py): Project Gutenberg's works, in the order the app lists them.
+# id: the ebook's number (gutenberg.org/ebooks/<id>). Fetched once into server/books.db by tools/books_fetch.py.
+# Optional overrides of what's read from the EPUB and PG's catalogue record:
+#   title, author, year (first published), source (the magazine: "Weird Tales, Apr 1929"),
+#   synopsis (PG's is machine-written and long: a sentence or two of your own reads better),
+#   cover (a JPEG in server/covers/, for a work whose EPUB has only PG's made-up cover)
+
+[[book]]
+id = 50133          # The Dunwich Horror, H. P. Lovecraft (Weird Tales, April 1929)
+
+[[book]]
+id = 21092          # On the Trail of the Space Pirates, Carey Rockwell (1953)
+
+[[book]]
+id = 126            # The Poison Belt, Arthur Conan Doyle (PG's made-up cover: none until one's in covers/)
+year = 1913

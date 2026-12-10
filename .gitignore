@@ -2,3 +2,4 @@ build
 *.o
 *.cvt
 __pycache__
+server/books.db
