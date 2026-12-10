@@ -213,6 +213,22 @@ static void menuInfo(void)
     ui_about("FujiNet Books " VERSION, "Classic SF and fantasy, through FujiNet");
 }
 
+/* the keys (record 5) over the screen, whose record is loaded again (not opened: it's as it was). The timers wait
+   meanwhile: theirs is the screen's code */
+static void menuHelp(void)
+{
+    GotoFirstMenu();
+    FreezeProcess(0);
+    FreezeProcess(1);
+    if (load(REC_HELP))
+        help_run();
+    if (!load(screen)) {
+        screenKey = 0, screenClick = 0, restVector = 0;
+        return;
+    }
+    RestartProcess(screen == SCR_PAGE ? 1 : 0);    /* (the page's pause again; the list's details if they're due) */
+}
+
 static void menuQuit(void)
 {
     if (screen == SCR_PAGE)
@@ -278,12 +294,18 @@ static struct menu colourMenu = {
     }
 };
 
+static struct menu helpMenu = {
+    { 0, 0, 0, 0 }, 1 | VERTICAL,
+    { { "keys", MENU_ACTION, menuHelp } }
+};
+
 static struct menu mainMenu = {
-    { 0, UI_MENU_H - 1, 0, 0 }, 3 | HORIZONTAL,
+    { 0, UI_MENU_H - 1, 0, 0 }, 4 | HORIZONTAL,
     {
         { "geos", SUB_MENU, &geosMenu },
         { "file", SUB_MENU, &fileMenu },
         { "colours", SUB_MENU, &colourMenu },
+        { "help", SUB_MENU, &helpMenu },
     }
 };
 

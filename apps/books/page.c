@@ -26,9 +26,9 @@
 #define HEAD_Y 26           /* the header's baseline */
 #define HEAD_LINE 29
 
-static char *cur = BUF, *nxt = BUF + PAGE_MAX;
+static char *cur, *nxt;                /* (no starting values: they'd be read again with the record, after help) */
 static unsigned nextNo;                 /* the page in nxt, 0: none */
-static unsigned char picTop = 0xff;     /* the page's picture button's top row, 0xff: none */
+static unsigned char picTop;            /* the page's picture button's top row, 0xff: none */
 static char *f[5];
 
 static unsigned width(const char *s)

@@ -9,7 +9,8 @@
  *   record 2  page.c: a work's page, a screen of it at a time
  *   record 3  bookfont.c: the reading font (New Century Schoolbook: tools/mkbookfont.py), data only
  *   record 4  start.c: what's done once as the program starts (the settings: the server's address)
- * Records 1, 2 and 4 take turns in the overlay area (books.grc's overlaysize, below $6200). Only record 0 loads a
+ *   record 5  help.c: the keys, a dialog over the screen (whose record is loaded again after it)
+ * Records 1, 2, 4 and 5 take turns in the overlay area (books.grc's overlaysize, below $6200). Only record 0 loads a
  * record: a screen that wants another sets `want` and returns, and record 0 loads it after the event (the
  * Reader's way, apps/reader/reader.h).
  *
@@ -49,6 +50,7 @@
 #define FONT_MAX 0x0600
 #define SCR_FONT 3
 #define REC_START 4
+#define REC_HELP 5
 
 /* the page's text: TEXT_W pixels from TEXT_X, LINES lines STEP apart, the first baseline TEXT_Y (the server lays
    them out for these: w=, lines=) */
@@ -107,5 +109,6 @@ void __fastcall__ screen_colors(unsigned char bg, unsigned char fg);    /* color
 void list_open(void);
 void page_open(void);
 void books_start(void);
+void help_run(void);
 
 #endif
