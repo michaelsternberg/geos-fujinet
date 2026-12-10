@@ -29,7 +29,11 @@ struct shelved shelf[SHELF_MAX];
 unsigned char shelved;
 void (*restVector)(void);
 
-static char progname[17];
+char progname[17];
+struct options opts;
+char lang[3];
+unsigned char langNo, textLines, textStep, textBase, fontPlain;
+char fontArg[16];
 static unsigned char loaded, screen;
 static unsigned char reading;           /* a book opened since the shelf's list was shown: its place to keep */
 
@@ -37,7 +41,6 @@ static unsigned char reading;           /* a book opened since the shelf's list 
    background's hue and brightness (COLPF2) and the text's brightness (COLPF1: in hi-res the text has the
    background's hue, so only its brightness is chosen). GEOS's blue first; a smaller step between the two softens
    the colour fringes a TV's composite input puts on thin strokes */
-static unsigned char tint, dark;
 static const unsigned char colours[5][4] = {
     /* light: bg, text   dark: bg, text */
     { 0x9a, 0x94,        0x94, 0x0a },  /* GEOS blue (light: GEOS's own; dark: as Atari BASIC's screen) */
@@ -61,7 +64,10 @@ unsigned char split(char *line, char **f, unsigned char max)
 
 void book_font(void)
 {
-    LoadCharSet((struct fontdesc *)FONT_AT);
+    if (fontPlain)
+        UseSystemFont();
+    else
+        LoadCharSet((struct fontdesc *)FONT_AT);
 }
 
 unsigned char shelf_find(unsigned id)
@@ -196,8 +202,10 @@ static void go(void)
             picture_open();
         else if (s == SCR_CONTENTS)
             contents_open();
-        else
+        else if (s == SCR_MARKS)
             marks_open();
+        else
+            options_open();
     }
 }
 
@@ -253,16 +261,27 @@ static void menuQuit(void)
 }
 
 /* a tint chosen, or "dark mode" (on or off: for every tint, until chosen again) */
+void colours_set(void)
+{
+    const unsigned char *c = colours[opts.tint] + (opts.dark << 1);
+    screen_colors(c[0], c[1]);
+}
+
+void options_save(void)
+{
+    if (save_data("Books Prefs", "Books Prefs V1.0", 0, &opts, sizeof(opts), HDR))
+        ui_message("Can't save the options.", "");
+}
+
 static void __fastcall__ menuColour(unsigned char n)   /* GEOS passes the item in A */
 {
-    const unsigned char *c;
     GotoFirstMenu();
     if (n == 5)
-        dark ^= 1;
+        opts.dark ^= 1;
     else
-        tint = n;
-    c = colours[tint] + (dark << 1);
-    screen_colors(c[0], c[1]);
+        opts.tint = n;
+    colours_set();
+    options_save();
 }
 
 /* the book menu: only while a book's open (its page, its contents or its bookmarks) */
@@ -303,6 +322,13 @@ static void menuView(unsigned char v)
     go();
 }
 
+static void menuOptions(void)
+{
+    GotoFirstMenu();
+    want = SCR_OPTIONS;
+    go();
+}
+
 static void menuShelf(void)
 {
     menuView(VIEW_SHELF);
@@ -319,10 +345,11 @@ static struct menu geosMenu = {
 };
 
 static struct menu fileMenu = {
-    { 0, 0, 0, 0 }, 3 | VERTICAL,
+    { 0, 0, 0, 0 }, 4 | VERTICAL,
     {
         { "my shelf", MENU_ACTION, menuShelf },
         { "visit the library", MENU_ACTION, menuLibrary },
+        { "options", MENU_ACTION, menuOptions },
         { "quit", MENU_ACTION, menuQuit },
     }
 };
@@ -370,9 +397,9 @@ void main(int argc, char *argv[])
     (void)argc;
     strncpy(progname, argv[0], sizeof(progname) - 1);
     ui_background();
-    if (!read_record(SCR_FONT, FONT_AT, FONT_MAX) || !load(REC_START))
+    if (!load(REC_START))
         EnterDeskTop();
-    books_start();
+    books_start();                          /* (the options: the colours, the reading font) */
     ui_menu(&mainMenu);
     if (!fn_present()) {
         fn_error = FN_NODRIVER;

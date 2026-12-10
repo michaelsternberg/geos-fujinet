@@ -32,6 +32,16 @@ import sys
 from PIL import Image, PcfFontFile
 
 FIRST = 32
+# the second font, sans serif: X11's Lucida Sans 10 (luRS10), from Bigelow & Holmes. Its licence (xfonts-75dpi) lets
+# software use it royalty-free, and asks for these notices in the code and the user's documentation; the Lucida name
+# only for the fonts unmodified, so the app calls it "sans serif" (made a GEOS font, a few glyphs are clipped to
+# their cells, as Schoolbook's are)
+LUCIDA = ("(c) Copyright 1989 Sun Microsystems, Inc. Sun design patents pending in the U.S. and foreign\n"
+          "   countries. OPEN LOOK is a trademark of AT&T. Used by written permission of the owners.\n"
+          "   (c) Copyright Bigelow & Holmes 1986, 1985. Lucida is a registered trademark of Bigelow & Holmes.\n"
+          "   Permission to use the Lucida trademark is hereby granted only in association with the images and\n"
+          "   fonts described in this file")
+NOTICES = {"ncen": "X11's Adobe New Century Schoolbook; its notice: tools/mkbookfont.py", "luRS": LUCIDA}
 BOOK_FIRST = 128
 # what English (and the odd French or German word in) a pulp story needs: quotes and dashes first
 BOOK_CHARS = "‘’“”—–…" + "éèêëàâäáíïîóôöúüñçæœ" + "É£°"     # 30 of the 31 places
@@ -117,8 +127,8 @@ def main(path, name, header, table):
     if clipped:
         print(f"clipped to their cells: {''.join(clipped)}", file=sys.stderr)
     with open(header, "w") as f:
-        f.write(f"/* {os.path.basename(path)} (X11's Adobe New Century Schoolbook; its notice: tools/mkbookfont.py) as a\n"
-                f"   GEOS font: tools/mkbookfont.py, which also writes the server's widths (bookfont.json); height {h},\n"
+        f.write(f"/* {os.path.basename(path)} ({NOTICES.get(os.path.basename(path)[:4], 'its notice: tools/mkbookfont.py')}) as a\n"
+                f"   GEOS font: tools/mkbookfont.py, which also writes the server's widths ({os.path.basename(table)}); height {h},\n"
                 f"   baseline {baseline}; codes 32-126 and {BOOK_FIRST}-{BOOK_FIRST + len(BOOK_CHARS) - 1} */\n")
         f.write(f"#define {name.upper()}_H {h}\n")
         f.write(f"#define {name.upper()}_SIZE {len(out)}\n")

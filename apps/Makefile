@@ -180,9 +180,11 @@ $(BUILD)/reader.cvt: reader/reader.c reader/reader.h reader/reader.grc reader/re
 	    reader/reader.c $(BUILD)/reader/*.o $(TRANSPORT) $(COMMON)
 	rm -f reader/*.o common/*.o transport/*/*.o $(BUILD)/*.o
 
-# FujiNet Books (books/books.h): a VLIR program as the Reader is, records 1-8 built into OVERLAY1-8; the
-# reading font (books/bookfont.h, record 3: data only) made by ../tools/mkbookfont.py from X11's New Century Schoolbook, with
-# its widths for the server (../server/geosnet/bookfont.json): `make bookfont` (both are kept in git). Record 4 runs
+# FujiNet Books (books/books.h): a VLIR program as the Reader is, records 1-10 built into OVERLAY1-10; the
+# reading fonts (books/bookfont.h, record 3, and books/sansfont.h, record 10: data only) made by
+# ../tools/mkbookfont.py from X11's New Century Schoolbook and Lucida Sans, with their widths for the server
+# (../server/geosnet/bookfont.json, sansfont.json; sysfont.json the system font's, ../tools/mkfont.py):
+# `make bookfont` (all are kept in git). Record 4 runs
 # once, as the program starts: it has the settings' code (common/prefs.c), its data in the record itself (more
 # than OVBSS's room), so that record 0 has room for the lists (common/uilist.c, from common.lib)
 BOOKS_REC1 = books/lists.c
@@ -193,21 +195,27 @@ BOOKS_REC5 = books/help.c
 BOOKS_REC6 = books/picture.c
 BOOKS_REC7 = books/contents.c
 BOOKS_REC8 = books/marks.c
+BOOKS_REC9 = books/options.c
+BOOKS_REC10 = books/sansfont.c
 BOOKFONT_PCF ?= /usr/share/fonts/X11/75dpi/ncenR10.pcf.gz
+SANSFONT_PCF ?= /usr/share/fonts/X11/75dpi/luRS10.pcf.gz
 bookfont: ../tools/mkbookfont.py
 	$(PYTHON) ../tools/mkbookfont.py $(BOOKFONT_PCF) bookfont books/bookfont.h ../server/geosnet/bookfont.json
+	$(PYTHON) ../tools/mkbookfont.py $(SANSFONT_PCF) sansfont books/sansfont.h ../server/geosnet/sansfont.json
+	$(PYTHON) ../tools/mkfont.py $(GEOS_ATARI)/kernal/bswfont/bswfont.s --widths ../server/geosnet/sysfont.json
 books: $(BUILD)/books.cvt
 $(BUILD)/books.cvt: books/books.c books/books.h books/books.grc books/books.cfg books/bookfont.h books/colors.s \
-                    books/askpage.h \
+                    books/askpage.h books/fontload.h books/sansfont.h \
                     $(BOOKS_REC1) $(BOOKS_REC2) $(BOOKS_REC3) $(BOOKS_REC4) $(BOOKS_REC5) $(BOOKS_REC6) \
-                    $(BOOKS_REC7) $(BOOKS_REC8) $(ICONS)/books.raw $(ICONS)/prefs_icon.h \
+                    $(BOOKS_REC7) $(BOOKS_REC8) $(BOOKS_REC9) $(BOOKS_REC10) $(ICONS)/books.raw $(ICONS)/prefs_icon.h \
                     $(COMMON) $(TRANSPORT) $(HEADERS) $(BUILD)/fn_server | $(BUILD)
 	grc65 -t $(TARGET) -o $(BUILD)/booksres.h -s $(BUILD)/booksres.s books/books.grc
 	mkdir -p $(BUILD)/books
 	rm -f $(BUILD)/books/*.o
-	for r in 1 2 3 4 5 6 7 8; do for f in $$(case $$r in 1) echo $(BOOKS_REC1);; 2) echo $(BOOKS_REC2);; \
+	for r in 1 2 3 4 5 6 7 8 9 10; do for f in $$(case $$r in 1) echo $(BOOKS_REC1);; 2) echo $(BOOKS_REC2);; \
 	    3) echo $(BOOKS_REC3);; 4) echo $(BOOKS_REC4);; 5) echo $(BOOKS_REC5);; 6) echo $(BOOKS_REC6);; \
-	    7) echo $(BOOKS_REC7);; 8) echo $(BOOKS_REC8);; esac); do \
+	    7) echo $(BOOKS_REC7);; 8) echo $(BOOKS_REC8);; \
+	    9) echo $(BOOKS_REC9);; 10) echo $(BOOKS_REC10);; esac); do \
 	    bss=OVBSS$$r; [ $$r = 4 ] && bss=OVERLAY4; \
 	    $(CL65) $(CFLAGS) -I books --code-name OVERLAY$$r --rodata-name OVERLAY$$r --data-name OVERLAY$$r \
 	    --bss-name $$bss -c -o $(BUILD)/books/$$r-$$(basename $$f).o $$f || exit 1; done; done

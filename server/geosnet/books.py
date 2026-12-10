@@ -36,6 +36,7 @@ import unicodedata
 import urllib.parse
 import zipfile
 
+from . import charset as _charset
 from . import text as _text
 from .text import record
 
@@ -48,10 +49,60 @@ MAX_W, MAX_LINES = 320, 30
 MAX_LIST = 120         # works in one list answer (the app keeps them all: about 50 bytes each)
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-with open(os.path.join(_HERE, "bookfont.json"), encoding="utf-8") as _f:
-    FONT = json.load(_f)
-_CODES = FONT["chars"]                         # {character: code}
-_WIDTHS = FONT["widths"]                       # code 32 on
+
+
+class Font:
+    """a reading font: its widths (code 32 on), the codes of its characters past ASCII ({character: code})"""
+
+    def __init__(self, widths, codes):
+        self.widths = widths
+        self.codes = codes
+        self.back = {chr(code): ch for ch, code in codes.items()}
+        self.ellipsis = chr(codes["…"]) if "…" in codes else "..."
+
+
+def _load(name):
+    with open(os.path.join(_HERE, name), encoding="utf-8") as f:
+        return json.load(f)
+
+
+# the app's fonts (the request's font=): "book" New Century Schoolbook (bookfont.json) and "sans" sans serif
+# (sansfont.json), both tools/mkbookfont.py's, with the same codes; "system" GEOS's own font, with the letters of
+# the request's language (lang=) from FujiNet Fonts (charset.py's GEOS-1: sysfont.json, tools/mkfont.py --widths),
+# or ASCII alone (no lang: the disk hasn't FujiNet Fonts)
+FONTS = {name: Font(j["widths"], j["chars"]) for name, j in
+         (("book", _load("bookfont.json")), ("sans", _load("sansfont.json")))}
+_SYSTEM = _load("sysfont.json")
+_systems = {}
+_font = threading.local()
+
+
+def system_font(lang):
+    if lang not in _systems:
+        sets = _SYSTEM["sets"]
+        if lang in sets:
+            _systems[lang] = Font(_SYSTEM["ascii"] + sets[lang], _charset.codes(lang))
+        else:
+            _systems[lang] = Font(_SYSTEM["ascii"], {})
+    return _systems[lang]
+
+
+def use_font(name="book", lang=""):
+    """the font of this thread's request: name "book", "sans" or "system" (with lang's letters); any other: the book's"""
+    if name == "system":
+        lang = lang if lang in _SYSTEM["sets"] else ""
+        _font.key, _font.font = (name, lang), system_font(lang)
+    else:
+        name = name if name in FONTS else "book"
+        _font.key, _font.font = (name, ""), FONTS[name]
+
+
+def font():
+    return getattr(_font, "font", FONTS["book"])
+
+
+def font_key():
+    return getattr(_font, "key", ("book", ""))
 
 
 def char_width(c, bold=False):
@@ -59,7 +110,8 @@ def char_width(c, bold=False):
     o = ord(c)
     if o < 32:
         return 0
-    w = _WIDTHS[o - 32] if o - 32 < len(_WIDTHS) else 0
+    widths = font().widths
+    w = widths[o - 32] if o - 32 < len(widths) else 0
     return w + 1 if bold and w else w
 
 
@@ -79,9 +131,10 @@ def width(s, bold=False):
 def book_text(s):
     """Unicode to the font's codes: its own characters, ASCII, and the rest spelled in ASCII (text.py's)"""
     out = []
+    codes = font().codes
     for ch in s:
-        if ch in _CODES:
-            out.append(chr(_CODES[ch]))
+        if ch in codes:
+            out.append(chr(codes[ch]))
         elif 32 <= ord(ch) < 127 or ch in STYLES or ch == "\n":
             out.append(ch)
         elif ch in "\t\r\f\v     ":
@@ -415,7 +468,7 @@ def fit(t, w, cut=False):
     """a line cut to w pixels, with an ellipsis when cut (cut: it is: the ellipsis always)"""
     if not cut and width(t) <= w:
         return t
-    ell = chr(_CODES["…"])
+    ell = font().ellipsis
     while t and width(t + ell) > w:
         t = t[:-1]
     return t.rstrip(" ,.;:") + ell
@@ -590,7 +643,7 @@ class Library:
 
     def _laid(self, bid, w, lines):
         """(pages, marks) for the layout, or None"""
-        key = (bid, w, lines)
+        key = (bid, w, lines) + font_key()
         with self.lock:
             if key in self.layouts:
                 return self.layouts[key]
@@ -686,14 +739,14 @@ def contents_response(library, bid, w, lines):
     return "\n".join(out) + "\n"
 
 
-_FONT_CHARS = {chr(code): ch for ch, code in _CODES.items()}
 MAX_MARKS = 64
 
 
 def plain(t):
     """a laid-out row back to ASCII: its styles dropped, the font's own characters spelled (the lists' system
     font)"""
-    return _text.ascii_text("".join(_FONT_CHARS.get(c, c) for c in t if c not in STYLES))
+    back = font().back
+    return _text.ascii_text("".join(back.get(c, c) for c in t if c not in STYLES))
 
 
 def page_of(pages, pos):

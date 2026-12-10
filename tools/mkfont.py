@@ -13,6 +13,7 @@ stroke, sharp s, ligatures, the signs) are drawn here. The font is made at build
 font is kept in this repository.
 """
 import argparse
+import json
 import os
 import re
 import sys
@@ -245,8 +246,18 @@ def main():
     p.add_argument("bswfont")
     p.add_argument("out", nargs="?")
     p.add_argument("--show", nargs="?", const="", help="print these glyphs (default: all the sets' letters)")
+    p.add_argument("--widths", help="write the fonts' widths as JSON instead (FujiNet Books' server, sysfont.json)")
     a = p.parse_args()
     glyphs, baseline = load_bsw(a.bswfont)
+    if a.widths:
+        with open(a.widths, "w") as f:
+            json.dump({"font": "GEOS's system font (BSW) and FujiNet Fonts' letters (tools/mkfont.py --widths)",
+                       "height": H, "baseline": baseline,
+                       "ascii": [width(glyphs[chr(c)]) for c in range(32, 128)],
+                       "sets": {lang: [width(compose(ch, glyphs)) for ch in SETS[lang]] for lang in LANGS}},
+                      f, ensure_ascii=False, indent=0)
+            f.write("\n")
+        return
     if a.show is not None:
         show(glyphs, a.show or "".join(dict.fromkeys("".join(SETS.values()))))
         return

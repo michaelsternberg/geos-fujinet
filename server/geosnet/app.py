@@ -15,7 +15,7 @@
     GET /v1/reader/printout?id=&key=&page=&w=80&h=94...  printout.py: a post printed with its pictures (bytes)
     GET /v1/books/list?from=&n=, info?id=, toc?id=,  books.py: FujiNet Books' library (books.toml), a work's
         marks?id=&at=<pos>,.., page?id=&p=|pos=     details, its contents, its bookmarks' pages and its pages
-        (&w=&lines=: the page's layout) (their EPUBs in books.db, BOOKS_DB)
+        (&w=&lines=&font=&lang=: the page's layout) (their EPUBs in books.db, BOOKS_DB)
     GET /v1/index?platform=atari                    packages.py (the platform's programs, packages/<platform>/)
     GET /v1/pkg/<file>.cvt?platform=atari           a package
 
@@ -256,6 +256,7 @@ class Service:
         pics = self.name_picture if picture.available() else None
         w = max(100, min(books.MAX_W, int(one("w", "300") or 300)))
         lines = max(2, min(books.MAX_LINES, int(one("lines", "13") or 13)))
+        books.use_font(one("font", "book"), one("lang", ""))
         if what == "list":
             return books.list_response(self.library, max(0, int(one("from", "0") or 0)),
                                        max(1, min(books.MAX_LIST, int(one("n", "20") or 20))))

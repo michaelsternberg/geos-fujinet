@@ -47,7 +47,7 @@ static unsigned width(const char *s)
 /* page n into buf, 0-terminated (n 0: the one at bookPos): 1 if it came */
 static unsigned char fetch(unsigned n, char *buf)
 {
-    sprintf(url, "%s/v1/books/page?id=%u&w=%u&lines=%u", server, bookId, TEXT_W, LINES);
+    sprintf(url, "%s/v1/books/page?id=%u&w=%u&lines=%u&font=%s", server, bookId, TEXT_W, LINES, fontArg);
     if (n)
         sprintf(url + strlen(url), "&p=%u", n);
     else

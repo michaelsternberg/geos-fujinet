@@ -194,7 +194,7 @@ class TestLibrary(unittest.TestCase):
         self.assertEqual(lines[0], "BOOK|1|The Story|Anne Writer|1959|3|Astounding Science Fiction, Mar 1959|ab12")
         self.assertEqual(len(lines), 4)
         self.assertTrue(all(s.startswith("S|") for s in lines[1:]))
-        self.assertTrue(lines[3].endswith(chr(books._CODES["…"])))              # cut, with an ellipsis
+        self.assertTrue(lines[3].endswith(books.FONTS["book"].ellipsis))              # cut, with an ellipsis
         self.assertEqual(named, ["book:1:cover"])
         # PG's made-up cover (<n>-cover.png): none; the year from books.toml
         self.assertEqual(books.info_response(self.library, 2, 300, 3, lambda u: "x").splitlines()[0],
@@ -242,6 +242,28 @@ class TestLibrary(unittest.TestCase):
         self.assertNotIn(books.BOLDON, lines[2])
         self.assertEqual(lines[2].split("|")[2], "1")
         self.assertIn("ERR", books.marks_response(self.library, 3, 300, 13, [0]))
+
+    def test_fonts(self):
+        """each font lays the book out with its own widths: the system font with the language's letters"""
+        try:
+            pages = {}
+            for name, lang in (("book", ""), ("sans", ""), ("system", "de"), ("system", "")):
+                books.use_font(name, lang)
+                laid = self.library.pages(1, 300, 13)
+                pages[name, lang] = laid
+                for _p, _c, rows in laid:
+                    for kind, x, t, _e in rows:
+                        self.assertLessEqual(x + books.width(t), 300)
+            self.assertNotEqual(pages["book", ""], pages["system", "de"])
+            books.use_font("system", "de")
+            self.assertEqual(books.book_text("Grüße — “so”"), "Gr\x82\x83e - \"so\"")
+            self.assertEqual(books.font().ellipsis, "...")
+            books.use_font("system", "xx")                     # (a language without letters: ASCII)
+            self.assertEqual(books.book_text("ü"), "u")
+            books.use_font("nonesuch")
+            self.assertIs(books.font(), books.FONTS["book"])
+        finally:
+            books.use_font()
 
     def test_sections(self):
         """a story without chapters: its numbered sections"""

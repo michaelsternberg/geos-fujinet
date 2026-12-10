@@ -200,7 +200,7 @@ static void rested(void)
     id = workId(list.sel);
     if (id == infoId)
         return;
-    sprintf(url, "%s/v1/books/info?id=%u&w=%u&lines=%u", server, id, SYN_W, SYN_LINES);
+    sprintf(url, "%s/v1/books/info?id=%u&w=%u&lines=%u&font=%s", server, id, SYN_W, SYN_LINES, fontArg);
     if (http_get(url, INFO, INFO_MAX) < 0) {
         say("Can't get its details.");
         return;

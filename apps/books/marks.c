@@ -119,7 +119,7 @@ static unsigned char fetch(void)
     if (!n)
         return 1;
     ui_status(&win, "Getting the bookmarks...");
-    sprintf(url, "%s/v1/books/marks?id=%u&w=%u&lines=%u&at=", server, bookId, TEXT_W, LINES);
+    sprintf(url, "%s/v1/books/marks?id=%u&w=%u&lines=%u&font=%s&at=", server, bookId, TEXT_W, LINES, fontArg);
     for (i = 0; i < n; ++i)
         sprintf(url + strlen(url), i ? ",%lu" : "%lu", MARKS[which[i]].pos);
     if (http_get(url, BUF, ANSWER_MAX) < 0) {

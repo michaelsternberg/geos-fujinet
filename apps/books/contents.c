@@ -121,7 +121,7 @@ static unsigned char fetch(void)
     char *p, *nl;
 
     n = 0;
-    sprintf(url, "%s/v1/books/toc?id=%u&w=%u&lines=%u", server, bookId, TEXT_W, LINES);
+    sprintf(url, "%s/v1/books/toc?id=%u&w=%u&lines=%u&font=%s", server, bookId, TEXT_W, LINES, fontArg);
     if (http_get(url, BUF, BUF_SIZE) < 0) {
         ui_status(&win, "");
         ui_net_error("Can't get the contents.", server);
