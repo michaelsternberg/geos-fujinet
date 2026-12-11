@@ -62,8 +62,9 @@ id = 537             # Tales of Terror and Mystery, Doyle, Arthur Conan
 year = 1922
 
 [[book]]
-id = 765             # The Moon Pool, Merritt, Abraham
+id = 765             # The Moon Pool, Merritt, Abraham (PG's made-up cover: a book jacket's, its scan trimmed and levelled to black ink on white)
 year = 1918
+cover = "covers/765-moon-pool.jpg"
 
 [[book]]
 id = 932             # The Fall of the House of Usher, Poe, Edgar Allan
