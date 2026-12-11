@@ -102,8 +102,9 @@ id = 8492            # The King in Yellow, Chambers, Robert W.
 year = 1895
 
 [[book]]
-id = 10002           # The House on the Borderland, Hodgson, William Hope
+id = 10002           # The House on the Borderland, Hodgson, William Hope (PG's made-up cover: one of our own)
 year = 1908
+cover = "covers/10002-house-on-the-borderland.jpg"
 
 [[book]]
 id = 10007           # Carmilla, Le Fanu, Joseph Sheridan
