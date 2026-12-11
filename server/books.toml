@@ -224,8 +224,9 @@ id = 32522           # Mr. Spaceship, Dick, Philip K.
 id = 32664           # Black Amazon of Mars, Brackett, Leigh
 
 [[book]]
-id = 32759           # Red Nails, Howard, Robert E.
+id = 32759           # Red Nails, Howard, Robert E. (PG's made-up cover: one of our own, greyed by its red channel so the red title stays light)
 year = 1936
+cover = "covers/32759-red-nails.jpg"
 
 [[book]]
 id = 32832           # Piper in the Woods, Dick, Philip K.
