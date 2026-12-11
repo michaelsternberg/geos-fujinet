@@ -14,7 +14,7 @@
  *
  * The buttons along the bottom, each key's letter underlined: the shelf's Open, Return book, Cover and Library;
  * the library's Add to shelf (Open, if it's there already), Cover and My shelf. Keys: O, RETURN or a double click
- * opens (the library: adds), A adds, B or DEL returns the book to the library (asked first: its place is lost),
+ * opens (the library: adds), A adds, B or DEL returns the book to the library (asked first: its progress is deleted),
  * C the cover (picture.c), L the library, S or ESC the shelf.
  */
 
@@ -315,17 +315,27 @@ static void add(unsigned char n)
     say("It's on your shelf now.");
 }
 
-/* the book returned to the library: off the shelf, its place forgotten (asked first) */
+/* the book returned to the library: off the shelf, its place forgotten (asked first: GEOS's Yes/No dialog, with a
+   third line, where the place is) */
+static const dlgBoxStr giveBackBox = {
+    DB_DEFPOS(1),
+    DB_TXTSTR(TXT_LN_X, TXT_LN_1_Y, "Return this book to the library?"),
+    DB_TXTSTR(TXT_LN_X, TXT_LN_2_Y, "Your reading progress will be deleted"),
+    DB_TXTSTR(TXT_LN_X, TXT_LN_3_Y, row),
+    DB_ICON(YES, DBI_X_0, DBI_Y_2),
+    DB_ICON(NO, DBI_X_2, DBI_Y_2),
+    DB_END
+};
+
 static void giveBack(unsigned char n)
 {
     unsigned char s = onShelf(n);
     if (s == 0xff)
         return;
+    *row = 0;
     if (shelf[s].page)
-        sprintf(row, "You'll lose your place: page %u of %u.", shelf[s].page, shelf[s].pages);
-    else
-        strcpy(row, workTitle(n));
-    if (DlgBoxYesNo("Return this book to the library?", row) == YES) {
+        sprintf(row, "(you're on page %u of %u).", shelf[s].page, shelf[s].pages);
+    if (DoDlgBox(&giveBackBox) == YES) {
         shelf[s] = shelf[--shelved];
         shelf_save();
         if (pick && pick >= nshown - 1)
