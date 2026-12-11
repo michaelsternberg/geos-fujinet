@@ -48,6 +48,8 @@ INDENT = 12                     # a paragraph's first line, pixels
 QUOTE = 16                      # a block quote's left margin
 MAX_W, MAX_LINES = 320, 30
 MAX_LIST = 120         # rows in one list answer (contents' chapters; the library's works, a window of them)
+KEEP_WORKS = 20        # works kept read (their EPUBs too, for their pictures), the least recently read let go
+KEEP_LAYOUTS = 40      # their layouts (a font's, a page size's), the same way
 LIST_BYTES = 4400      # the library's works in one answer, at most (the app's buffer: 4.5K, LIST_MAX)
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -636,6 +638,7 @@ class Library:
         """(Work, {title, author, year, source, synopsis, minutes, cover}) or None: one the library hasn't (yet)"""
         with self.lock:
             if bid in self.works:
+                self.works[bid] = self.works.pop(bid)        # (the most recently read last: kept longest)
                 return self.works[bid]
         e = self.entry(bid)
         row = self._row(bid) if e else None
@@ -656,7 +659,7 @@ class Library:
              "minutes": max(1, round(w.words / WPM)), "cover": cover, "epub": epub}
         with self.lock:
             self.works[bid] = (w, m)
-            if len(self.works) > 40:
+            if len(self.works) > KEEP_WORKS:
                 self.works.pop(next(iter(self.works)))
         return w, m
 
@@ -665,6 +668,7 @@ class Library:
         key = (bid, w, lines) + font_key()
         with self.lock:
             if key in self.layouts:
+                self.layouts[key] = self.layouts.pop(key)
                 return self.layouts[key]
         got = self.work(bid)
         if not got:
@@ -673,7 +677,7 @@ class Library:
         laid = (layout(got[0], w, lines, marks), marks)
         with self.lock:
             self.layouts[key] = laid
-            if len(self.layouts) > 60:
+            if len(self.layouts) > KEEP_LAYOUTS:
                 self.layouts.pop(next(iter(self.layouts)))
         return laid
 

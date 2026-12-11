@@ -11,6 +11,10 @@ WORKDIR /srv
 COPY geosnet ./geosnet
 COPY serve.py feeds.toml leagues.toml reader.toml ./
 COPY packages ./packages
+# FujiNet Books' library: its list, the works' EPUBs (books.db: not in git, made by tools/books_fetch.py, so
+# deploy from a checkout that has it) and covers of our own
+COPY books.toml books.db ./
+COPY covers ./covers
 USER geosnet
 EXPOSE 8080
 CMD ["python3", "serve.py", "--host", "0.0.0.0", "--port", "8080"]

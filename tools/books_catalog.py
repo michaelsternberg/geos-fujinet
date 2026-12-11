@@ -194,7 +194,7 @@ def to_toml(args):
     for r in rows(sqlite3.connect(DB), "pick"):
         if r["id"] in have:
             continue
-        author = re.sub(r",? \d{3,4}\??-\d{0,4}\??|\s*\[.*?\]", "", r["authors"].split("; ")[0])
+        author = re.sub(r",? \d{3,4}\??-\d{0,4}\??|\s*\[.*?\]|\s*\(.*?\)", "", r["authors"].split("; ")[0])
         note = f" ({r['note']})" if r["note"] else ""
         print(f"\n[[book]]\nid = {r['id']:<15} # {r['title']}, {author}{note}")
 

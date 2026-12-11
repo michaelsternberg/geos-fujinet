@@ -17,3 +17,408 @@ id = 21092          # On the Trail of the Space Pirates, Carey Rockwell (1953)
 id = 126            # The Poison Belt, Arthur Conan Doyle (PG's made-up cover: an Art Nouveau one of our own)
 year = 1913
 cover = "covers/126-poison-belt.jpg"
+
+[[book]]
+id = 35              # The Time Machine, Wells, H. G.
+
+[[book]]
+id = 36              # The war of the worlds, Wells, H. G.
+
+[[book]]
+id = 62              # A princess of Mars, Burroughs, Edgar Rice
+
+[[book]]
+id = 64              # The gods of Mars, Burroughs, Edgar Rice
+
+[[book]]
+id = 68              # The warlord of Mars, Burroughs, Edgar Rice
+
+[[book]]
+id = 72              # Thuvia, maid of Mars, Burroughs, Edgar Rice
+
+[[book]]
+id = 139             # The Lost World, Doyle, Arthur Conan
+
+[[book]]
+id = 345             # Dracula, Stoker, Bram
+
+[[book]]
+id = 355             # The Parasite: A Story, Doyle, Arthur Conan
+
+[[book]]
+id = 389             # The Great God Pan, Machen, Arthur
+
+[[book]]
+id = 537             # Tales of Terror and Mystery, Doyle, Arthur Conan
+
+[[book]]
+id = 765             # The Moon Pool, Merritt, Abraham
+
+[[book]]
+id = 932             # The Fall of the House of Usher, Poe, Edgar Allan
+
+[[book]]
+id = 1063            # The Cask of Amontillado, Poe, Edgar Allan
+
+[[book]]
+id = 1064            # The Masque of the Red Death, Poe, Edgar Allan
+
+[[book]]
+id = 1065            # The Raven, Poe, Edgar Allan
+
+[[book]]
+id = 1153            # The Chessmen of Mars, Burroughs, Edgar Rice
+
+[[book]]
+id = 3808            # Robur the Conqueror, Verne, Jules
+
+[[book]]
+id = 8395            # The Gods of Pegana, Dunsany, Lord
+
+[[book]]
+id = 8486            # Ghost Stories of an Antiquary, James, M. R.
+
+[[book]]
+id = 8492            # The King in Yellow, Chambers, Robert W.
+
+[[book]]
+id = 10002           # The House on the Borderland, Hodgson, William Hope
+
+[[book]]
+id = 10007           # Carmilla, Le Fanu, Joseph Sheridan
+
+[[book]]
+id = 10832           # Carnacki, the Ghost Finder, Hodgson, William Hope
+
+[[book]]
+id = 10897           # The Wendigo, Blackwood, Algernon
+
+[[book]]
+id = 11438           # The Willows, Blackwood, Algernon
+
+[[book]]
+id = 16921           # Plague Ship, Norton, Andre
+
+[[book]]
+id = 18137           # Little Fuzzy, Piper, H. Beam
+
+[[book]]
+id = 19445           # Omnilingual, Piper, H. Beam
+
+[[book]]
+id = 20869           # The Skylark of Space, Smith, E. E.
+
+[[book]]
+id = 21279           # 2 B R 0 2 B, Vonnegut, Kurt
+
+[[book]]
+id = 22216           # Project Mastodon, Simak, Clifford D.
+
+[[book]]
+id = 22559           # The Day of the Boomer Dukes, Pohl, Frederik
+
+[[book]]
+id = 23731           # A Martian Odyssey, Weinbaum, Stanley G.
+
+[[book]]
+id = 24035           # The Pirates of Ersatz, Leinster, Murray
+
+[[book]]
+id = 28554           # Beyond Lies the Wub, Dick, Philip K.
+
+[[book]]
+id = 28644           # Beyond the Door, Dick, Philip K.
+
+[[book]]
+id = 28698           # The Crystal Crypt, Dick, Philip K.
+
+[[book]]
+id = 28767           # The Defenders, Dick, Philip K.
+
+[[book]]
+id = 28832           # The Sargasso of Space, Hamilton, Edmond
+
+[[book]]
+id = 29132           # The Gun, Dick, Philip K.
+
+[[book]]
+id = 30240           # The Big Trip Up Yonder, Vonnegut, Kurt
+
+[[book]]
+id = 30255           # The Skull, Dick, Philip K.
+
+[[book]]
+id = 30399           # Pythias, Pohl, Frederik
+
+[[book]]
+id = 30452           # Astounding Stories,  April, 1931, Various
+
+[[book]]
+id = 31516           # The Eyes Have It, Dick, Philip K.
+
+[[book]]
+id = 31979           # The Tunnel Under the World, Pohl, Frederik
+
+[[book]]
+id = 32004           # The Knights of Arthur, Pohl, Frederik
+
+[[book]]
+id = 32032           # Second Variety, Dick, Philip K.
+
+[[book]]
+id = 32154           # The Variable Man, Dick, Philip K.
+
+[[book]]
+id = 32324           # Sam, This Is You, Leinster, Murray
+
+[[book]]
+id = 32360           # The Holes Around Mars, Bixby, Jerome
+
+[[book]]
+id = 32486           # The Legion of Lazarus, Hamilton, Edmond
+
+[[book]]
+id = 32522           # Mr. Spaceship, Dick, Philip K.
+
+[[book]]
+id = 32664           # Black Amazon of Mars, Brackett, Leigh
+
+[[book]]
+id = 32759           # Red Nails, Howard, Robert E.
+
+[[book]]
+id = 32832           # Piper in the Woods, Dick, Philip K.
+
+[[book]]
+id = 33854           # Ask a Foolish Question, Sheckley, Robert
+
+[[book]]
+id = 35401           # Friend Island, Stevens, Francis
+
+[[book]]
+id = 40964           # Tony and the Beetles, Dick, Philip K.
+
+[[book]]
+id = 41064           # The Chapter Ends, Anderson, Poul
+
+[[book]]
+id = 41562           # The Hanging Stranger, Dick, Philip K.
+
+[[book]]
+id = 41622           # Futuria Fantasia, Summer 1939, Bradbury, Ray
+
+[[book]]
+id = 41624           # Futuria Fantasia, Fall 1939, Bradbury, Ray
+
+[[book]]
+id = 41627           # Futuria Fantasia, Winter 1940, Bradbury, Ray
+
+[[book]]
+id = 42183           # Queen of the Black Coast, Howard, Robert E.
+
+[[book]]
+id = 42188           # Shadows in the Moonlight, Howard, Robert E.
+
+[[book]]
+id = 42196           # Shadows in Zamboula, Howard, Robert E.
+
+[[book]]
+id = 42209           # The Devil in Iron, Howard, Robert E.
+
+[[book]]
+id = 42227           # A Witch Shall Be Born, Howard, Robert E.
+
+[[book]]
+id = 42236           # Jewels of Gwahlur, Howard, Robert E.
+
+[[book]]
+id = 42243           # The Hour of the Dragon, Howard, Robert E.
+
+[[book]]
+id = 42254           # Beyond the Black River, Howard, Robert E.
+
+[[book]]
+id = 42259           # The People of the Black Circle, Howard, Robert E.
+
+[[book]]
+id = 42664           # Gods of the North, Howard, Robert E.
+
+[[book]]
+id = 50022           # The Wailing Asteroid, Leinster, Murray
+
+[[book]]
+id = 51046           # ...And It Comes Out Here, Del Rey, Lester
+
+[[book]]
+id = 51171           # A Little Journey, Bradbury, Ray
+
+[[book]]
+id = 51310           # My Lady Greensleeves, Pohl, Frederik
+
+[[book]]
+id = 51461           # A Pail of Air, Leiber, Fritz
+
+[[book]]
+id = 51804           # Plague of Pythons, Pohl, Frederik
+
+[[book]]
+id = 51809           # Survival Kit, Pohl, Frederik
+
+[[book]]
+id = 51845           # Wolfbane, Pohl, Frederik
+
+[[book]]
+id = 52228           # Search the Sky, Pohl, Frederik
+
+[[book]]
+id = 61077           # The King of Elfland's Daughter, Dunsany, Lord
+
+[[book]]
+id = 61380           # The Five Hells of Orion, Pohl, Frederik
+
+[[book]]
+id = 62168           # Asteroid of the Damned, Wylie, Dirk
+
+[[book]]
+id = 62476           # Conspiracy on Callisto, Pohl, Frederik
+
+[[book]]
+id = 62569           # The Monster Maker, Bradbury, Ray
+
+[[book]]
+id = 63041           # Morgue Ship, Bradbury, Ray
+
+[[book]]
+id = 63189           # Highwayman of the Void, Pohl, Frederik
+
+[[book]]
+id = 63304           # Double-Cross, Pohl, Frederik
+
+[[book]]
+id = 63430           # Lazarus Come Forth, Bradbury, Ray
+
+[[book]]
+id = 63648           # Defense Mech, Bradbury, Ray
+
+[[book]]
+id = 63827           # Asleep in Armageddon, Bradbury, Ray
+
+[[book]]
+id = 63874           # The Creatures That Time Forgot, Bradbury, Ray
+
+[[book]]
+id = 64181           # Rocket Summer, Bradbury, Ray
+
+[[book]]
+id = 64264           # Zero Hour, Bradbury, Ray
+
+[[book]]
+id = 64420           # Jonah of the Jove-Run, Bradbury, Ray
+
+[[book]]
+id = 64631           # Let the Ants Try, Pohl, Frederik
+
+[[book]]
+id = 64673           # Pillar of Fire, Bradbury, Ray
+
+[[book]]
+id = 64722           # Alpha Say, Beta Do, Maxwell, Alfred E.
+
+[[book]]
+id = 65813           # Citadel of the Star Lords, Hamilton, Edmond
+
+[[book]]
+id = 67343           # The Engineer, Pohl, Frederik
+
+[[book]]
+id = 68236           # The colour out of space, Lovecraft, H. P.
+
+[[book]]
+id = 68283           # The call of Cthulhu, Lovecraft, H. P.
+
+[[book]]
+id = 68377           # Let's Get Together, Asimov, Isaac
+
+[[book]]
+id = 69703           # The master mind of Mars, Burroughs, Edgar Rice
+
+[[book]]
+id = 70034           # The stainless steel rat, Harrison, Harry
+
+[[book]]
+id = 70486           # The lurking fear, Lovecraft, H. P.
+
+[[book]]
+id = 70540           # Skulls in the stars, Howard, Robert E.
+
+[[book]]
+id = 70652           # At the mountains of madness, Lovecraft, H. P.
+
+[[book]]
+id = 70691           # A fighting man of Mars, Burroughs, Edgar Rice
+
+[[book]]
+id = 70830           # The shadow kingdom, Howard, Robert E.
+
+[[book]]
+id = 71065           # The hyena, Howard, Robert E.
+
+[[book]]
+id = 71180           # The grisly horror, Howard, Robert E.
+
+[[book]]
+id = 71268           # Skull-face, Howard, Robert E.
+
+[[book]]
+id = 72149           # The blonde from Barsoom, Young, Robert F.
+
+[[book]]
+id = 72180           # Requiem, Hamilton, Edmond
+
+[[book]]
+id = 72966           # The horror at Red Hook, Lovecraft, H. P.
+
+[[book]]
+id = 73173           # Einstein's planetoid, Kornbluth, C. M.
+
+[[book]]
+id = 73181           # The shadow over Innsmouth, Lovecraft, H. P.
+
+[[book]]
+id = 73230           # The thing on the door-step, Lovecraft, H. P.
+
+[[book]]
+id = 73547           # The case of Charles Dexter Ward, Lovecraft, H. P.
+
+[[book]]
+id = 74075           # The space visitors, Hamilton, Edmond
+
+[[book]]
+id = 74086           # The invisible master, Hamilton, Edmond
+
+[[book]]
+id = 74119           # Evans of the Earth-Guard, Hamilton, Edmond
+
+[[book]]
+id = 74302           # The universe wreckers, Hamilton, Edmond
+
+[[book]]
+id = 76857           # I, Mars, Bradbury, Ray
+
+[[book]]
+id = 76871           # The magnificent possession, Asimov, Isaac
+
+[[book]]
+id = 77603           # The hills of the dead, Howard, Robert E.
+
+[[book]]
+id = 77605           # The Moon of Skulls, Howard, Robert E.
+
+[[book]]
+id = 78751           # Silly asses, Asimov, Isaac
+
+[[book]]
+id = 79279           # The Graveyard Rats, Kuttner, Henry
+
+[[book]]
+id = 79405           # The picture in the house, Lovecraft, H. P.
