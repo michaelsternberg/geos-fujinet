@@ -20,21 +20,27 @@ cover = "covers/126-poison-belt.jpg"
 
 [[book]]
 id = 35              # The Time Machine, Wells, H. G.
+year = 1895
 
 [[book]]
 id = 36              # The war of the worlds, Wells, H. G.
+year = 1897
 
 [[book]]
 id = 62              # A princess of Mars, Burroughs, Edgar Rice
+year = 1912
 
 [[book]]
 id = 64              # The gods of Mars, Burroughs, Edgar Rice
+year = 1913
 
 [[book]]
 id = 68              # The warlord of Mars, Burroughs, Edgar Rice
+year = 1913
 
 [[book]]
 id = 72              # Thuvia, maid of Mars, Burroughs, Edgar Rice
+year = 1916
 
 [[book]]
 id = 139             # The Lost World, Doyle, Arthur Conan
@@ -44,63 +50,81 @@ id = 345             # Dracula, Stoker, Bram
 
 [[book]]
 id = 355             # The Parasite: A Story, Doyle, Arthur Conan
+year = 1894
 
 [[book]]
 id = 389             # The Great God Pan, Machen, Arthur
+year = 1894
 
 [[book]]
 id = 537             # Tales of Terror and Mystery, Doyle, Arthur Conan
+year = 1922
 
 [[book]]
 id = 765             # The Moon Pool, Merritt, Abraham
+year = 1918
 
 [[book]]
 id = 932             # The Fall of the House of Usher, Poe, Edgar Allan
+year = 1839
 
 [[book]]
 id = 1063            # The Cask of Amontillado, Poe, Edgar Allan
+year = 1846
 
 [[book]]
 id = 1064            # The Masque of the Red Death, Poe, Edgar Allan
+year = 1842
 
 [[book]]
 id = 1065            # The Raven, Poe, Edgar Allan
+year = 1845
 
 [[book]]
 id = 1153            # The Chessmen of Mars, Burroughs, Edgar Rice
+year = 1922
 
 [[book]]
 id = 3808            # Robur the Conqueror, Verne, Jules
+year = 1886
 
 [[book]]
 id = 8395            # The Gods of Pegana, Dunsany, Lord
+year = 1905
 
 [[book]]
 id = 8486            # Ghost Stories of an Antiquary, James, M. R.
+year = 1904
 
 [[book]]
 id = 8492            # The King in Yellow, Chambers, Robert W.
+year = 1895
 
 [[book]]
 id = 10002           # The House on the Borderland, Hodgson, William Hope
+year = 1908
 
 [[book]]
 id = 10007           # Carmilla, Le Fanu, Joseph Sheridan
 
 [[book]]
 id = 10832           # Carnacki, the Ghost Finder, Hodgson, William Hope
+year = 1910
 
 [[book]]
 id = 10897           # The Wendigo, Blackwood, Algernon
+year = 1910
 
 [[book]]
 id = 11438           # The Willows, Blackwood, Algernon
+year = 1907
 
 [[book]]
 id = 16921           # Plague Ship, Norton, Andre
 
 [[book]]
 id = 18137           # Little Fuzzy, Piper, H. Beam
+year = 1962
 
 [[book]]
 id = 19445           # Omnilingual, Piper, H. Beam
@@ -113,45 +137,58 @@ id = 21279           # 2 B R 0 2 B, Vonnegut, Kurt
 
 [[book]]
 id = 22216           # Project Mastodon, Simak, Clifford D.
+year = 1955
 
 [[book]]
 id = 22559           # The Day of the Boomer Dukes, Pohl, Frederik
+year = 1956
 
 [[book]]
 id = 23731           # A Martian Odyssey, Weinbaum, Stanley G.
 
 [[book]]
 id = 24035           # The Pirates of Ersatz, Leinster, Murray
+year = 1959
 
 [[book]]
 id = 28554           # Beyond Lies the Wub, Dick, Philip K.
+year = 1952
 
 [[book]]
 id = 28644           # Beyond the Door, Dick, Philip K.
+year = 1954
 
 [[book]]
 id = 28698           # The Crystal Crypt, Dick, Philip K.
+year = 1954
 
 [[book]]
 id = 28767           # The Defenders, Dick, Philip K.
+year = 1953
 
 [[book]]
 id = 28832           # The Sargasso of Space, Hamilton, Edmond
+year = 1931
 
 [[book]]
 id = 29132           # The Gun, Dick, Philip K.
+year = 1952
 
 [[book]]
 id = 30240           # The Big Trip Up Yonder, Vonnegut, Kurt
+year = 1954
 
 [[book]]
 id = 30255           # The Skull, Dick, Philip K.
+year = 1952
 
 [[book]]
 id = 30399           # Pythias, Pohl, Frederik
+year = 1955
 
 [[book]]
 id = 30452           # Astounding Stories,  April, 1931, Various
+year = 1931
 
 [[book]]
 id = 31516           # The Eyes Have It, Dick, Philip K.
@@ -185,15 +222,19 @@ id = 32664           # Black Amazon of Mars, Brackett, Leigh
 
 [[book]]
 id = 32759           # Red Nails, Howard, Robert E.
+year = 1936
 
 [[book]]
 id = 32832           # Piper in the Woods, Dick, Philip K.
+year = 1953
 
 [[book]]
 id = 33854           # Ask a Foolish Question, Sheckley, Robert
+year = 1953
 
 [[book]]
 id = 35401           # Friend Island, Stevens, Francis
+year = 1918
 
 [[book]]
 id = 40964           # Tony and the Beetles, Dick, Philip K.
@@ -206,42 +247,55 @@ id = 41562           # The Hanging Stranger, Dick, Philip K.
 
 [[book]]
 id = 41622           # Futuria Fantasia, Summer 1939, Bradbury, Ray
+year = 1939
 
 [[book]]
 id = 41624           # Futuria Fantasia, Fall 1939, Bradbury, Ray
+year = 1939
 
 [[book]]
 id = 41627           # Futuria Fantasia, Winter 1940, Bradbury, Ray
+year = 1940
 
 [[book]]
 id = 42183           # Queen of the Black Coast, Howard, Robert E.
+year = 1934
 
 [[book]]
 id = 42188           # Shadows in the Moonlight, Howard, Robert E.
+year = 1934
 
 [[book]]
 id = 42196           # Shadows in Zamboula, Howard, Robert E.
+year = 1935
 
 [[book]]
 id = 42209           # The Devil in Iron, Howard, Robert E.
+year = 1934
 
 [[book]]
 id = 42227           # A Witch Shall Be Born, Howard, Robert E.
+year = 1934
 
 [[book]]
 id = 42236           # Jewels of Gwahlur, Howard, Robert E.
+year = 1935
 
 [[book]]
 id = 42243           # The Hour of the Dragon, Howard, Robert E.
+year = 1935
 
 [[book]]
 id = 42254           # Beyond the Black River, Howard, Robert E.
+year = 1935
 
 [[book]]
 id = 42259           # The People of the Black Circle, Howard, Robert E.
+year = 1934
 
 [[book]]
 id = 42664           # Gods of the North, Howard, Robert E.
+year = 1934
 
 [[book]]
 id = 50022           # The Wailing Asteroid, Leinster, Murray
@@ -272,6 +326,7 @@ id = 52228           # Search the Sky, Pohl, Frederik
 
 [[book]]
 id = 61077           # The King of Elfland's Daughter, Dunsany, Lord
+year = 1924
 
 [[book]]
 id = 61380           # The Five Hells of Orion, Pohl, Frederik
@@ -356,6 +411,7 @@ id = 70652           # At the mountains of madness, Lovecraft, H. P.
 
 [[book]]
 id = 70691           # A fighting man of Mars, Burroughs, Edgar Rice
+year = 1930
 
 [[book]]
 id = 70830           # The shadow kingdom, Howard, Robert E.
@@ -377,6 +433,7 @@ id = 72180           # Requiem, Hamilton, Edmond
 
 [[book]]
 id = 72966           # The horror at Red Hook, Lovecraft, H. P.
+year = 1927
 
 [[book]]
 id = 73173           # Einstein's planetoid, Kornbluth, C. M.
@@ -404,9 +461,11 @@ id = 74302           # The universe wreckers, Hamilton, Edmond
 
 [[book]]
 id = 76857           # I, Mars, Bradbury, Ray
+year = 1949
 
 [[book]]
 id = 76871           # The magnificent possession, Asimov, Isaac
+year = 1940
 
 [[book]]
 id = 77603           # The hills of the dead, Howard, Robert E.
