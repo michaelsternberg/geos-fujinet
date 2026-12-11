@@ -43,7 +43,8 @@ id = 72              # Thuvia, maid of Mars, Burroughs, Edgar Rice
 year = 1916
 
 [[book]]
-id = 139             # The Lost World, Doyle, Arthur Conan
+id = 139             # The Lost World, Doyle, Arthur Conan (PG's made-up cover: an Art Nouveau one of our own)
+cover = "covers/139-lost-world.jpg"
 
 [[book]]
 id = 345             # Dracula, Stoker, Bram
