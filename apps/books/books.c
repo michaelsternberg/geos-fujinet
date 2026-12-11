@@ -243,9 +243,9 @@ static void menuHelp(void)
     again();
 }
 
-/* the options menu's item n (record 9's, run as help is): a font changes the pages, so a screen that shows them
-   is opened again (at the same words) */
-static void __fastcall__ menuOption(unsigned char n)   /* GEOS passes the item in A */
+/* the options' choice n (record 9's, run as help is; OPTION_TINT on: the colours'): a font changes the pages, so a
+   screen that shows them is opened again (at the same words) */
+static void option(unsigned char n)
 {
     GotoFirstMenu();
     FreezeProcess(0);
@@ -257,6 +257,16 @@ static void __fastcall__ menuOption(unsigned char n)   /* GEOS passes the item i
         return;
     }
     again();
+}
+
+static void __fastcall__ menuFont(unsigned char n)     /* GEOS passes the item in A */
+{
+    option(n);
+}
+
+static void __fastcall__ menuColour(unsigned char n)
+{
+    option(n + OPTION_TINT);
 }
 
 static void menuQuit(void)
@@ -330,20 +340,34 @@ static struct menu fileMenu = {
     }
 };
 
-/* the options (record 9's option_pick): the reading font, the tint, dark mode; each choice in reverse (option_mark:
-   its text from the CREV_ON before it, or just after it) */
-struct menu optionMenu = {
-    { 0, 0, 0, 0 }, 9 | VERTICAL,
+/* the options (record 9's option_pick): the reading font; the tint and dark mode. Each choice in reverse
+   (option_mark: its text from the CREV_ON before it, or just after it) */
+struct menu fontMenu = {
+    { 0, 0, 0, 0 }, 3 | VERTICAL,
     {
-        { CREV_ON "GEOS system font" CREV_OFF, MENU_ACTION, (void *)menuOption },
-        { CREV_ON "serif" CREV_OFF, MENU_ACTION, (void *)menuOption },
-        { CREV_ON "sans serif" CREV_OFF, MENU_ACTION, (void *)menuOption },
-        { CREV_ON "GEOS blue" CREV_OFF, MENU_ACTION, (void *)menuOption },
-        { CREV_ON "grey" CREV_OFF, MENU_ACTION, (void *)menuOption },
-        { CREV_ON "sepia" CREV_OFF, MENU_ACTION, (void *)menuOption },
-        { CREV_ON "amber" CREV_OFF, MENU_ACTION, (void *)menuOption },
-        { CREV_ON "dark blue" CREV_OFF, MENU_ACTION, (void *)menuOption },
-        { CREV_ON "dark mode" CREV_OFF, MENU_ACTION, (void *)menuOption },
+        { CREV_ON "GEOS system font" CREV_OFF, MENU_ACTION, (void *)menuFont },
+        { CREV_ON "serif" CREV_OFF, MENU_ACTION, (void *)menuFont },
+        { CREV_ON "sans serif" CREV_OFF, MENU_ACTION, (void *)menuFont },
+    }
+};
+
+struct menu colourMenu = {
+    { 0, 0, 0, 0 }, 6 | VERTICAL,
+    {
+        { CREV_ON "GEOS blue" CREV_OFF, MENU_ACTION, (void *)menuColour },
+        { CREV_ON "grey" CREV_OFF, MENU_ACTION, (void *)menuColour },
+        { CREV_ON "sepia" CREV_OFF, MENU_ACTION, (void *)menuColour },
+        { CREV_ON "amber" CREV_OFF, MENU_ACTION, (void *)menuColour },
+        { CREV_ON "dark blue" CREV_OFF, MENU_ACTION, (void *)menuColour },
+        { CREV_ON "dark mode" CREV_OFF, MENU_ACTION, (void *)menuColour },
+    }
+};
+
+static struct menu optionMenu = {
+    { 0, 0, 0, 0 }, 2 | VERTICAL,
+    {
+        { "fonts", SUB_MENU, &fontMenu },
+        { "colours", SUB_MENU, &colourMenu },
     }
 };
 

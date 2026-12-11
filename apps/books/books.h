@@ -79,8 +79,9 @@ extern unsigned char langNo;            /* its record in FujiNet Fonts, 0xff: no
    (fontPlain: FujiNet Fonts isn't on the disk); the server's name for it ("book", "sans", "system&lang=de") */
 extern unsigned char textLines, textStep, textBase, fontPlain;
 extern char fontArg[16];
-extern struct menu optionMenu;
-/* record 9's: the options read (or the defaults) and used, as the program starts; the options menu's item n chosen
+extern struct menu fontMenu, colourMenu;  /* the options menu's: the fonts, the colours (tints, then dark mode) */
+#define OPTION_TINT 3       /* option_pick's choices: the fonts 0-2, the tints 3-7, dark mode 8 */
+/* record 9's: the options read (or the defaults) and used, as the program starts; choice n made (OPTION_TINT on: the colours menu's)
    (1: the font changed) */
 void options_start(void);
 unsigned char option_pick(unsigned char n);

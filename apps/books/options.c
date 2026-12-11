@@ -12,8 +12,8 @@
  * background's hue and brightness (COLPF2) and the text's brightness (COLPF1: in hi-res the text has the
  * background's hue, so only its brightness is chosen). GEOS's blue first.
  *
- * The menu marks the choices in reverse: each item's text has a CREV_ON before it (books.c), its text pointer is
- * on it (marked) or just past it.
+ * The options menu has two submenus, fonts and colours (books.c); they mark the choices in reverse: each item's
+ * text has a CREV_ON before it, its text pointer is on it (marked) or just past it.
  */
 
 #include <geos.h>
@@ -22,7 +22,7 @@
 #include "datafile.h"
 #include "books.h"
 
-#define ITEM_TINT 3         /* the menu's items: the fonts 0-2, the tints 3-7, dark mode 8 */
+#define ITEM_TINT OPTION_TINT     /* the choices: the fonts 0-2 (fontMenu), the tints 3-7 and dark mode 8 (colourMenu) */
 #define ITEM_DARK 8
 
 static const unsigned char colours[5][4] = {
@@ -81,13 +81,15 @@ static unsigned char chosen(unsigned char n)
 static void option_mark(void)
 {
     unsigned char n;
+    struct menuitem *m;
     char *t;
 
     for (n = 0; n < ITEM_DARK + 1; ++n) {
-        t = optionMenu.items[n].name;
+        m = n < ITEM_TINT ? &fontMenu.items[n] : &colourMenu.items[n - ITEM_TINT];
+        t = m->name;
         if (*t == REV_ON)
             ++t;
-        optionMenu.items[n].name = chosen(n) ? t - 1 : t;
+        m->name = chosen(n) ? t - 1 : t;
     }
 }
 
