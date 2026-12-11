@@ -3,3 +3,4 @@ build
 *.cvt
 __pycache__
 server/books.db
+catalog/
