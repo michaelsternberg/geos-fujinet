@@ -23,7 +23,8 @@ unsigned page, pages;
 unsigned long bookPos;
 unsigned jumpTo;
 unsigned char markAdd;
-unsigned char view, listOk, cameFrom, picFrom;
+unsigned char view, listOk, cameFrom, picFrom, libTitle, libAuthor;
+unsigned libFrom;
 char picId[12], picCaption[48];
 struct shelved shelf[SHELF_MAX];
 unsigned char shelved;
@@ -312,8 +313,21 @@ static void menuView(unsigned char v)
 {
     GotoFirstMenu();
     view = v;
+    listOk = 0;
     want = SCR_LIST;
     go();
+}
+
+/* the view menu's item n: the library by author or by title (from its start), or its authors */
+static void __fastcall__ menuSort(unsigned char n)     /* GEOS passes the item in A */
+{
+    if (n < 2) {
+        libTitle = n;
+        libFrom = 0;
+        menuView(VIEW_LIBRARY);
+    } else {
+        menuView(VIEW_AUTHORS);
+    }
 }
 
 static void menuShelf(void)
@@ -386,11 +400,20 @@ static struct menu helpMenu = {
     { { "keys", MENU_ACTION, menuHelp } }
 };
 
+static struct menu viewMenu = {
+    { 0, 0, 0, 0 }, 3 | VERTICAL,
+    {
+        { "by author", MENU_ACTION, (void *)menuSort },
+        { "by title", MENU_ACTION, (void *)menuSort },
+        { "one author...", MENU_ACTION, (void *)menuSort },
+    }
+};
 static struct menu mainMenu = {
-    { 0, UI_MENU_H - 1, 0, 0 }, 5 | HORIZONTAL,
+    { 0, UI_MENU_H - 1, 0, 0 }, 6 | HORIZONTAL,
     {
         { "geos", SUB_MENU, &geosMenu },
         { "file", SUB_MENU, &fileMenu },
+        { "view", SUB_MENU, &viewMenu },
         { "book", SUB_MENU, &bookMenu },
         { "options", SUB_MENU, &optionMenu },
         { "help", SUB_MENU, &helpMenu },

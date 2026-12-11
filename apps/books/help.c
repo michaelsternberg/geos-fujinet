@@ -13,7 +13,7 @@
 #define LN(n) (14 + 11 * (n))
 
 static const dlgBoxStr keys = {
-    DB_SETPOS(1, 8, 183, 16, 303),       /* (its shadow 8 lines below: on the screen, 200 lines) */
+    DB_SETPOS(1, 8, 191, 16, 303),       /* (its shadow 8 lines below: on the screen, 200 lines) */
     DB_TXTSTR(KX, LN(0), CBOLDON "Reading a book"),
     DB_TXTSTR(KX, LN(1), CPLAINTEXT "SPACE, -> (*), N"),
     DB_TXTSTR(MX, LN(1), "the next page (a click: right half)"),
@@ -36,9 +36,11 @@ static const dlgBoxStr keys = {
     DB_TXTSTR(MX, LN(10) + 3, "add it to your shelf;  return it"),
     DB_TXTSTR(KX, LN(11) + 3, "C;  L;  S, ESC"),
     DB_TXTSTR(MX, LN(11) + 3, "its cover;  the library;  your shelf"),
-    DB_TXTSTR(KX, LN(12) + 6, CBOLDON "A picture" CPLAINTEXT "   - =: up, down;  T, B;  ESC: back"),
-    DB_TXTSTR(KX, LN(13) + 6, "Contents, bookmarks: J, M, D, B"),  /* (left of OK) */
-    DB_ICON(OK, 28, 158),
+    DB_TXTSTR(KX, LN(12) + 3, "T;  U"),
+    DB_TXTSTR(MX, LN(12) + 3, "by title or by author;  one author's"),
+    DB_TXTSTR(KX, LN(13) + 6, CBOLDON "A picture" CPLAINTEXT "   - =: up, down;  T, B;  ESC: back"),
+    DB_TXTSTR(KX, LN(14) + 6, "Contents, bookmarks: J, M, D, B"),  /* (left of OK) */
+    DB_ICON(OK, 28, 166),
     DB_END
 };
 

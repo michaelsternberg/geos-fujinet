@@ -37,8 +37,10 @@
 #define SCR_LIST 1          /* the screens: their records */
 #define SCR_PAGE 2
 
-#define VIEW_SHELF 0        /* SCR_LIST's two lists */
+#define VIEW_SHELF 0        /* SCR_LIST's lists: the shelf, the library (by author or title, all or one author's),
+                               the library's authors */
 #define VIEW_LIBRARY 1
+#define VIEW_AUTHORS 2
 
 #define BUF ((char *)0x6400)
 #define BUF_SIZE 0x1600
@@ -110,9 +112,12 @@ extern unsigned page, pages;
 extern unsigned jumpTo;                 /* the page the page screen opens at (the contents'), 0: where it was left */
 extern unsigned char markAdd;           /* the bookmarks screen opens by marking the page being read (M) */
 extern unsigned long bookPos;
-extern unsigned char view;              /* SCR_LIST's list: VIEW_SHELF or VIEW_LIBRARY */
+extern unsigned char view;              /* SCR_LIST's list: VIEW_SHELF, VIEW_LIBRARY or VIEW_AUTHORS */
+extern unsigned char libTitle, libAuthor;   /* the library: by title (or author); one author's (their number in
+                                           the server's list), 0: all */
+extern unsigned libFrom;                /* the library's window: its first work (the server's: about 100 at once) */
 extern unsigned char pick;              /* the list's row picked */
-extern unsigned char listOk;            /* the library's list is in BUF (the page and picture screens clear it) */
+extern unsigned char listOk;            /* the list (view's) is in BUF (the page and picture screens clear it) */
 extern unsigned char cameFrom;          /* the screen before this one */
 
 /* the picture to show (SCR_PICTURE): the server's id for it, its caption, the screen to go back to */

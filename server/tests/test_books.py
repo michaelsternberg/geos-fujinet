@@ -183,10 +183,32 @@ class TestLibrary(unittest.TestCase):
         lines = books.list_response(self.library, 0, 20).splitlines()
         # by the author's last name, then the year (1's from the EPUB: 1959; 2's from books.toml: 1913; 5's
         # 1960), then the title without its article; 3 isn't fetched: left out
-        self.assertEqual(lines, ["LIST|4", "W|4|The Zebra|Ann Aardvark", "W|2|The Story|Anne Writer",
+        self.assertEqual(lines, ["LIST|4|0", "W|4|The Zebra|Ann Aardvark", "W|2|The Story|Anne Writer",
                                  "W|1|The Story|Anne Writer", "W|5|A Beginning|Anne Writer"])
-        self.assertEqual(books.list_response(self.library, 3, 2).splitlines(),
-                         ["LIST|4", "W|5|A Beginning|Anne Writer"])
+        # a window: rows to move on, back to its start and on from its end
+        self.assertEqual(books.list_response(self.library, 2, 1).splitlines(),
+                         ["LIST|4|2", "W|0|Earlier works...|1", "W|1|The Story|Anne Writer",
+                          "W|0|More works...|3"])
+        # as many as fit in the room the app has
+        self.assertEqual(books.list_response(self.library, 0, 20, room=100).splitlines()[-2:],
+                         ["W|2|The Story|Anne Writer", "W|0|More works...|2"])
+
+    def test_app_ids(self):
+        # the app's numbers are 16 bits: a work past 65535 is sent as its low 16, and found again from them
+        lib = books.Library(os.path.join(self.tmp.name, "none.toml"), "")
+        lib.entries = [{"id": 68283}, {"id": 21}]
+        self.assertEqual((books.app_id(68283), lib.real(2747), lib.real(21), lib.real(5)), (2747, 68283, 21, 5))
+
+    def test_list_views(self):
+        # by title, without its article
+        self.assertEqual([r.split("|")[2] for r in books.list_response(self.library, 0, 20, by_title=True)
+                          .splitlines()[1:]], ["A Beginning", "The Story", "The Story", "The Zebra"])
+        self.assertEqual(books.authors_response(self.library).splitlines(),
+                         ["LIST|2|0", "W|0|All authors|4", "W|1|Ann Aardvark|1", "W|2|Anne Writer|3"])
+        self.assertEqual(books.list_response(self.library, 0, 20, author=2).splitlines()[0], "LIST|3|0")
+        self.assertEqual(books.list_response(self.library, 0, 20, author=9).splitlines(), ["LIST|0|0"])
+        self.assertEqual(books.list_response(self.library, 0, 20, ids={4, 5, 3}).splitlines(),
+                         ["LIST|2|0", "W|4|The Zebra|Ann Aardvark", "W|5|A Beginning|Anne Writer"])
 
     def test_info(self):
         named = []

@@ -13,8 +13,10 @@
     GET /v1/reader/defaults, find?url=, counts?f=, items?id=, post?id=&key=      reader.py: the FujiNet Reader's
                                                     feeds (the user's own: fetched with safe_fetch)
     GET /v1/reader/printout?id=&key=&page=&w=80&h=94...  printout.py: a post printed with its pictures (bytes)
-    GET /v1/books/list?from=&n=, info?id=, toc?id=,  books.py: FujiNet Books' library (books.toml), a work's
-        marks?id=&at=<pos>,.., page?id=&p=|pos=     details, its contents, its bookmarks' pages and its pages
+    GET /v1/books/list?from=&n=[&sort=title]        books.py: FujiNet Books' library (books.toml): a window of
+        [&author=<n>|&ids=<id>,..], authors,        its works (one author's, the shelf's), its authors, a work's
+        info?id=, toc?id=, marks?id=&at=<pos>,..,   details, its contents, its bookmarks' pages and its pages
+        page?id=&p=|pos=
         (&w=&lines=&font=&lang=: the page's layout) (their EPUBs in books.db, BOOKS_DB)
     GET /v1/index?platform=atari                    packages.py (the platform's programs, packages/<platform>/)
     GET /v1/pkg/<file>.cvt?platform=atari           a package
@@ -257,20 +259,27 @@ class Service:
         w = max(100, min(books.MAX_W, int(one("w", "300") or 300)))
         lines = max(2, min(books.MAX_LINES, int(one("lines", "13") or 13)))
         books.use_font(one("font", "book"), one("lang", ""))
+        bid = self.library.real(int(one("id", "0") or 0))        # (the app's number for it: books.app_id)
         if what == "list":
+            ids = one("ids")
             return books.list_response(self.library, max(0, int(one("from", "0") or 0)),
-                                       max(1, min(books.MAX_LIST, int(one("n", "20") or 20))))
+                                       max(1, min(books.MAX_LIST, int(one("n", "20") or 20))),
+                                       by_title=one("sort") == "title", author=int(one("author", "0") or 0),
+                                       ids={self.library.real(int(i)) for i in ids.split(",") if i.isdigit()}
+                                       if ids else None)
+        if what == "authors":
+            return books.authors_response(self.library)
         if what == "toc":
-            return books.contents_response(self.library, int(one("id", "0") or 0), w, lines)
+            return books.contents_response(self.library, bid, w, lines)
         if what == "marks":
             at = [int(a) for a in one("at", "").split(",") if a.isdigit()]
-            return books.marks_response(self.library, int(one("id", "0") or 0), w, lines, at)
+            return books.marks_response(self.library, bid, w, lines, at)
         if what == "info":
-            return books.info_response(self.library, int(one("id", "0") or 0), w,
+            return books.info_response(self.library, bid, w,
                                        min(lines, 8) if one("lines") else 4, pics)
         if what == "page":
             pos = one("pos")
-            return books.page_response(self.library, int(one("id", "0") or 0), w, lines,
+            return books.page_response(self.library, bid, w, lines,
                                        page=int(one("p", "1") or 1), pos=int(pos) if pos else None,
                                        name_picture=pics)
         return record("ERR", "Unknown request") + "\n"

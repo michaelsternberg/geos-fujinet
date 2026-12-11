@@ -1,21 +1,29 @@
 /*
- * FujiNet Books, record 1 (books.h): the shelf (the works checked out, how far each is read) or the library (all
- * the server's works), a list, and under it the one picked's details
+ * FujiNet Books, record 1 (books.h): the shelf (the works checked out, how far each is read), the library (its
+ * works, by author or by title, all or one author's) or the library's authors: a list, and under it the one
+ * picked's details
  *
- *   GET <server>/v1/books/list?from=0&n=128
- *       LIST|<works>, then W|id|title|author each, by author and title (the system font's: ASCII)
+ *   GET <server>/v1/books/list?from=<n>&n=128&author=<n>[&sort=title]
+ *       LIST|<works>|<from>, then W|id|title|author each: a window of the library (as many as fit in LIST_MAX), with
+ *       W|0|Earlier works...|<from> before it and W|0|More works...|<from> after it when there are more
+ *   GET <server>/v1/books/list?n=40&ids=<id>,..      the shelf's works (10 a request: the URL's room)
+ *   GET <server>/v1/books/authors                     the same rows: W|<n>|name|<works>, W|0|All authors first
  *   GET <server>/v1/books/info?id=<id>&w=300&lines=5&font=system
  *       BOOK|id|title|author|year|minutes|source|cover, then S|x|line: the synopsis, laid out by the server in the
  *       system font (up to 5 lines, drawn as they come: ASCII, as the rest of the screen)
  *
- * Both lists are the library's, fetched once (until a book's pages take BUF): the shelf shows the works on it, in
- * the same order. Moving the highlight shows the title and author at once; the rest of the details is asked for
- * once the highlight rests (rest_start), so that the arrows go through the list without waiting on the network.
+ * A work's id is the app's (16 bits: the server's books.app_id). The list is fetched again whenever another is
+ * shown (listOk); what the library shows (libTitle, libAuthor, libFrom) is record 0's, so it stays as it was when
+ * a book or a cover has been opened from it. Moving the highlight shows the title and author at once; the rest of
+ * the details is asked for once the highlight rests (rest_start), so that the arrows go through the list without
+ * waiting on the network.
  *
  * The buttons along the bottom, each key's letter underlined: the shelf's Open, Return book, Cover and Library;
- * the library's Add to shelf (Open, if it's there already), Cover and My shelf. Keys: O, RETURN or a double click
- * opens (the library: adds), A adds, B or DEL returns the book to the library (asked first: its progress is deleted),
- * C the cover (picture.c), L the library, S or ESC the shelf.
+ * the library's Add to shelf (Open, if it's there already), Cover and My shelf; the authors' Open and My shelf.
+ * Keys: O, RETURN or a double click opens (the library: adds; an author: their works; a window's row: its works),
+ * A adds, B or DEL returns the book to the library (asked first: its progress is deleted), C the cover
+ * (picture.c), L the library, S the shelf, T the library by title or by author, U its authors; ESC: one author's
+ * works or the authors, all the library's; the library, the shelf. The view menu (record 0) does T and U too.
  */
 
 #include <geos.h>
@@ -83,7 +91,19 @@ static void progress(unsigned char s, unsigned char longer)
 
 static void drawRow(unsigned char n, unsigned char y, unsigned left, unsigned right)
 {
-    unsigned char s = onShelf(n);
+    unsigned char s;
+    if (view == VIEW_AUTHORS) {             /* an author, how many works */
+        ui_text_fit(workTitle(n), y, left + 8, COL_AUTHOR - 14 - left);
+        ui_text(workAuthor(n), y, right - ui_width(workAuthor(n)));
+        return;
+    }
+    if (!workId(n)) {                       /* the window's earlier or more works */
+        PutString(CBOLDON, 0, 0);
+        ui_text(workTitle(n), y, left + 8);
+        PutString(CPLAINTEXT, 0, 0);
+        return;
+    }
+    s = onShelf(n);
     if (view == VIEW_LIBRARY) {
         if (s != 0xff) {                    /* on the shelf: a mark */
             SetPattern(1);
@@ -115,8 +135,11 @@ static void buttons(void)
     unsigned char i;
 
     nbtn = 0;
-    if (nshown) {
-        if (view == VIEW_SHELF || (list.sel != 0xff && onShelf(list.sel) != 0xff)) {
+    if (view == VIEW_AUTHORS) {
+        act[nbtn] = 'O';
+        btn[nbtn++] = CULINEON "O" CULINEOFF "pen";
+    } else if (nshown) {
+        if (view == VIEW_SHELF || (list.sel != 0xff && (!workId(list.sel) || onShelf(list.sel) != 0xff))) {
             act[nbtn] = 'O';
             btn[nbtn++] = CULINEON "O" CULINEOFF "pen";
         } else {
@@ -127,8 +150,10 @@ static void buttons(void)
             act[nbtn] = 'B';
             btn[nbtn++] = "Return " CULINEON "b" CULINEOFF "ook";
         }
-        act[nbtn] = 'C';
-        btn[nbtn++] = CULINEON "C" CULINEOFF "over";
+        if (list.sel == 0xff || workId(list.sel)) {
+            act[nbtn] = 'C';
+            btn[nbtn++] = CULINEON "C" CULINEOFF "over";
+        }
     }
     if (view == VIEW_SHELF) {
         act[nbtn] = 'L';
@@ -170,6 +195,11 @@ static void details(unsigned char n)
         }
         return;
     }
+    if (view == VIEW_AUTHORS || !workId(n)) {
+        ui_text(view == VIEW_AUTHORS ? "RETURN or Open shows their works;  ESC: all of them."
+                                     : "RETURN or Open shows them.", DETAIL_TOP + 21, TEXT_X);
+        return;
+    }
     s = onShelf(n);
     if (view == VIEW_SHELF && s != 0xff) {
         progress(s, 1);
@@ -204,10 +234,10 @@ static void rested(void)
     unsigned id;
     unsigned char s = 0;
 
-    if (list.sel == 0xff || list.sel >= nshown)
+    if (list.sel == 0xff || list.sel >= nshown || view == VIEW_AUTHORS)
         return;
     id = workId(list.sel);
-    if (id == infoId)
+    if (!id || id == infoId)
         return;
     sprintf(url, "%s/v1/books/info?id=%u&w=%u&lines=%u&font=system", server, id, SYN_W, SYN_LINES);
     if (http_get(url, INFO, INFO_MAX) < 0) {
@@ -247,20 +277,40 @@ static void picked(unsigned char n)
     details(n);
 }
 
-/* the library's list into BUF, a pointer to each work in WORKS */
+/* the view's list into BUF, a pointer to each row in WORKS: the shelf's works, a window of the library's (as it's
+   sorted, all or one author's), or its authors */
 static unsigned char fetch(void)
 {
     char *p, *nl;
-    unsigned char bars;
+    unsigned char bars, s = 0;
+    unsigned used = 0;
+    int got;
 
     nworks = 0;
     infoId = 0;
-    sprintf(url, "%s/v1/books/list?from=0&n=%u", server, WORKS_MAX);
-    if (http_get(url, BUF, LIST_MAX) < 0) {
-        ui_status(&win, "");
-        ui_net_error("Can't get the library.", server);
-        return 0;
-    }
+    *BUF = 0;
+    do {                                    /* (the shelf: 10 works a request, the URL's room; their answers
+                                               one after another) */
+        if (view == VIEW_AUTHORS) {
+            sprintf(url, "%s/v1/books/authors", server);
+        } else if (view == VIEW_LIBRARY) {
+            sprintf(url, "%s/v1/books/list?from=%u&n=%u&author=%u%s", server, libFrom, WORKS_MAX, libAuthor,
+                    libTitle ? "&sort=title" : "");
+        } else {
+            if (s >= shelved)
+                break;
+            sprintf(url, "%s/v1/books/list?n=%u&ids=", server, SHELF_MAX);
+            for (bars = 0; bars < 10 && s < shelved; ++bars, ++s)
+                sprintf(url + strlen(url), "%u,", shelf[s].id);
+        }
+        got = http_get(url, BUF + used, LIST_MAX - used);
+        if (got < 0) {
+            ui_status(&win, "");
+            ui_net_error("Can't get the library.", server);
+            return 0;
+        }
+        used += got;
+    } while (view == VIEW_SHELF);
     for (p = BUF; p && *p; p = nl) {
         nl = strchr(p, '\n');
         if (nl)
@@ -362,23 +412,37 @@ static void cover(unsigned char n)
     want = SCR_PICTURE;
 }
 
+/* another list: view's (the library as libTitle, libAuthor and libFrom say), the row picked */
+static void show(unsigned char v, unsigned char p)
+{
+    view = v;
+    pick = p;
+    listOk = 0;
+    want = SCR_LIST;
+}
+
+static void toView(unsigned char v)
+{
+    if (view != v)
+        show(v, 0);
+}
+
 static void opened(unsigned char n)
 {
     if (n == 0xff || n >= nshown)
         return;
     pick = n;
-    if (view == VIEW_LIBRARY)
+    if (view == VIEW_AUTHORS) {             /* the author's works (0: all) */
+        libAuthor = workId(n);
+        libFrom = 0;
+        show(VIEW_LIBRARY, 0);
+    } else if (!workId(n)) {                /* the window's earlier works (their last picked) or more */
+        libFrom = atoi(workAuthor(n));
+        show(VIEW_LIBRARY, n ? 0 : 0xfe);
+    } else if (view == VIEW_LIBRARY) {
         add(n);
-    else
+    } else {
         readBook(n);
-}
-
-static void toView(unsigned char v)
-{
-    if (view != v) {
-        view = v;
-        pick = 0;
-        want = SCR_LIST;
     }
 }
 
@@ -388,15 +452,19 @@ static void action(char a)
         toView(VIEW_LIBRARY);
     else if (a == 'S')
         toView(VIEW_SHELF);
+    else if (a == 'T') {
+        libTitle ^= 1;
+        libFrom = 0;
+        show(VIEW_LIBRARY, 0);
+    } else if (a == 'U')
+        show(VIEW_AUTHORS, libAuthor);
     else if (list.sel != 0xff) {
-        if (a == 'O')
-            readBook(list.sel);
+        if (a == 'O' || a == 'A')
+            opened(list.sel);
         else if (a == 'C')
             cover(list.sel);
         else if (a == 'B')
             giveBack(list.sel);
-        else
-            add(list.sel);
     }
 }
 
@@ -408,10 +476,17 @@ static unsigned char key(char k)
         k -= 'a' - 'A';
     if (k == KEY_DELETE || k == 8)
         k = 'B';
-    if (UI_KEY_BACK(k))
+    if (UI_KEY_BACK(k)) {                   /* the authors, or one author's works: all the library's again */
+        if (view == VIEW_AUTHORS || (view == VIEW_LIBRARY && libAuthor)) {
+            libAuthor = 0;
+            libFrom = 0;
+            show(VIEW_LIBRARY, 0);
+            return 1;
+        }
         k = 'S';
+    }
     if ((k == 'A' && view != VIEW_LIBRARY) || (k == 'B' && view != VIEW_SHELF)
-        || !strchr("OABCLS", k))
+        || (k == 'C' && view == VIEW_AUTHORS) || !strchr("OABCLSTU", k))
         return 0;
     action(k);
     return 1;
@@ -439,7 +514,7 @@ static void draw(void)
     nshown = 0;
     for (i = 0; i < nworks; ++i) {
         shown[nshown] = i;
-        if (view == VIEW_LIBRARY || onShelf(nshown) != 0xff)
+        if (view != VIEW_SHELF || onShelf(nshown) != 0xff)
             ++nshown;
     }
     for (i = 0; toBook && i < nshown; ++i)  /* back from a book: it, if it's here */
@@ -451,7 +526,7 @@ static void draw(void)
     list.picked = picked;
     list.opened = opened;
     list.count = nshown;
-    list.sel = nshown ? (pick < nshown ? pick : 0) : 0xff;
+    list.sel = nshown ? (pick < nshown ? pick : pick == 0xfe ? nshown - 1 : 0) : 0xff;
     if (list.sel != 0xff && list.sel >= list.rows)
         list.top = list.sel - list.rows + 1;
     ui_list_draw(&list);
@@ -470,10 +545,20 @@ void list_open(void)
     Rectangle();
     ui_window(&win, view == VIEW_SHELF ? "My Shelf" : "The Library");
     if (!listOk) {                          /* (the first time, or back from a book) */
-        ui_status(&win, "Getting the library...");
+        ui_status(&win, view == VIEW_SHELF ? "Getting your shelf..." : "Getting the library...");
         if (!fetch())
             return;
         toBook = cameFrom == SCR_PAGE;      /* (back from a cover: the work it's of stays picked) */
+    }
+    if (view != VIEW_SHELF) {               /* the library's title says what it shows */
+        strcpy(row, "The Library");
+        if (view == VIEW_AUTHORS)
+            strcat(row, ": authors");
+        else if (libAuthor && nworks && workId(0))
+            sprintf(row + strlen(row), ": %s", workAuthor(0));
+        else if (libTitle)
+            strcat(row, ": by title");
+        ui_window(&win, row);
     }
     draw();
 }

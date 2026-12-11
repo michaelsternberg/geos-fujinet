@@ -30,6 +30,7 @@ import os
 import posixpath
 import re
 import sqlite3
+import sys
 import threading
 import tomllib
 import unicodedata
@@ -46,7 +47,8 @@ WPM = 250                       # reading speed, for the minutes a work takes
 INDENT = 12                     # a paragraph's first line, pixels
 QUOTE = 16                      # a block quote's left margin
 MAX_W, MAX_LINES = 320, 30
-MAX_LIST = 120         # works in one list answer (the app keeps them all: about 50 bytes each)
+MAX_LIST = 120         # rows in one list answer (contents' chapters; the library's works, a window of them)
+LIST_BYTES = 4400      # the library's works in one answer, at most (the app's buffer: 4.5K, LIST_MAX)
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -563,6 +565,15 @@ class Library:
         if os.path.exists(toml_path):
             with open(toml_path, "rb") as f:
                 self.entries = tomllib.load(f).get("book", [])
+        seen = {}
+        for e in list(self.entries):    # (the app's numbers: 16 bits, app_id; two the same: the second left out)
+            k = app_id(e.get("id", 0))
+            if k in seen:
+                print(f"books.toml: {e.get('id')} left out: the app would take it for {seen[k]} (both {k})",
+                      file=sys.stderr)
+                self.entries.remove(e)
+            else:
+                seen[k] = e.get("id")
         self.dir = os.path.dirname(toml_path)
         self.db_path = db_path
         self.lock = threading.Lock()
@@ -575,6 +586,13 @@ class Library:
             return None
         with sqlite3.connect(self.db_path) as db:
             return db.execute("SELECT epub, rdf FROM books WHERE id = ?", (bid,)).fetchone()
+
+    def real(self, aid):
+        """the work's PG number from the app's (app_id: the same, under 65536)"""
+        for e in self.entries:
+            if app_id(e.get("id", 0)) == aid:
+                return e["id"]
+        return aid
 
     def entry(self, bid):
         for e in self.entries:
@@ -603,7 +621,8 @@ class Library:
         author = e.get("author") or meta["author"]
         key = ((e.get("sort") or meta["sort"] or author).lower(), year or 9999,
                re.sub(r"^(the|a|an) ", "", title.lower()))
-        b = {"title": title, "author": author, "key": key}
+        b = {"title": title, "author": author, "key": key, "by": key[0],
+             "tkey": (re.sub(r"^(the|a|an) ", "", title.lower()), key[0], key[1])}
         with self.lock:
             self.briefs[bid] = b
         return b
@@ -697,13 +716,61 @@ class Library:
         return zipfile.ZipFile(io.BytesIO(m["epub"])).read(which)
 
 
-def list_response(library, start, n):
-    """LIST|<works>, then W|id|title|author for n of them from start, by author, year and title (ASCII: the list is the
-    system font's)"""
+def app_id(bid):
+    """a work's number as the app has it: 16 bits (PG's go past 65535: Library.real gives them back)"""
+    return bid & 0xFFFF
+
+
+def authors(library):
+    """[(sort key, name, works)]: the library's authors, by their sort key (an author's number in a list request is
+    1 + its place here)"""
+    got = {}
+    for _bid, b in library.ordered():
+        name, n = got.get(b["by"], (b["author"], 0))
+        got[b["by"]] = (name, n + 1)
+    return [(k, name, n) for k, (name, n) in sorted(got.items())]
+
+
+def authors_response(library):
+    """LIST|<authors>|0, then W|0|All authors|<works>, then W|<n>|name|<works> each (the list's rows, as the works'
+    are: the app shows them the same way)"""
+    got = authors(library)
+    out = [record("LIST", len(got), 0), record("W", 0, "All authors", len(library.ordered()))]
+    for n, (_k, name, count) in enumerate(got, 1):
+        out.append(record("W", n, _text.ascii_text(name), count))
+    return "\n".join(out) + "\n"
+
+
+def list_response(library, start, n, by_title=False, author=0, ids=None, room=None):
+    """LIST|<works>|<start>, then W|id|title|author for up to n of them from start (as many as fit in room bytes),
+    by author, year and title, or by title (by_title); only author's (its number: authors()), or only those in
+    ids (the shelf's). A window of a longer list has a row to move on: W|0|Earlier works...|<start> before it,
+    W|0|More works...|<start> after it (ASCII: the list is the system font's)"""
+    room = room or LIST_BYTES
     works = library.ordered()
-    out = [record("LIST", len(works))]
+    if ids is not None:
+        works = [w for w in works if w[0] in ids]
+    elif author:
+        got = authors(library)
+        by = got[author - 1][0] if author <= len(got) else None
+        works = [w for w in works if w[1]["by"] == by]
+    if by_title:
+        works = sorted(works, key=lambda w: w[1]["tkey"])
+    start = min(start, max(len(works) - 1, 0))
+    out = [record("LIST", len(works), start)]
+    if start:
+        out.append(record("W", 0, "Earlier works...", max(0, start - n)))
+    used = sum(len(r) + 1 for r in out) + 30           # (30: a "More works..." row)
+    end = start
     for bid, b in works[start:start + n]:
-        out.append(record("W", bid, _text.ascii_text(b["title"]), _text.ascii_text(b["author"])))
+        r = record("W", app_id(bid), _text.ascii_text(b["title"]), _text.ascii_text(b["author"]))
+        if used + len(r) + 1 > room:
+            break
+        out.append(r)
+        used += len(r) + 1
+        end += 1
+    if end < len(works):
+        out.append(record("W", 0, "More works...", end))
     return "\n".join(out) + "\n"
 
 
@@ -715,7 +782,7 @@ def info_response(library, bid, w, lines, name_picture=None):
         return record("ERR", "That book isn't in the library") + "\n"
     m = got[1]
     cover = name_picture(f"book:{bid}:cover") if m["cover"] and name_picture else ""
-    out = [record("BOOK", bid, _text.ascii_text(m["title"]), _text.ascii_text(m["author"]), m["year"] or "",
+    out = [record("BOOK", app_id(bid), _text.ascii_text(m["title"]), _text.ascii_text(m["author"]), m["year"] or "",
                   m["minutes"], _text.ascii_text(m["source"] or ""), cover)]
     syn = [(x, t) for x, t, _o in wrap(book_text(m["synopsis"]), w)]
     if len(syn) > lines:
