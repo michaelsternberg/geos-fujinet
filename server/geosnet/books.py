@@ -364,6 +364,14 @@ def epub_note(data):
             t = re.sub(r"\s+", " ", html.unescape(t))
             i = t.find("*** START")
             out.append(t[max(0, i):max(0, i) + 3000])     # (no marker: the text's start)
+    for name in z.namelist():           # a note at the end ("End Transcriber's Note This etext was produced from")
+        if name.endswith((".xhtml", ".html", ".htm")):
+            t = re.sub(r"<[^>]+>", " ", z.read(name).decode("utf-8", "replace"))
+            t = re.sub(r"\s+", " ", html.unescape(t))
+            i = t.find("produced from")
+            if i >= 0 and t[i:i + 200] not in " ".join(out):
+                out.append(t[i:i + 200])
+                break
     return " ".join(out)
 
 
@@ -372,8 +380,9 @@ _MONTHS = ("January February March April May June July August September October 
 _SEASONS = "Spring Summer Fall Autumn Winter".split()
 _WHEN = r"(?:%s)" % "|".join(_MONTHS + _SEASONS)
 # "produced from <magazine> [<month or season>[, or and, another]...] <year>": a serial's issues listed
-_PRODUCED = re.compile(r"produced from (?:the )?(.+?)[,.]?\s+((?:%s\.?(?:,?\s+and|,)?\s+)*)(\d{4})" % _WHEN)
-_COPYRIGHT = re.compile(r"(?i)copyright,?\s*(?:©\s*)?(\d{4})")
+_PRODUCED = re.compile(r"produced from (?:the )?(.+?)[,.]?\s+((?:%s\.?(?:,?\s+and\s+|,\s*|\s*-\s*|\s+))*)(\d{4})"
+                       % _WHEN)
+_COPYRIGHT = re.compile(r"(?i)copyright,?\s*(?:©,?\s*)?(\d{4})")
 
 
 def _issues(when):
@@ -433,8 +442,8 @@ def person(name):
 
 def title_case(s):
     """PG's titles are often in sentence case ("The Dunwich horror"): a book's title as one"""
-    small = {"a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "of", "on", "or", "the", "to",
-             "with"}
+    small = {"a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into", "of", "on", "or", "the",
+             "to", "with"}
     words = s.split(" ")
     return " ".join(w if (i and w.lower().rstrip(",;:.") in small) or not w[:1].islower() else w[:1].upper() + w[1:]
                     for i, w in enumerate(words))

@@ -107,6 +107,11 @@ class TestEpub(unittest.TestCase):
                          (1957, "Astounding Science Fiction, Feb 1957"))
         self.assertEqual(books.guess_source("produced from the 1949 book A Martian Odyssey and Others by"), (None, None))
         self.assertEqual(books.guess_source("COPYRIGHT, 1953, BY ROCKHILL RADIO"), (1953, None))
+        self.assertEqual(books.guess_source("produced from Weird Tales August-September 1936. Extensive"),
+                         (1936, "Weird Tales, Aug-Sep 1936"))
+        self.assertEqual(books.guess_source("produced from Worlds of If January 1962. Extensive"),
+                         (1962, "Worlds of If, Jan 1962"))
+        self.assertEqual(books.guess_source("CAPTIVES OF THE FLAME Copyright \u00a9, 1963, by Ace Books"), (1963, None))
         self.assertEqual(books.guess_source("nothing here"), (None, None))
         self.assertIsInstance(note, str)
 
