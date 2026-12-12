@@ -147,7 +147,9 @@ id = 22559           # The Day of the Boomer Dukes, Pohl, Frederik
 year = 1956
 
 [[book]]
-id = 23731           # A Martian Odyssey, Weinbaum, Stanley G.
+id = 23731           # A Martian Odyssey, Weinbaum, Stanley G. (PG's text: the 1949 collection A Martian Odyssey and Others)
+year = 1934
+source = "Wonder Stories, Jul 1934"
 
 [[book]]
 id = 24035           # The Pirates of Ersatz, Leinster, Murray
@@ -476,9 +478,6 @@ id = 77603           # The hills of the dead, Howard, Robert E.
 
 [[book]]
 id = 77605           # The Moon of Skulls, Howard, Robert E.
-
-[[book]]
-id = 78751           # Silly asses, Asimov, Isaac
 
 [[book]]
 id = 79279           # The Graveyard Rats, Kuttner, Henry

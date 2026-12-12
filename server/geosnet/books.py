@@ -369,19 +369,38 @@ def epub_note(data):
 
 _MONTHS = ("January February March April May June July August September October November December "
            "Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec").split()
-_PRODUCED = re.compile(r"produced from (?:the )?(.+?)[,.]?\s+((?:%s)\.?,?\s+)?(\d{4})" % "|".join(_MONTHS))
+_SEASONS = "Spring Summer Fall Autumn Winter".split()
+_WHEN = r"(?:%s)" % "|".join(_MONTHS + _SEASONS)
+# "produced from <magazine> [<month or season>[, or and, another]...] <year>": a serial's issues listed
+_PRODUCED = re.compile(r"produced from (?:the )?(.+?)[,.]?\s+((?:%s\.?(?:,?\s+and|,)?\s+)*)(\d{4})" % _WHEN)
 _COPYRIGHT = re.compile(r"(?i)copyright,?\s*(?:©\s*)?(\d{4})")
 
 
+def _issues(when):
+    """the months or seasons a note lists, short: "Aug", "Jun-Jul", "Aug-Oct" (one after another), "Oct & Dec",
+    "May & Jul", "Fall" """
+    got = re.findall(_WHEN, when)
+    if not got or got[0] in _SEASONS:
+        return " & ".join(got)
+    short = [m[:3] for m in got]
+    n = ["JanFebMarAprMayJunJulAugSepOctNovDec".index(m) // 3 for m in short]
+    if len(n) > 1 and all(b == a + 1 for a, b in zip(n, n[1:])):
+        return f"{short[0]}-{short[-1]}"
+    return " & ".join(short) if len(short) == 2 else ", ".join(short)
+
+
 def guess_source(note):
-    """(year, source) from a transcriber's note ("This etext was produced from Weird Tales April 1929") or a
-    copyright line; (None, None) when neither is there"""
+    """(year, source) from a transcriber's note ("This etext was produced from Weird Tales April 1929": "Weird
+    Tales, Apr 1929"; a serial's "...August, September and October 1928": "..., Aug-Oct 1928"), or a copyright
+    line's year; (None, None) when neither is there. A note naming a book ("produced from the 1949 book ...")
+    gives no magazine"""
     m = _PRODUCED.search(note)
     if m:
-        mag = m.group(1).strip().strip("*_ ")
-        month = (m.group(2) or "").strip(" .,")
-        if len(mag) < 60:
-            return int(m.group(3)), f"{mag}, {month[:3]} {m.group(3)}" if month else f"{mag}, {m.group(3)}"
+        mag = m.group(1).strip().strip("*_ \"'\u201c\u201d,")
+        when = _issues(m.group(2) or "")
+        book = note[m.end():m.end() + 6].lstrip().startswith("book") or mag.lower() in ("the", "a", "an")
+        if len(mag) < 60 and not book:
+            return int(m.group(3)), f"{mag}, {when} {m.group(3)}" if when else f"{mag}, {m.group(3)}"
     m = _COPYRIGHT.search(note)
     if m:
         return int(m.group(1)), None

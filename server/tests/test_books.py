@@ -95,6 +95,17 @@ class TestEpub(unittest.TestCase):
                          (1929, "Weird Tales, Apr 1929"))
         self.assertEqual(books.guess_source("produced from Astounding Science Fiction March 1959"),
                          (1959, "Astounding Science Fiction, Mar 1959"))
+        # a serial's issues, a season, a quoted name; a book's note: no magazine
+        self.assertEqual(books.guess_source("produced from Amazing Stories August, September and October 1928. Ex"),
+                         (1928, "Amazing Stories, Aug-Oct 1928"))
+        self.assertEqual(books.guess_source("produced from Galaxy Magazine October and December 1962."),
+                         (1962, "Galaxy Magazine, Oct & Dec 1962"))
+        self.assertEqual(books.guess_source("produced from Weird Tales May, July 1941 Extensive"),
+                         (1941, "Weird Tales, May & Jul 1941"))
+        self.assertEqual(books.guess_source("produced from Planet Stories Fall 1944."), (1944, "Planet Stories, Fall 1944"))
+        self.assertEqual(books.guess_source('produced from "Astounding Science Fiction," February, 1957.'),
+                         (1957, "Astounding Science Fiction, Feb 1957"))
+        self.assertEqual(books.guess_source("produced from the 1949 book A Martian Odyssey and Others by"), (None, None))
         self.assertEqual(books.guess_source("COPYRIGHT, 1953, BY ROCKHILL RADIO"), (1953, None))
         self.assertEqual(books.guess_source("nothing here"), (None, None))
         self.assertIsInstance(note, str)
