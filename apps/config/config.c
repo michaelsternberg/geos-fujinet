@@ -73,6 +73,7 @@ static void menuOpenFile(void);
 static void menuUp(void);
 static void menuFilter(void);
 static void menuRefreshFiles(void);
+static void menuKeys(void);
 
 static struct menu geosMenu = {
     { 0, 0, 0, 0 }, 1 | VERTICAL,
@@ -105,13 +106,19 @@ static struct menu driveMenu = {
     }
 };
 
+static struct menu helpMenu = {
+    { 0, 0, 0, 0 }, 1 | VERTICAL,
+    { { "keys", MENU_ACTION, menuKeys } }
+};
+
 static struct menu mainMenu = {
-    { 0, UI_MENU_H - 1, 0, 0 }, 4 | HORIZONTAL,
+    { 0, UI_MENU_H - 1, 0, 0 }, 5 | HORIZONTAL,
     {
         { "geos", SUB_MENU, &geosMenu },
         { "file", SUB_MENU, &fileMenu },
         { "host", SUB_MENU, &hostMenu },
         { "drive", SUB_MENU, &driveMenu },
+        { "help", SUB_MENU, &helpMenu },
     }
 };
 
@@ -135,13 +142,57 @@ static struct menu folderMenu = {
 };
 
 static struct menu filesMenu = {
-    { 0, UI_MENU_H - 1, 0, 0 }, 3 | HORIZONTAL,
+    { 0, UI_MENU_H - 1, 0, 0 }, 4 | HORIZONTAL,
     {
         { "geos", SUB_MENU, &geosMenu },
         { "file", SUB_MENU, &filesFileMenu },
         { "folder", SUB_MENU, &folderMenu },
+        { "help", SUB_MENU, &helpMenu },
     }
 };
+
+/* the help menu's keys */
+#define KX 12               /* the keys' column, and their meaning's */
+#define MX 96
+#define LN(n) (14 + 10 * (n))
+
+static const dlgBoxStr keysBox = {
+    DB_SETPOS(1, 8, 191, 16, 303),       /* (its shadow 8 lines below: on the screen, 200 lines) */
+    DB_TXTSTR(KX, LN(0), CBOLDON "Host and drive slots"),
+    DB_TXTSTR(KX, LN(1), CPLAINTEXT "up, down (- =)"),
+    DB_TXTSTR(MX, LN(1), "choose;  on past the hosts to the drives"),
+    DB_TXTSTR(KX, LN(2), "TAB"),
+    DB_TXTSTR(MX, LN(2), "from the hosts to the drives, and back"),
+    DB_TXTSTR(KX, LN(3), "RETURN"),
+    DB_TXTSTR(MX, LN(3), "the host's files (or a double click)"),
+    DB_TXTSTR(KX, LN(4), "E;  DEL, D"),
+    DB_TXTSTR(MX, LN(4), "edit the host's name;  clear it"),
+    DB_TXTSTR(KX, LN(5), "E;  R;  W"),
+    DB_TXTSTR(MX, LN(5), "a drive: eject;  read only;  read/write"),
+    DB_TXTSTR(KX, LN(6) + 3, CBOLDON "A host's files"),
+    DB_TXTSTR(KX, LN(7) + 3, CPLAINTEXT "up, down (- =)"),
+    DB_TXTSTR(MX, LN(7) + 3, "choose"),
+    DB_TXTSTR(KX, LN(8) + 3, "RETURN"),
+    DB_TXTSTR(MX, LN(8) + 3, "open a folder;  a disk: mount it"),
+    DB_TXTSTR(KX, LN(9) + 3, "DEL;  ESC"),
+    DB_TXTSTR(MX, LN(9) + 3, "up a folder;  back to the slots"),
+    DB_TXTSTR(KX, LN(10) + 3, "F"),
+    DB_TXTSTR(MX, LN(10) + 3, "only the names that match (*.atr)"),
+    DB_TXTSTR(KX, LN(11) + 6, CBOLDON "Mounting a disk"),
+    DB_TXTSTR(KX, LN(12) + 6, CPLAINTEXT "up, down;  W"),
+    DB_TXTSTR(MX, LN(12) + 6, "the drive;  writable or not"),
+    DB_TXTSTR(KX, LN(13) + 6, "RETURN;  ESC"),
+    DB_TXTSTR(MX, LN(13) + 6, "mount it there;  cancel"),
+    DB_TXTSTR(KX, LN(14) + 9, "A click on the chosen host edits it."),  /* (left of OK) */
+    DB_ICON(OK, 28, 166),
+    DB_END
+};
+
+static void menuKeys(void)
+{
+    GotoFirstMenu();
+    DoDlgBox(&keysBox);
+}
 
 /* a menu bar for the view, the other one's gone */
 static void setMenu(struct menu *m)
