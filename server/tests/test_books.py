@@ -116,6 +116,7 @@ class TestEpub(unittest.TestCase):
         self.assertEqual(m["summary"], '"The Story" is a tale.')
         self.assertEqual(books.title_case("The Dunwich horror"), "The Dunwich Horror")
         self.assertEqual(books.title_case("War of the worlds"), "War of the Worlds")
+        self.assertEqual(books.title_case("The blonde from Barsoom"), "The Blonde from Barsoom")
 
 
 class TestLayout(unittest.TestCase):

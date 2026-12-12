@@ -433,7 +433,8 @@ def person(name):
 
 def title_case(s):
     """PG's titles are often in sentence case ("The Dunwich horror"): a book's title as one"""
-    small = {"a", "an", "and", "as", "at", "but", "by", "for", "in", "of", "on", "or", "the", "to", "with"}
+    small = {"a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "of", "on", "or", "the", "to",
+             "with"}
     words = s.split(" ")
     return " ".join(w if (i and w.lower() in small) or not w[:1].islower() else w[:1].upper() + w[1:]
                     for i, w in enumerate(words))

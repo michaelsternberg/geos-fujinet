@@ -430,6 +430,7 @@ id = 71180           # The grisly horror, Howard, Robert E.
 
 [[book]]
 id = 71268           # Skull-face, Howard, Robert E.
+title = "Skull-Face"
 
 [[book]]
 id = 72149           # The blonde from Barsoom, Young, Robert F.
@@ -449,6 +450,7 @@ id = 73181           # The shadow over Innsmouth, Lovecraft, H. P.
 
 [[book]]
 id = 73230           # The thing on the door-step, Lovecraft, H. P.
+title = "The Thing on the Doorstep"
 
 [[book]]
 id = 73547           # The case of Charles Dexter Ward, Lovecraft, H. P.
