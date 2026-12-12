@@ -113,6 +113,7 @@ static void menuInfo(void);
 static void menuQuit(void);
 static void menuRename(void);
 static void menuDelete(void);
+static void menuKeys(void);
 
 static struct menu geosMenu = {
     { 0, 0, 0, 0 }, 1 | VERTICAL,
@@ -122,19 +123,28 @@ static struct menu geosMenu = {
 static struct menu fileMenu = {
     { 0, 0, 0, 0 }, 3 | VERTICAL,
     {
-        { "rename DOS file", MENU_ACTION, menuRename },
-        { "delete DOS file", MENU_ACTION, menuDelete },
-        { "quit", MENU_ACTION, menuQuit },
+        { "rename DOS file   R", MENU_ACTION, menuRename },
+        { "delete DOS file   DEL", MENU_ACTION, menuDelete },
+        { "quit   ESC", MENU_ACTION, menuQuit },
     }
 };
 
+static struct menu helpMenu = {
+    { 0, 0, 0, 0 }, 1 | VERTICAL,
+    { { "keys", MENU_ACTION, menuKeys } }
+};
+
 static struct menu mainMenu = {
-    { 0, UI_MENU_H - 1, 0, 0 }, 2 | HORIZONTAL,
+    { 0, UI_MENU_H - 1, 0, 0 }, 3 | HORIZONTAL,
     {
         { "geos", SUB_MENU, &geosMenu },
         { "file", SUB_MENU, &fileMenu },
+        { "help", SUB_MENU, &helpMenu },
     }
 };
+
+/* the side the keys choose on (0 GEOS's, 1 the DOS disk's): its heading inverted */
+static unsigned char side;
 
 /* ---------------------------------------------------------------- drawing */
 
@@ -192,6 +202,27 @@ static void frame(struct window *a)
 {
     ui_rect(a->top - 1, a->bot + 1, a->left - 1, a->right + 1);
     FrameRectangle(0xff);
+}
+
+/* a side's heading, inverted if it's the keys' side */
+static void heading(unsigned char n)
+{
+    const char *t = n ? "Atari DOS" : "GEOS";
+    unsigned x = n ? D_LEFT : G_LEFT;
+
+    blank(HEAD_Y - 9, HEAD_Y + 2, x - 2, x + ui_width(t) + 1);
+    ui_text(t, HEAD_Y, x);
+    if (n == side) {
+        ui_rect(HEAD_Y - 9, HEAD_Y + 2, x - 2, x + ui_width(t) + 1);
+        InvertRectangle();
+    }
+}
+
+static void setSide(unsigned char n)
+{
+    side = n;
+    heading(0);
+    heading(1);
 }
 
 static void info(unsigned left, unsigned right, const char *s)
@@ -313,8 +344,8 @@ static void drawGeos(void)
     box(HEAD_Y, G_LEFT + 44, G_LEFT + 84, line);
     if (DRIVE_TYPE[1])
         choice_arrow(HEAD_Y, G_LEFT + 84);
-    glist.sel = 0xff;
     gscan();
+    glist.sel = glist.count ? 0 : 0xff;     /* the first file chosen: the keys work at once */
     if (glist.top >= glist.count)
         glist.top = 0;
     ui_list_draw(&glist);
@@ -530,6 +561,8 @@ static void drawDos(void)
     box(HEAD_Y, D_LEFT + 52, D_LEFT + 92, line);
     choice_arrow(HEAD_Y, D_LEFT + 92);
     dlist.top = 0;
+    if (dlist.sel == 0xff && dlist.count)
+        dlist.sel = 0;
     ui_list_draw(&dlist);
     switch (dkind) {
     case D_GEOSB: strcpy(line, "GEOS's drive B"); break;
@@ -1093,26 +1126,40 @@ static unsigned char in(unsigned char top, unsigned char bot, unsigned left, uns
     return mouseYPos >= top && mouseYPos <= bot && mouseXPos >= left && mouseXPos <= right;
 }
 
+/* GEOS's drive (8 or 9), the DOS disk's (2-4), read and shown */
+static void geosDrive(unsigned char d)
+{
+    SetDevice(d);
+    OpenDisk();
+    drawGeos();
+    drawButtons();
+}
+
+static void dosDrive(unsigned char d)
+{
+    target = d;
+    info(D_LEFT, win.right - 4, "asking the drive...");
+    dscan();
+    drawDos();
+    drawButtons();
+}
+
 static void click(void)
 {
     if (mouseData & 0x80)
         return;
     if (!busy)
         bar(0, 0);                          /* (a copy's "Completed": till something else is done) */
-    if (ui_list_click(&glist) || ui_list_click(&dlist)) {
+    if (ui_list_click(&glist)) {
+        setSide(0);
+        drawButtons();
+    } else if (ui_list_click(&dlist)) {
+        setSide(1);
         drawButtons();
     } else if (in(HEAD_Y - 9, HEAD_Y + 3, G_LEFT + 44, G_LEFT + 84) && DRIVE_TYPE[1]) {
-        SetDevice(curDrive ^ 1);
-        OpenDisk();
-        drawGeos();
-        drawButtons();
+        geosDrive(curDrive ^ 1);
     } else if (in(HEAD_Y - 9, HEAD_Y + 3, D_LEFT + 52, D_LEFT + 92)) {
-        if (++target > 4)
-            target = 2;
-        info(D_LEFT, win.right - 4, "asking the drive...");
-        dscan();
-        drawDos();
-        drawButtons();
+        dosDrive(target < 4 ? target + 1 : 2);
     } else if (in(TO_T, TO_T + 14, MID_L, MID_R)) {
         if (glist.sel != 0xff && dkind >= D_DOS2)
             to_dos();
@@ -1122,6 +1169,77 @@ static void click(void)
     } else if (in(BTN_T, BTN_T + 14, CLOSE_L, CLOSE_R)) {
         EnterDeskTop();
     }
+}
+
+static void keyPress(void)
+{
+    char k = keyData;
+
+    if (busy)
+        return;
+    bar(0, 0);                              /* (a copy's "Completed": till something else is done) */
+    if (k >= 'a' && k <= 'z')
+        k -= 'a' - 'A';
+    if (k == TAB) {
+        setSide(side ^ 1);
+    } else if (k == KEY_RIGHT || k == '*' || (k == CR && !side)) {
+        if (glist.sel != 0xff && dkind >= D_DOS2)
+            to_dos();
+    } else if (k == KEY_LEFT || k == '+' || (k == CR && side)) {
+        if (dlist.sel != 0xff)
+            to_geos();
+    } else if ((k == 'A' || k == 'B') && DRIVE_TYPE[1]) {
+        if (curDrive != k - 'A' + 8)
+            geosDrive(k - 'A' + 8);
+    } else if (k >= '2' && k <= '4') {
+        dosDrive(k - '0');
+    } else if (k == 'R') {
+        menuRename();
+    } else if (k == KEY_DELETE) {
+        menuDelete();
+    } else if (UI_KEY_BACK(k)) {
+        EnterDeskTop();
+    } else if (ui_list_key(side ? &dlist : &glist, k)) {
+        drawButtons();
+    }
+}
+
+/* the help menu's keys */
+#define KX 12               /* the keys' column, and their meaning's */
+#define MX 96
+#define LN(n) (14 + 10 * (n))
+
+static const dlgBoxStr keysBox = {
+    DB_SETPOS(1, 24, 175, 16, 303),
+    DB_TXTSTR(KX, LN(0), CBOLDON "Choosing"),
+    DB_TXTSTR(KX, LN(1), CPLAINTEXT "TAB"),
+    DB_TXTSTR(MX, LN(1), "GEOS's side, or the DOS disk's"),
+    DB_TXTSTR(KX, LN(2), "up, down (- =)"),
+    DB_TXTSTR(MX, LN(2), "a file on that side"),
+    DB_TXTSTR(KX, LN(3), "A, B"),
+    DB_TXTSTR(MX, LN(3), "GEOS's drive A or B"),
+    DB_TXTSTR(KX, LN(4), "2, 3, 4"),
+    DB_TXTSTR(MX, LN(4), "the DOS disk's drive"),
+    DB_TXTSTR(KX, LN(5) + 3, CBOLDON "Copying"),
+    DB_TXTSTR(KX, LN(6) + 3, CPLAINTEXT "RETURN"),
+    DB_TXTSTR(MX, LN(6) + 3, "the file to the other side"),
+    DB_TXTSTR(KX, LN(7) + 3, "-> (*)"),
+    DB_TXTSTR(MX, LN(7) + 3, "GEOS's file to the DOS disk"),
+    DB_TXTSTR(KX, LN(8) + 3, "<- (+)"),
+    DB_TXTSTR(MX, LN(8) + 3, "the DOS disk's file to GEOS"),
+    DB_TXTSTR(KX, LN(9) + 6, CBOLDON "The DOS disk's file"),
+    DB_TXTSTR(KX, LN(10) + 6, CPLAINTEXT "R;  DEL"),
+    DB_TXTSTR(MX, LN(10) + 6, "rename it;  delete it"),
+    DB_TXTSTR(KX, LN(11) + 9, "ESC"),
+    DB_TXTSTR(MX, LN(11) + 9, "close"),
+    DB_ICON(OK, 28, 128),
+    DB_END
+};
+
+static void menuKeys(void)
+{
+    GotoFirstMenu();
+    DoDlgBox(&keysBox);
 }
 
 /* ---------------------------------------------------------------- the program */
@@ -1148,8 +1266,7 @@ void main(void)
         EnterDeskTop();
     }
     UseSystemFont();
-    ui_text("GEOS", HEAD_Y, G_LEFT);
-    ui_text("Atari DOS", HEAD_Y, D_LEFT);
+    setSide(0);
     ui_list_init(&glist, &garea);
     glist.draw = grow;
     ui_list_init(&dlist, &darea);
@@ -1164,5 +1281,6 @@ void main(void)
     drawDos();
     drawButtons();
     otherPressVec = click;
+    keyVector = keyPress;
     MainLoop();
 }
