@@ -10,7 +10,7 @@
 
 #define KX 12               /* the keys' column, and their meaning's */
 #define MX 96
-#define LN(n) (14 + 11 * (n))
+#define LN(n) (14 + 10 * (n))
 
 static const dlgBoxStr keys = {
     DB_SETPOS(1, 8, 191, 16, 303),       /* (its shadow 8 lines below: on the screen, 200 lines) */
@@ -29,17 +29,19 @@ static const dlgBoxStr keys = {
     DB_TXTSTR(MX, LN(6), "back to your shelf"),
     DB_TXTSTR(KX, LN(7) + 3, CBOLDON "Your shelf and the library"),
     DB_TXTSTR(KX, LN(8) + 3, CPLAINTEXT "CTRL up, down"),
-    DB_TXTSTR(MX, LN(8) + 3, "choose a book"),
-    DB_TXTSTR(KX, LN(9) + 3, "O, RETURN"),
-    DB_TXTSTR(MX, LN(9) + 3, "open it (the library: add it)"),
-    DB_TXTSTR(KX, LN(10) + 3, "A;  B, DEL"),
-    DB_TXTSTR(MX, LN(10) + 3, "add it to your shelf;  return it"),
-    DB_TXTSTR(KX, LN(11) + 3, "C;  L;  S, ESC"),
-    DB_TXTSTR(MX, LN(11) + 3, "its cover;  the library;  your shelf"),
-    DB_TXTSTR(KX, LN(12) + 3, "T;  U"),
-    DB_TXTSTR(MX, LN(12) + 3, "by title or by author;  one author's"),
-    DB_TXTSTR(KX, LN(13) + 6, CBOLDON "A picture" CPLAINTEXT "   - =: up, down;  T, B;  ESC: back"),
-    DB_TXTSTR(KX, LN(14) + 6, "Contents, bookmarks: J, M, D, B"),  /* (left of OK) */
+    DB_TXTSTR(MX, LN(8) + 3, "choose a book;  SHIFT too: a page"),
+    DB_TXTSTR(KX, LN(9) + 3, "OPTION A-Z"),
+    DB_TXTSTR(MX, LN(9) + 3, "the first title or author with that letter"),
+    DB_TXTSTR(KX, LN(10) + 3, "O, RETURN"),
+    DB_TXTSTR(MX, LN(10) + 3, "open it (the library: add it)"),
+    DB_TXTSTR(KX, LN(11) + 3, "A;  B, DEL"),
+    DB_TXTSTR(MX, LN(11) + 3, "add it to your shelf;  return it"),
+    DB_TXTSTR(KX, LN(12) + 3, "C;  L;  S, ESC"),
+    DB_TXTSTR(MX, LN(12) + 3, "its cover;  the library;  your shelf"),
+    DB_TXTSTR(KX, LN(13) + 3, "T;  U"),
+    DB_TXTSTR(MX, LN(13) + 3, "by title or by author;  one author's"),
+    DB_TXTSTR(KX, LN(14) + 6, CBOLDON "A picture" CPLAINTEXT "   - =: up, down;  T, B;  ESC: back"),
+    DB_TXTSTR(KX, LN(15) + 6, "Contents, bookmarks: J, M, D, B"),  /* (left of OK) */
     DB_ICON(OK, 28, 166),
     DB_END
 };

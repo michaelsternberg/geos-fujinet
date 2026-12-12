@@ -54,7 +54,8 @@ static char *info[8], *syn[SYN_LINES];
 static const char *btn[BTN_MAX];       /* the buttons: their labels (the key's letter underlined), their actions */
 static char act[BTN_MAX];
 static unsigned btnX[BTN_MAX + 1];
-static unsigned char nbtn;
+static unsigned char nbtn, said;       /* (said: a message is by the buttons) */
+static const char *hinted;             /* the details pane's hint, while it shows one (drawn once for its rows) */
 
 static unsigned workId(unsigned char n)
 {
@@ -127,13 +128,18 @@ static void say(const char *s)
     ui_rect(BAR_TOP, win.bot - 1, btnX[nbtn], win.right - 1);
     Rectangle();
     ui_text_fit(s, win.bot - 4, btnX[nbtn] + 4, win.right - 4 - btnX[nbtn] - 4);
+    said = 1;
 }
 
-static void buttons(void)
+/* the buttons, drawn again only when they're others (moving through the list: Add to shelf or Open, a Cover or
+   none) or a message is to go, unless all is (force) */
+static void buttons(unsigned char force)
 {
     unsigned x = win.left + 6, w;
-    unsigned char i;
+    unsigned char i, was = nbtn;
+    char before[BTN_MAX];
 
+    memcpy(before, act, BTN_MAX);
     nbtn = 0;
     if (view == VIEW_AUTHORS) {
         act[nbtn] = 'O';
@@ -162,6 +168,9 @@ static void buttons(void)
         act[nbtn] = 'S';
         btn[nbtn++] = "My " CULINEON "s" CULINEOFF "helf";
     }
+    if (!force && !said && nbtn == was && !strncmp(before, act, nbtn))  /* (letters: strncmp, record 0 has it) */
+        return;
+    said = 0;
     SetPattern(0);
     ui_rect(BAR_TOP, win.bot - 1, win.left + 1, win.right - 1);
     Rectangle();
@@ -183,6 +192,12 @@ static void details(unsigned char n)
     unsigned w = SYN_W;
     char *t;
 
+    const char *hint = n >= nshown ? 0 : view == VIEW_AUTHORS ? "RETURN or Open shows their works;  ESC: all of them."
+                       : workId(n) ? 0 : "RETURN or Open shows them.";
+
+    if (hint && hint == hinted)             /* (another author: the same hint, as it is) */
+        return;
+    hinted = hint;
     SetPattern(0);
     ui_rect(DETAIL_TOP, BAR_TOP - 2, win.left + 1, win.right - 1);
     Rectangle();
@@ -195,9 +210,8 @@ static void details(unsigned char n)
         }
         return;
     }
-    if (view == VIEW_AUTHORS || !workId(n)) {
-        ui_text(view == VIEW_AUTHORS ? "RETURN or Open shows their works;  ESC: all of them."
-                                     : "RETURN or Open shows them.", DETAIL_TOP + 21, TEXT_X);
+    if (hint) {
+        ui_text(hint, DETAIL_TOP + 21, TEXT_X);
         return;
     }
     s = onShelf(n);
@@ -272,8 +286,7 @@ static void picked(unsigned char n)
     if (n == 0xff)
         return;
     pick = n;
-    if (view == VIEW_LIBRARY)
-        buttons();                          /* (Add to shelf or Open) */
+    buttons(0);                             /* (Add to shelf or Open; a message gone) */
     details(n);
 }
 
@@ -361,7 +374,7 @@ static void add(unsigned char n)
     ++shelved;
     shelf_save();
     ui_list_draw(&list);                    /* (its mark) */
-    buttons();
+    buttons(1);
     say("It's on your shelf now.");
 }
 
@@ -468,10 +481,73 @@ static void action(char a)
     }
 }
 
+/* row n picked, the list's rows shown from top */
+static void showRow(unsigned char n, unsigned char top)
+{
+    list.top = top;
+    list.sel = n;
+    ui_list_draw(&list);
+    picked(n);
+}
+
+/* SHIFT CTRL down or up: the next page or the one before, its first row picked (the last page: its last row; the
+   first: its first) */
+static void turn(unsigned char down)
+{
+    unsigned char t = list.top;
+    if (!nshown)
+        return;
+    if (!down)
+        t = t >= list.rows ? t - list.rows : 0;
+    else if (t + list.rows < nshown)
+        t += list.rows;
+    showRow(down && t == list.top ? nshown - 1 : t, t);
+}
+
+/* OPTION and a letter (c: 0 for A): the first work or author it starts (the server's J line, after LIST: their
+   places in the whole list, by title or by the author's last name), on the top row; one outside the library's
+   window: the window from it */
+static void jump(unsigned char c)
+{
+    char *p = BUF + strlen(BUF) + 1;
+    unsigned pos, start, total;
+    unsigned char before, works;
+
+    if (view == VIEW_SHELF || strncmp(BUF, "LIST|", 5) || strncmp(p, "J|", 2))
+        return;
+    total = atoi(BUF + 5);
+    start = atoi(strchr(BUF + 5, '|') + 1);
+    do
+        p = strchr(p, '|') + 1;
+    while (c--);
+    pos = atoi(p);
+    if (pos >= total)                       /* (none that late: the last) */
+        pos = total - 1;
+    before = view == VIEW_AUTHORS || start; /* (the row before them: all authors, or the earlier works) */
+    works = nshown - before - (nshown && !workId(nshown - 1) && nshown - 1 >= before);
+    if (pos >= start && pos - start < works) {
+        before += pos - start;
+        showRow(before, before);
+    } else {
+        libFrom = pos;
+        show(VIEW_LIBRARY, pos ? 1 : 0);
+    }
+}
+
 static unsigned char key(char k)
 {
     if (ui_list_key(&list, k))
         return 1;
+    if (k == '|' || k == '_') {             /* (SHIFT CTRL down, up) */
+        turn(k == '|');
+        return 1;
+    }
+    if (k & 0x80) {                         /* OPTION and a letter (GEOS's shortcut: its top bit) */
+        k = (k & 0x7f) | 0x20;
+        if (k >= 'a' && k <= 'z')
+            jump(k - 'a');
+        return 1;
+    }
     if (k >= 'a' && k <= 'z')
         k -= 'a' - 'A';
     if (k == KEY_DELETE || k == 8)
@@ -530,7 +606,9 @@ static void draw(void)
     if (list.sel != 0xff && list.sel >= list.rows)
         list.top = list.sel - list.rows + 1;
     ui_list_draw(&list);
-    buttons();
+    said = 0;
+    hinted = 0;
+    buttons(1);
     details(list.sel);
 }
 

@@ -59,7 +59,7 @@ static void drawBar(ui_list *l)
     len = (unsigned)h * l->rows / l->count;
     if (len < 4)
         len = 4;
-    pos = (unsigned)(h - len) * l->top / (l->count - l->rows);
+    pos = l->top >= l->count - l->rows ? h - len : (unsigned)(h - len) * l->top / (l->count - l->rows);
     SetPattern(2);
     rect(l->area.top + 11 + pos, l->area.top + 9 + pos + len, x + 2, l->area.right - 1);
     Rectangle();
@@ -97,29 +97,31 @@ void ui_list_scroll(ui_list *l, signed char by)
         t = (int)l->count - (int)l->rows;
     if (t < 0)
         t = 0;
-    if (t != l->top) {
+    if ((unsigned char)t != l->top && (by < 0 || (unsigned char)t > l->top)) {  /* (only the way asked: the last
+                                                   page, part of it empty, no further) */
         l->top = (unsigned char)t;
         ui_list_draw(l);
     }
 }
 
+/* n selected; one off the rows shown turns the page: the next one starts with it, the one before ends with it (the
+   last page's rows below the list's end empty), so the list is drawn again once a page, not at every row */
 static void select(ui_list *l, unsigned char n)
 {
-    unsigned char top = l->top;
+    unsigned char t = l->top;
 
-    if (l->sel != 0xff && l->sel >= l->top && l->sel < l->top + l->rows) {
-        row_rect(l, l->sel - l->top);
+    if (l->sel != 0xff && (unsigned char)(l->sel - t) < l->rows) {
+        row_rect(l, l->sel - t);
         InvertRectangle();
     }
     l->sel = n;
     if (n != 0xff) {
-        if (n < l->top)
-            ui_list_scroll(l, n - l->top);
-        else if (n >= l->top + l->rows)
-            ui_list_scroll(l, n - l->top - l->rows + 1);
-        if (l->top == top) {            /* (scrolled: drawn again, the selection inverted already) */
-            row_rect(l, n - l->top);
+        if ((unsigned char)(n - t) < l->rows) {
+            row_rect(l, n - t);
             InvertRectangle();
+        } else {
+            l->top = n > t ? n : (n >= l->rows ? n - l->rows + 1 : 0);
+            ui_list_draw(l);                    /* (the selection inverted in it) */
         }
     }
     if (l->picked)

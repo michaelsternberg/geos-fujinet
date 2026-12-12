@@ -22,6 +22,7 @@ the app only draws them: a page's lines are the ones it shows. pos: a page's fir
 for a place that outlives a change of layout (a bookmark): page?pos= answers the page it's on.
 """
 
+import bisect
 import html
 import html.parser
 import io
@@ -735,11 +736,18 @@ def authors(library):
     return [(k, name, n) for k, (name, n) in sorted(got.items())]
 
 
+def letters(keys):
+    """J|<a>|<b>|...|<z>: where the first of a sorted list's keys starting with each letter (or a later one) is, for
+    the app's jump to a letter (len(keys): none)"""
+    return record("J", *(bisect.bisect_left([k[:1] for k in keys], c) for c in "abcdefghijklmnopqrstuvwxyz"))
+
+
 def authors_response(library):
-    """LIST|<authors>|0, then W|0|All authors|<works>, then W|<n>|name|<works> each (the list's rows, as the works'
-    are: the app shows them the same way)"""
+    """LIST|<authors>|0, J|..: where each letter's authors start (letters()), then W|0|All authors|<works>, then
+    W|<n>|name|<works> each (the list's rows, as the works' are: the app shows them the same way)"""
     got = authors(library)
-    out = [record("LIST", len(got), 0), record("W", 0, "All authors", len(library.ordered()))]
+    out = [record("LIST", len(got), 0), letters([k for k, _n, _c in got]),
+           record("W", 0, "All authors", len(library.ordered()))]
     for n, (_k, name, count) in enumerate(got, 1):
         out.append(record("W", n, _text.ascii_text(name), count))
     return "\n".join(out) + "\n"
@@ -749,7 +757,9 @@ def list_response(library, start, n, by_title=False, author=0, ids=None, room=No
     """LIST|<works>|<start>, then W|id|title|author for up to n of them from start (as many as fit in room bytes),
     by author, year and title, or by title (by_title); only author's (its number: authors()), or only those in
     ids (the shelf's). A window of a longer list has a row to move on: W|0|Earlier works...|<start> before it,
-    W|0|More works...|<start> after it (ASCII: the list is the system font's)"""
+    W|0|More works...|<start> after it (ASCII: the list is the system font's). The library's (not the shelf's) has
+    J|.. after LIST: where each letter's works start in the whole list (letters()), by title or by the author's
+    last name, as it's sorted"""
     room = room or LIST_BYTES
     works = library.ordered()
     if ids is not None:
@@ -762,6 +772,8 @@ def list_response(library, start, n, by_title=False, author=0, ids=None, room=No
         works = sorted(works, key=lambda w: w[1]["tkey"])
     start = min(start, max(len(works) - 1, 0))
     out = [record("LIST", len(works), start)]
+    if ids is None and works:
+        out.append(letters([w[1]["tkey"][0] if by_title else w[1]["by"] for w in works]))
     if start:
         out.append(record("W", 0, "Earlier works...", max(0, start - n)))
     used = sum(len(r) + 1 for r in out) + 30           # (30: a "More works..." row)
