@@ -45,8 +45,8 @@ SAMPLES    = $(GEOS_ATARI)/ramdisk/cvt-128k/EGYPTIAN.CVT $(GEOS_ATARI)/ramdisk/c
 	     SHOW-FON.CVT SELECT_A.CVT PROGRMMR.CVT HEX-DEC-.CVT ROMA.CVT CALIFORN.CVT DWINELLE.CVT UNIVERSI.CVT) \
 	     cvt/FONTVIEW.CVT
 # cvt/FONTVIEW.CVT: FontViewer (Roger L. Lawhorn, 1990), from the GeoPrint disk (../../tools/d64cvt.py extract)
-# SYN-ACK WIRE and its instructions (it finds them by their class), from a syn-ack-wire checkout's
-# make geos build/geos/synack-help.cvt (left out when they aren't built)
+# SYN-ACK WIRE and its instructions (it finds them by their class), on the disk and in the GEOS Store, from a
+# syn-ack-wire checkout's make geos build/geos/synack-help.cvt (left out when they aren't built)
 SYN_ACK_WIRE ?= $(abspath ../../../syn-ack-wire/client)
 SYNACK_CVT = $(wildcard $(SYN_ACK_WIRE)/build/geos/synack.cvt $(SYN_ACK_WIRE)/build/geos/synack-help.cvt)
 
@@ -61,7 +61,7 @@ geos:
 
 $(ATR): apps geos $(CALENDAR) $(TOOLS_DOC) | $(BUILD)
 	$(PYTHON) $(GEOS_ATARI)/tools/mkbigatr.py --name FUJINET --xex $(XEX) -o $@ $(APP_CVT) $(CALENDAR) $(DISK_CVT) \
-	    "$(NOTEPAD)" $(TOOLS_DOC)
+	    "$(NOTEPAD)" $(TOOLS_DOC) $(SYNACK_CVT)
 	$(PYTHON) $(GEOS_ATARI)/tools/geosimg.py check $@
 
 data: $(BUILD)/DATA.ATR

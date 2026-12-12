@@ -529,12 +529,14 @@ id = 53132           # The Night of the Trolls, Laumer, Keith
 
 [[book]]
 id = 65122           # You'll Like It on Mars, Harris, Tom W.
+source = "Imagination, Aug 1958"
 
 [[book]]
 id = 68730           # Exploration Team, Leinster, Murray
 
 [[book]]
 id = 70361           # The terror, Coppel, Alfred
+source = "Future, Nov 1950"
 
 [[book]]
 id = 70912           # The curse of Yig, Bishop, Zealia B.
