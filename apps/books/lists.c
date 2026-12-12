@@ -281,6 +281,16 @@ static void rested(void)
     details(list.sel);
 }
 
+/* the rest timer ran out: the details, unless a key is waiting (KEYPRESS_BIT: it first, the details once the
+   highlight rests again) */
+static void restedNow(void)
+{
+    if (pressFlag & 0x80)
+        rest_start();
+    else
+        rested();
+}
+
 static void picked(unsigned char n)
 {
     if (n == 0xff)
@@ -616,7 +626,7 @@ void list_open(void)
 {
     screenKey = key;
     screenClick = click;
-    restVector = rested;
+    restVector = restedNow;
     /* the page screen whitened everything under the menu: give back the desktop's pattern */
     SetPattern(2);
     ui_rect(UI_MENU_H + 1, 199, 0, 319);

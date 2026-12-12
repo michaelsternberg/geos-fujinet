@@ -138,7 +138,7 @@ unsigned char shelf_find(unsigned id);  /* its place on the shelf, 0xff: not the
 void shelf_save(void);                  /* writes the file (its header block made at HDR) */
 
 /* a pause while the highlight rests: after rest_start, the screen's restVector once the user stopped for about
-   half a second (GEOS's process 0) */
+   a second and a half (GEOS's process 0: 90 jiffies), so that tapping through a list doesn't wait on the network */
 extern void (*restVector)(void);
 void rest_start(void);
 /* reading: after pause_start (a page shown), the place is saved once the page has been read for about a minute

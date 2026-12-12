@@ -106,7 +106,7 @@ static void shelf_place(void)
    started again. (Jiffies: 60 a second on NTSC, 50 on PAL) */
 static void rested(void);
 static void paused(void);
-static struct process procs[3] = { { (unsigned)rested, 30 }, { (unsigned)paused, 3600 }, { 0, 0 } };
+static struct process procs[3] = { { (unsigned)rested, 90 }, { (unsigned)paused, 3600 }, { 0, 0 } };
 
 static void rested(void)
 {
