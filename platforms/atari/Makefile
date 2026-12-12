@@ -1,5 +1,5 @@
 # GEOS + FujiNet on the Atari: geos-atari's GEOS on a big SIO disk (README-BigSIO.md there) with the FujiNet apps
-#   make [FN_SERVER=N:HTTPS://host] [GEOS_ATARI=dir]     build/GEOS_FUJINET.ATR, for D1: of a FujiNet
+#   make [FN_SERVER=N:HTTPS://host] [GEOS_ATARI=dir]     build/GEOS_FUJINET_130XE.ATR, for D1: of a FujiNet
 #   make packages                                       the GEOS Store's programs: ../../server/packages/atari
 #   make test-app APP=headlines AT="70 80" [PRESS=..] [CLICK=..]   an app as DESK TOP in atari800 + FujiNet-PC
 #   make test-printer                                   a test page through FujiNet Epson: build/test-printer/*.png
@@ -16,7 +16,7 @@ APP_CVT    = $(foreach a,$(APPS),$(APPS_DIR)/build/atari/$(a).cvt) $(APPS_DIR)/b
              $(APPS_DIR)/build/atari/fonts.cvt
 XEX        = $(GEOS_ATARI)/build/atari_130_bigsio/GEOS_BIGSIO.XEX
 BUILD      = build
-ATR        = $(BUILD)/GEOS_FUJINET.ATR
+ATR        = $(BUILD)/GEOS_FUJINET_130XE.ATR
 # the files of the disk from geos-atari's ramdisk/cvt-320k, after the apps and the printer driver: DESK TOP,
 # geoWrite, GeoDex, the fonts, Note Pad and Text Manager (FConfig copies to the Text Scrap); and Calendar, as
 # build/CALENDAR.CVT, its years 20xx (../../tools/calendar2000.py). Games, calculators and the other desk

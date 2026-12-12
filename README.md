@@ -68,7 +68,7 @@ Python tools in brief, from docs/tools.md). Games, calculators, the other desk a
 disk's FujiNet programs (updates) and FujiNet Clock are in the GEOS Store (`make -C platforms/atari
 packages`).
 
-    make                                            # platforms/atari/build/GEOS_FUJINET.ATR
+    make                                            # platforms/atari/build/GEOS_FUJINET_130XE.ATR
     make FN_SERVER=N:HTTPS://my.server              # the server the apps ask (default N:HTTP://localhost:8089)
     make -C platforms/atari data                    # build/DATA.ATR: an empty disk for D2:, GEOS's drive B
 
@@ -190,7 +190,7 @@ The app runs as DESK TOP of a fresh disk; keys go into GEOS's keyboard queue (13
 character), clicks to a point (96,112 is YES/OK in GEOS's standard dialog box). The disk is written back, so
 `geos-atari/tools/geosimg.py check` can look at it afterwards.
 
-On real hardware: put GEOS_FUJINET.ATR on the FujiNet, mount it in D1: read/write, boot; then FConfig (matches
+On real hardware: put GEOS_FUJINET_130XE.ATR on the FujiNet, mount it in D1: read/write, boot; then FConfig (matches
 FujiNet's own FCONFIG; paste into geoWrite), WiFi Setup, Headlines and Weather (with the server deployed and the disk
 built for it), the Store (install a program, run it, delete it).
 

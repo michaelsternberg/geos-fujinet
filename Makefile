@@ -1,5 +1,5 @@
 # GEOS + FujiNet: programs for GEOS that use FujiNet's network, their server, and per platform the disk to boot
-#   make                 the Atari disk (platforms/atari: build/GEOS_FUJINET.ATR), with geos-atari next to this
+#   make                 the Atari disk (platforms/atari: build/GEOS_FUJINET_130XE.ATR), with geos-atari next to this
 #   make test            the server's tests
 #   make packages        the GEOS Store's programs for the server (server/packages/<platform>)
 

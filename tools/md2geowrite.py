@@ -27,7 +27,7 @@ The document is geoWrite 2.1's ("Write Image V2.0"): a VLIR file, a record a pag
 its escapes: $10 a picture (its width in bytes, height, record: 64-126; the record its width, height, bitmap
 and colours, compacted), $11 a ruler (margins, tabs, paragraph indent, alignment), $17 a font (ID and size, style), $0D a
 paragraph's end, $0C a page's end and $00 the document's. The tool lays out the lines with the fonts' own widths
-(geos-atari's ramdisk/cvt-320k fonts and platforms/atari/cvt/COMMODOR.CVT, the ones on GEOS_FUJINET.ATR) to put
+(geos-atari's ramdisk/cvt-320k fonts and platforms/atari/cvt/COMMODOR.CVT, the ones on GEOS_FUJINET_130XE.ATR) to put
 the page breaks where geoWrite would. A code block's line longer than 57 characters wraps.
 """
 

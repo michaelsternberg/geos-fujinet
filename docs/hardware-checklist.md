@@ -1,6 +1,6 @@
 # Real-hardware checklist: the Atari Disk Tools and geos-tnfsd
 
-A 130XE (or more) with a FujiNet; GEOS_FUJINET.ATR in D1:. Note the FujiNet firmware version (FConfig shows it).
+A 130XE (or more) with a FujiNet; GEOS_FUJINET_130XE.ATR in D1:. Note the FujiNet firmware version (FConfig shows it).
 Before writing to a disk, keep a copy of it (an ATR on the PC, or a spare floppy).
 
 ## 0. Start-up

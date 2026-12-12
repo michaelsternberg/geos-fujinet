@@ -1,8 +1,8 @@
 #!/bin/sh
-# GEOS_FUJINET.ATR in atari800 (a PAL 130XE), served by FujiNet-PC over NetSIO in D1: (read/write), with a window to
-# use it in.
+# GEOS_FUJINET_130XE.ATR in atari800 (a PAL 130XE), served by FujiNet-PC over NetSIO in D1: (read/write), with a
+# window to use it in.
 #
-#   platforms/atari/run-emu.sh                    build/GEOS_FUJINET.ATR
+#   platforms/atari/run-emu.sh                    build/GEOS_FUJINET_130XE.ATR
 #   platforms/atari/run-emu.sh DISK.ATR           another disk
 #   platforms/atari/run-emu.sh DISK.ATR DISK2.ATR and a second in D2:, GEOS's drive B (a big GEOS disk of the same
 #                                                 size: make data gives an empty one, build/DATA.ATR)
@@ -33,7 +33,7 @@ find_disk() {
     else echo "no $1 (here or in $HERE): make, make data" >&2; exit 1
     fi
 }
-DISK=$(find_disk "${1:-build/GEOS_FUJINET.ATR}")
+DISK=$(find_disk "${1:-build/GEOS_FUJINET_130XE.ATR}")
 DISK2=
 [ -z "${2:-}" ] || DISK2=$(find_disk "$2")
 ATARI800=${ATARI800:-atari800}
