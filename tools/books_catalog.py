@@ -201,26 +201,39 @@ def to_toml(args):
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>FujiNet Books: choosing the library</title>
+<script>  /* the theme before the page draws: auto (the system's), light or dark */
+document.documentElement.dataset.theme = localStorage.getItem("theme") || "auto";
+</script>
 <style>
-body { font: 14px/1.4 system-ui, sans-serif; margin: 0; color: #222; background: #fafaf7; }
-header { position: sticky; top: 0; background: #fff; border-bottom: 1px solid #ccc; padding: 8px 12px; z-index: 1; }
+:root { color-scheme: light; --fg: #222; --bg: #fafaf7; --head: #fff; --line: #ccc; --rule: #e4e4e0;
+  --picked: #eef6e8; --img: #ddd; --muted: #555; --tag: #e6e6f4; --link: inherit; }
+:root[data-theme=dark] { color-scheme: dark; --fg: #ddd; --bg: #16171a; --head: #1f2024; --line: #3a3b40;
+  --rule: #2c2d31; --picked: #1f3320; --img: #333; --muted: #a0a0a8; --tag: #2f3048; }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme=auto] { color-scheme: dark; --fg: #ddd; --bg: #16171a; --head: #1f2024; --line: #3a3b40;
+    --rule: #2c2d31; --picked: #1f3320; --img: #333; --muted: #a0a0a8; --tag: #2f3048; }
+}
+body { font: 14px/1.4 system-ui, sans-serif; margin: 0; color: var(--fg); background: var(--bg); }
+header { position: sticky; top: 0; background: var(--head); border-bottom: 1px solid var(--line); padding: 8px 12px; z-index: 1; }
+#theme { float: right; }
 header label { margin-right: 12px; white-space: nowrap; }
 input[type=number] { width: 5em; }
 #count { font-weight: 600; margin-left: 8px; }
 main { padding: 8px 12px; }
-.w { display: grid; grid-template-columns: 28px 96px 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid #e4e4e0; }
-.w.picked { background: #eef6e8; }
-.w img { width: 96px; min-height: 40px; background: #ddd; }
+.w { display: grid; grid-template-columns: 28px 96px 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.w.picked { background: var(--picked); }
+.w img { width: 96px; min-height: 40px; background: var(--img); }
 .t { font-weight: 600; font-size: 15px; }
 .t a { color: inherit; }
-.m { color: #555; font-size: 13px; }
+.m { color: var(--muted); font-size: 13px; }
 .s { margin-top: 4px; font-size: 13px; max-width: 75em; }
-.tag { display: inline-block; font-size: 11px; padding: 0 5px; border-radius: 3px; background: #e6e6f4; margin-right: 3px; }
+.tag { display: inline-block; font-size: 11px; padding: 0 5px; border-radius: 3px; background: var(--tag); margin-right: 3px; }
 .note { width: 30em; font-size: 12px; margin-top: 4px; }
 nav { margin: 12px 0; }
 nav button { margin-right: 4px; }
 </style></head><body>
 <header>
+  <button id="theme" title="The colours: the system's, light or dark"></button>
   <label>Find <input id="q" size="20" placeholder="title, author, synopsis"></label>
   <label><input type="checkbox" id="g_sf" checked> SF</label>
   <label><input type="checkbox" id="g_fantasy" checked> fantasy</label>
@@ -241,6 +254,15 @@ nav button { margin-right: 4px; }
 const PER = 50;
 let works = [], shown = [], page = 0;
 const $ = id => document.getElementById(id);
+const THEMES = {auto: "Theme: auto", light: "Theme: light", dark: "Theme: dark"};
+$("theme").textContent = THEMES[document.documentElement.dataset.theme] || THEMES.auto;
+$("theme").onclick = () => {
+  const order = Object.keys(THEMES), now = document.documentElement.dataset.theme;
+  const next = order[(order.indexOf(now) + 1) % order.length];
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("theme", next);
+  $("theme").textContent = THEMES[next];
+};
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 
 function filter() {
