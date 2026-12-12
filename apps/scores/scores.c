@@ -257,9 +257,13 @@ static void layout(void)
 static void showScores(void)
 {
     static char t[48];
+    unsigned char i;
     reading = 0;
     sprintf(t, "Scores - %s", leagueName);
     ui_window(&win, leagueName[0] ? t : "Scores");
+    for (i = 0; games.sel == 0xff && i < games.count; ++i)     /* the first game highlighted */
+        if (kind[i] == K_GAME)
+            games.sel = i;
     ui_list_draw(&games);
     if (updated[0]) {
         sprintf(row, "%u games, %s %s", ngames, updated, zone);
@@ -471,15 +475,15 @@ static void keyPress(void)
     if (reading) {
         if (keyData == CR || keyData == KEY_ESC || keyData == KEY_LARROW || keyData == ' ')
             showScores();
-        else if (keyData == KEY_UP)
+        else if (keyData == KEY_UP || keyData == '-')
             ui_list_scroll(&page, -1);
-        else if (keyData == KEY_DOWN)
+        else if (keyData == KEY_DOWN || keyData == '=')
             ui_list_scroll(&page, 1);
         return;
     }
-    if (keyData == KEY_LEFT)
+    if (keyData == KEY_LEFT || keyData == '+')
         nextLeague(-1);
-    else if (keyData == KEY_RIGHT)
+    else if (keyData == KEY_RIGHT || keyData == '*')
         nextLeague(1);
     else
         ui_list_key(&games, keyData);

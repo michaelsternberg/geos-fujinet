@@ -298,9 +298,9 @@ unsigned char ui_article_click(void)
 
 unsigned char ui_article_key(char key)
 {
-    if (key == KEY_UP)
+    if (key == KEY_UP || key == '-')
         scroll(-1, KEY_STEP);
-    else if (key == KEY_DOWN)
+    else if (key == KEY_DOWN || key == '=')
         scroll(1, KEY_STEP);
     else
         return 0;

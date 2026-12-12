@@ -28,7 +28,7 @@ static const dlgBoxStr keys = {
     DB_TXTSTR(KX, LN(6), "ESC"),
     DB_TXTSTR(MX, LN(6), "back to your shelf"),
     DB_TXTSTR(KX, LN(7) + 3, CBOLDON "Your shelf and the library"),
-    DB_TXTSTR(KX, LN(8) + 3, CPLAINTEXT "CTRL up, down"),
+    DB_TXTSTR(KX, LN(8) + 3, CPLAINTEXT "up, down (- =)"),
     DB_TXTSTR(MX, LN(8) + 3, "choose a book;  SHIFT too: a page"),
     DB_TXTSTR(KX, LN(9) + 3, "OPTION A-Z"),
     DB_TXTSTR(MX, LN(9) + 3, "the first title or author with that letter"),

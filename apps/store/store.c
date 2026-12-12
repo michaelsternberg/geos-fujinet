@@ -246,6 +246,8 @@ static void showList(void)
 {
     title();
     header();
+    if (pkgs.sel == 0xff && npkg)
+        pkgs.sel = 0;
     ui_list_draw(&pkgs);
     ui_status(&win, npkg ? "Double click a program to install it" : "");
 }

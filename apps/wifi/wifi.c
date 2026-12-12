@@ -145,7 +145,7 @@ static void scan(void)
     }
     nets.count = nfound;
     nets.top = 0;
-    nets.sel = 0xff;
+    nets.sel = nfound ? 0 : 0xff;
     ui_list_draw(&nets);
     sprintf(line, "%u networks found", nfound);
     ui_status(&win, line);

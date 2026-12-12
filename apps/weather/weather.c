@@ -439,7 +439,7 @@ static void askPlace(void)
     ui_text(CBOLDON "Which one? Double click it." CPLAINTEXT, win.top + 26, win.left + 10);
     places.count = n;
     places.top = 0;
-    places.sel = 0xff;
+    places.sel = 0;
     ui_list_draw(&places);
     ui_status(&win, "");
 }
@@ -470,9 +470,9 @@ static void keyPress(void)
 {
     if (picking)
         ui_list_key(&places, keyData);
-    else if (keyData == KEY_LEFT)
+    else if (keyData == KEY_LEFT || keyData == '+')
         turn(1);
-    else if (keyData == KEY_RIGHT)
+    else if (keyData == KEY_RIGHT || keyData == '*')
         turn(2);
 }
 

@@ -164,6 +164,10 @@ unsigned char ui_list_key(ui_list *l, char key)
 {
     if (!l->count)
         return 0;
+    if (key == '-')                     /* (CTRL makes them the arrows: without it too) */
+        key = KEY_UP;
+    else if (key == '=')
+        key = KEY_DOWN;
     switch (key) {
     case KEY_UP:
         select(l, l->sel == 0xff || l->sel == 0 ? 0 : l->sel - 1);

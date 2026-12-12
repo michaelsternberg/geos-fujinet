@@ -79,7 +79,8 @@ void ui_scrollbar(const struct window *a, unsigned shown, unsigned total, unsign
 void ui_list_scroll(ui_list *l, signed char by);
 /* call from otherPressVec: returns 1 if the click was in the list (or its scroll bar) */
 unsigned char ui_list_click(ui_list *l);
-/* call from keyVector with keyData: cursor up/down select, RETURN opens; returns 1 if used */
+/* call from keyVector with keyData: cursor up/down (or - =, the keys without CTRL) select, RETURN opens; returns 1
+   if used */
 unsigned char ui_list_key(ui_list *l, char key);
 
 /* set a menu's size from its items' text (system font), as the GEOS Kernal lays them out */

@@ -376,6 +376,8 @@ static unsigned char key(char k)
         feeds_open();
         return 1;
     }
+    if (k == (char)('-' | 0x80) || k == (char)('=' | 0x80))     /* (the arrows without CTRL) */
+        k = k == (char)('-' | 0x80) ? (char)(KEY_UP | 0x80) : (char)(KEY_DOWN | 0x80);
     if (k == (char)(KEY_UP | 0x80) || k == (char)(KEY_DOWN | 0x80)) {     /* OPTION+up, OPTION+down */
         move(k & 0x7f);
         return 1;

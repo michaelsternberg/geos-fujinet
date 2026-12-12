@@ -146,7 +146,7 @@ static void scan(void)
         ts.sector = dirblk[1];
     }
     list.count = n;
-    list.sel = 0xff;
+    list.sel = n ? 0 : 0xff;
     if (list.top >= n)
         list.top = 0;
 }

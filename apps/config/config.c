@@ -730,6 +730,8 @@ static void loadFiles(void)
             }
             break;
         }
+    if (fileList.sel == 0xff && fileList.count)
+        fileList.sel = 0;
     back[0] = 0;
     ui_list_draw(&fileList);
     if (more)
@@ -904,6 +906,9 @@ static void appMainTask(void)
     }
 }
 
+/* the host last clicked: a click on it again edits it (not on one highlighted at the start, or by the keys) */
+static unsigned char clicked = 0xff;
+
 static void otherPress(void)
 {
     unsigned char was, wait;
@@ -914,9 +919,10 @@ static void otherPress(void)
         ui_list_click(&fileList);
         return;
     }
-    was = focus == &hostList ? hostList.sel : 0xff;
+    was = focus == &hostList && hostList.sel == clicked ? clicked : 0xff;
     wait = dblClickCount;
     if (ui_list_click(&hostList)) {
+        clicked = hostList.sel;
         /* (the selected row clicked, not as a double click's second click) */
         if (was != 0xff && hostList.sel == was && !wait && editPending == 0xff)
             editPending = was;
@@ -925,6 +931,7 @@ static void otherPress(void)
         return;
     }
     editPending = 0xff;
+    clicked = 0xff;
     ui_list_click(&driveList);
 }
 
@@ -956,6 +963,10 @@ static void keyPress(void)
     char k = keyData;
     ui_list *l = focus;
 
+    if (k == '-')                       /* (the arrows without CTRL) */
+        k = KEY_UP;
+    else if (k == '=')
+        k = KEY_DOWN;
     if (view == VIEW_FILES) {
         filesKey(k);
         return;
@@ -1024,6 +1035,7 @@ void main(void)
     ui_list_init(&fileList, &fileArea);
     fileList.draw = drawFile;
     fileList.opened = openFile;
+    hostList.sel = 0;                   /* a host highlighted: the cursor keys and RETURN work at once */
     load();
     drawAll();
     otherPressVec = otherPress;

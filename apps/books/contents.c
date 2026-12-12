@@ -171,6 +171,8 @@ void contents_open(void)
     for (i = 0; i < n; ++i)                 /* the chapter being read */
         if (at[i] <= page)
             list.sel = i;
+    if (list.sel == 0xff && n)              /* (before the first chapter: the first) */
+        list.sel = 0;
     if (list.sel != 0xff && list.sel >= list.rows)
         list.top = list.sel - list.rows / 2;
     if (list.top + list.rows > n)

@@ -180,6 +180,8 @@ static void refresh(unsigned long pos)
     for (i = 0; i < n; ++i)
         if (MARKS[which[i]].pos == pos)
             list.sel = i;
+    if (list.sel == 0xff && n)              /* (none of this place: the first) */
+        list.sel = 0;
     draw();
 }
 

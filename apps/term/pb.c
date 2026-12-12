@@ -224,6 +224,10 @@ void pb_show(void)
 
 void pb_key(unsigned char k)
 {
+    if (k == ('-' | 0x80))              /* (the arrows without CTRL) */
+        k = KEY_UP | 0x80;
+    else if (k == ('=' | 0x80))
+        k = KEY_DOWN | 0x80;
     if (k == (KEY_UP | 0x80) || k == (KEY_DOWN | 0x80)) {      /* OPTION+up, OPTION+down */
         move(k & 0x7f);
         return;
