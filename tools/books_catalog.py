@@ -58,6 +58,18 @@ NS = {
     "pgterms": "http://www.gutenberg.org/2009/pgterms/",
 }
 RES = "{%s}resource" % NS["rdf"]
+
+sys.path.insert(0, os.path.join(ROOT, "server"))
+from geosnet.books import title_case        # noqa: E402  (the library's titles: shown here as the app shows them)
+
+
+def titles():
+    """{id: title} set by hand in server/books.toml (read each time: an edit shows when the page is loaded)"""
+    try:
+        with open(TOML, "rb") as f:
+            return {b["id"]: b["title"] for b in tomllib.load(f).get("book", []) if "title" in b}
+    except OSError:
+        return {}
 ABOUT = "{%s}about" % NS["rdf"]
 
 SCHEMA = """
@@ -358,6 +370,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             db = sqlite3.connect(DB)
             db.row_factory = sqlite3.Row
             rs = [dict(r) for r in db.execute(f"SELECT {fields} FROM works WHERE title IS NOT NULL")]
+            own = titles()
+            for r in rs:
+                r["title"] = own.get(r["id"]) or title_case(r["title"])
             self.send(200, json.dumps(rs), "application/json")
         else:
             self.send(404, "not here", "text/plain")

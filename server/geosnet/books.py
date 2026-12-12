@@ -436,7 +436,7 @@ def title_case(s):
     small = {"a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "of", "on", "or", "the", "to",
              "with"}
     words = s.split(" ")
-    return " ".join(w if (i and w.lower() in small) or not w[:1].islower() else w[:1].upper() + w[1:]
+    return " ".join(w if (i and w.lower().rstrip(",;:.") in small) or not w[:1].islower() else w[:1].upper() + w[1:]
                     for i, w in enumerate(words))
 
 
