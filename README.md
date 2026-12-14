@@ -8,8 +8,8 @@ the Apple II.
 
 You need:
 
-- **An Atari 130XE**, or an XL or XE expanded to **128K or more** (an expansion that banks memory into
-  $4000-$7FFF the 130XE's way, through PORTB). GEOS needs the XL/XE's RAM under the OS ROM, so a 400 or 800,
+- **An Atari 130XE**, or an XL or XE expanded to **128K or more** that uses PORTB for bank switching, like the
+  130XE. GEOS needs the XL/XE's RAM under the OS ROM, so a 400 or 800,
   even with an Axlon-style upgrade, won't do.
 - **A FujiNet** for the Atari, on your WiFi network.
 - **A joystick** in port 1: it moves GEOS's pointer, and the button clicks.
