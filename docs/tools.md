@@ -6,7 +6,7 @@ FujiNet makes a PDF of it.
 Python scripts for a Linux, macOS or Windows PC, for moving GEOS files between the PC and the Atari. They need
 Python 3.11 or later, and both repositories side by side:
 
-    github.com/michaelsternberg/geos-atari
+    github.com/michaelsternberg/geos-atari    (its big-sio branch)
     github.com/michaelsternberg/geos-fujinet
 
 geosimg and mkbigatr are in geos-atari's tools folder, the others in geos-fujinet's.

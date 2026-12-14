@@ -37,9 +37,9 @@ GEOS's clock comes from FujiNet's at start-up: set FujiNet's time zone on its we
 | Headlines | headlines and their short summaries from news sources in the US, Canada, the UK and Europe, in English, German, French, Spanish, Italian, Polish or Czech, and tech news (Ars Technica, Hackaday, heise). A story opens on its page: the headline, when, the summary and below them the story's picture, dithered by the server to fit the Atari's screen and memory (up to 288 pixels wide, its proportions kept for an NTSC or PAL screen); the page scrolls (cursor keys, the scroll bar). options > pictures off: a "Show picture" button instead |
 | Scores | (built, but not on the disk or in the GEOS Store: the ESPN API appears to refuse connections from cloud-based servers; a server at home can turn it on with `--scores`, server/README.md "Scores") the scores of one league at a time (no spoilers from the others): the region's leagues in season are in the "league" menu with their number of games (NFL, NBA, NHL, MLB, MLS; Premier League, Championship, Scottish Premiership, Bundesliga, La Liga, Serie A, Ligue 1, Eredivisie, the Champions and Europa Leagues), ← and → go to the one before or after; a double click on a game (or RETURN) shows its page: the score and status, the line score by period, the scoring plays (goals and red cards in football), the leaders and the venue; before a game, when it starts and the season leaders (server/README.md, "A game's page"). From ESPN, through the server |
 | FujiNet Reader | feeds (blogs, podcasts; RSS and Atom) and their posts, the way a newsreader shows them: a list of feeds with their new posts counted, a feed's posts (new ones bold), a post read in pages with its headings, paragraphs, code and pictures (drawn by the server, loaded as you reach them). SPACE and the arrows read straight through a post, T and B go to its top and bottom; a post or a page prints (as text, or as graphics with its pictures and accents). Feeds are added by a site's or a feed's address, renamed, removed and moved (OPTION+up, down); it keeps your place in each feed. "help", "keys" lists the keys |
-| FujiNet Books | a library of public-domain science fiction and fantasy from Project Gutenberg, read a page at a time: the server lays out the pages for GEOS's screen. A shelf of your books with your place in each, the library by author, a book's details and cover, its chapters, bookmarks |
-| Weather | now and 15 days from today, three a page, for a place (a name or a postal code), in the region's units, dates and times; it keeps the place and opens with it |
-| GEOS Store | installs, updates and deletes GEOS programs from the server, on drive A or (when GEOS has one) drive B |
+| FujiNet Books | a library of public-domain science fiction and fantasy from Project Gutenberg, read a page at a time: the server lays out the pages for GEOS's screen. A shelf of your books with your progress in each, the library by author, a book's details and cover, its chapters, bookmarks |
+| Weather | now and 15 days from today, three days per page, for a place (a name or a postal code), in the region's units, dates and times; it keeps the place and opens with it |
+| GEOS Store | installs, updates and deletes GEOS programs on your desktop's drive A or (when GEOS has one) drive B.|
 | ATR Export | writes a disk image (`.ATR`, as the FujiNet Terminal downloads one from a BBS) to an Atari disk in D2:, D3: or D4: (FujiNet's or a real drive), a form: the source image, the target drive (what's in it shown as it's chosen), "Format Dn:" (to the image's single, enhanced, double or double-sided double density), Export with a progress bar. Never writes D1:, a GEOS disk, or D2: while GEOS uses it as drive B; puts back the $1A bytes XMODEM's padding took off an image's end |
 | ATR Import | the other way: an Atari floppy in D2:, D3: or D4: (single, enhanced, double or double-sided double density) read into a disk image on drive A or B, `DISK001.ATR` on (the name typed if wanted), for the terminal to send, or FujiNet or a PC to use (on a geos-tnfsd drive it's the folder's plain `.ATR`). A sector that can't be read stops it, or (unticked) is filled with zeros and listed, in the message and the file's info |
 | DOS File Copy | copies files between a GEOS disk and an Atari DOS disk in D2:, D3: or D4:, both ways: a downloaded `.XEX` onto a DOS floppy to load from DOS, a program off one for the terminal to send. Two panels (GEOS's files, the DOS disk's, sorted by name; a GEOS file's size in the DOS disk's sectors), Copy -> and <- Copy; the file menu renames or deletes a file on the DOS disk. DOS 2.0S, 2.0D, 2.5 and MyDOS double-sided double density (1440 sectors); the data written first, the directory and the allocation table last, so a copy stopped or failed leaves the DOS disk as it was. Checked against atr's own check and dir2atr's MyDOS disks |
@@ -76,9 +76,38 @@ host: Python 3.11 or later, and Pillow for pictures (`pip install pillow`).
     python3 server/serve.py --port 8089
 
 Then choose options > "server..." in Headlines, Weather or the GEOS Store and type its address, such as
-`N:HTTP://192.168.1.20:8089`: all the programs use it (it's kept in FujiNet Prefs). Or build the disk for it:
-`make FN_SERVER=...`. A new server's Store is empty until `make -C platforms/atari packages` has copied the programs
-in, and its Books library until `tools/books_fetch.py` has fetched the works from Project Gutenberg.
+`N:HTTP://192.168.1.20:8089`: all the programs use it (it's kept in FujiNet Prefs). Or build the disk for it
+(below). A new server's Store is empty until `make packages` has copied the programs in, and its Books library until
+`tools/books_fetch.py` has fetched the works from Project Gutenberg.
+
+### Building the disk for your server
+
+Step by step, on Linux (macOS is similar, with Homebrew). Here the server runs on a computer whose address on your
+network is 192.168.1.20 (`hostname -I` shows it on Linux), on port 8089:
+
+    # once: the tools (Debian or Ubuntu)
+    sudo apt install git make cc65 python3 python3-pil
+    # and dir2atr, from Hias's AtariSIO tools (https://www.horus.com/~hias/atari/), on your PATH
+
+    # once: the two repositories, side by side (geos-atari's big-sio branch: the disk's GEOS and its tools)
+    git clone -b big-sio https://github.com/michaelsternberg/geos-atari
+    git clone https://github.com/michaelsternberg/geos-fujinet
+    cd geos-fujinet
+
+    # the disk, for your server
+    make FN_SERVER=N:HTTP://192.168.1.20:8089
+    # it's platforms/atari/build/GEOS_FUJINET_130XE.ATR: put it on your FujiNet as in Getting started
+
+    # the GEOS Store's programs and the Books library, for your server
+    make packages
+    python3 tools/books_fetch.py
+
+    # run the server (leave it running)
+    python3 server/serve.py --port 8089
+
+`make` builds geos-atari's GEOS first, then the programs and the disk. The address is the one the FujiNet uses to
+reach your computer: not `localhost`, unless it's FujiNet-PC on the same computer. Keep it no longer than the public
+server's (30 characters), and leave off a `/` at the end: the Reader has only a few bytes to spare for it.
 
 `server/README.md` has the rest: what it answers, the regions (us, ca, uk, eu) and languages, the news sources
 (`feeds.toml`), the Store's programs, privacy, and deploying it to a host.
@@ -92,8 +121,8 @@ has the same as the geoWrite document "PC Tools"):
 - `tools/md2geowrite.py`: a Markdown file as a geoWrite document.
 - `tools/d64cvt.py`: the GEOS files on C64 disk images (`.d64`) as `.cvt` files.
 
-geos-tnfsd and md2geowrite use geos-atari's `tools/geosimg.py`: keep a geos-atari checkout next to this one, or set
-`GEOS_ATARI`.
+geos-tnfsd and md2geowrite use geos-atari's `tools/geosimg.py`: keep a checkout of geos-atari's `big-sio` branch next
+to this one (`git clone -b big-sio https://github.com/michaelsternberg/geos-atari`), or set `GEOS_ATARI`.
 
 ### geos-tnfsd: share a folder on your computer as drive B
 
