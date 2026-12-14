@@ -323,9 +323,9 @@ class TnfsdTest(unittest.TestCase):
         self.assertTrue(any("the directory changed" in m for m in logs))
         self.assertEqual(self.disk.serial, serial)                  # not built again over GEOS's writes
         put(0)                                      # GEOS finishes: the header
-        for _ in range(60):
-            time.sleep(0.05)
-            if self.disk.serial != serial:
+        for _ in range(60):                         # the served image's serial: build() counts disk.serial up
+            time.sleep(0.05)                        # before the new image is in place
+            if self.disk.volume().get_header_field(geosimg.OFF_BIG_SERIAL) != serial:
                 break
         self.assertIn("Roma.cvt", os.listdir(self.dir))             # saved, then the directory's change read in
         self.assertNotEqual(self.disk.serial, serial)
