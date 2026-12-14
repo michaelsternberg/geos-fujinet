@@ -1,47 +1,47 @@
 #!/usr/bin/python3
-"""geos-tnfsd: a folder of GEOS files (.cvt) as a GEOS disk, for FujiNet over TNFS.
+"""geos-tnfsd: a directory of GEOS files (.cvt) as a GEOS disk, for FujiNet over TNFS.
 
-    tools/geos-tnfsd.py FOLDER [--port 16384] [--name BUILD] [--tracks 126] [--read-only]
+    tools/geos-tnfsd.py DIRECTORY [--port 16384] [--name BUILD] [--tracks 126] [--read-only]
 
 A TNFS server (UDP, the protocol FujiNet's TNFS hosts speak) that serves one disk image, NAME.ATR (BUILD.ATR by
-default): a big GEOS volume (geos-atari's drv/siodrv-big-atari.s, tools/geosimg.py) holding the folder's .cvt
-files. Mounted in FujiNet's D2: it is GEOS's drive B, and its files are the folder's.
+default): a big GEOS volume (geos-atari's drv/siodrv-big-atari.s, tools/geosimg.py) holding the directory's .cvt
+files. Mounted in FujiNet's D2: it is GEOS's drive B, and its files are the directory's.
 
 Both ways:
-- The folder to GEOS: whenever its .cvt files change (added, rebuilt, deleted), once they have stopped changing
+- The directory to GEOS: whenever its .cvt files change (added, rebuilt, deleted), once they have stopped changing
   for a moment and GEOS isn't writing, the image is built again with a new serial number in the disk header, so
   GEOS reads it afresh: open drive B again on DESK TOP to see it.
-- GEOS to the folder (unless --read-only; FujiNet mounts the image read/write): GEOS's writes change the image,
+- GEOS to the directory (unless --read-only; FujiNet mounts the image read/write): GEOS's writes change the image,
   and once GEOS has stopped writing for a moment and the disk is consistent, every file new or changed on it is
-  written to the folder as a .cvt, and a file deleted on it moves from the folder to .geos-trash/ in it. These
-  don't count as the folder changing (no rebuild).
+  written to the directory as a .cvt, and a file deleted on it moves from the directory to .geos-trash/ in it. These
+  don't count as the directory changing (no rebuild).
 
-Uses: a program in development (cc65 builds into the folder: make, then open drive B on the Atari and run the new
-build, nothing copied or remounted; what it saves on drive B lands in the folder), and moving GEOS files between
+Uses: a program in development (cc65 builds into the directory: make, then open drive B on the Atari and run the new
+build, nothing copied or remounted; what it saves on drive B lands in the directory), and moving GEOS files between
 a PC and the Atari (a C64 .cvt from the web onto the Atari, a geoWrite document off it).
 
 Plain files too (anything not .cvt, not hidden): on the GEOS disk as data files ("FujiTerm File", the class the
 FujiNet Terminal gives a download), so a PC's file can be sent from the Atari; and a file of that class, or a
-non-GEOS one, saved on the GEOS disk is written to the folder as it is, under its own name (GAME.XEX, not
-GAME.XEX.cvt), so a download is usable on the PC. FujiNet sees the folder's plain files too, beside the image: an
+non-GEOS one, saved on the GEOS disk is written to the directory as it is, under its own name (GAME.XEX, not
+GAME.XEX.cvt), so a download is usable on the PC. FujiNet sees the directory's plain files too, beside the image: an
 .ATR to mount, an .XEX to boot, from its CONFIG.
 
 At most 144 files (DESK TOP's limit), and they have to fit the volume (126 tracks: 8000K).
-Don't change a file on both sides at once: the folder's version is only read in when GEOS isn't writing.
+Don't change a file on both sides at once: the directory's version is only read in when GEOS isn't writing.
 
 A rebuild lays the files out afresh, so GEOS must read drive B again before it writes (open it again on DESK TOP):
-GEOS writing from what it read before would put blocks over other files'. That's caught, and the folder isn't
+GEOS writing from what it read before would put blocks over other files'. That's caught, and the directory isn't
 touched: each build has a new volume ID (OFF_BIG_VOLID, which GEOS writes back with the disk header and never
 changes), and GEOS must have read the new header before it writes. A write from before is kept aside, the image
 as GEOS left it in .geos-trash/drive-B-<time>.atr (geosimg.py extract gets a file off it), and drive B is built
-again from the folder.
+again from the directory.
 If GEOS leaves drive B half-written (nothing written for a minute, the disk still inconsistent: a program
 waiting in a dialog, or one that stopped), that's logged, with what's wrong, and the image as it is kept in
-.geos-trash/drive-B-<time>-unfinished.atr; the folder is still watched, and its changes are read in once GEOS
+.geos-trash/drive-B-<time>-unfinished.atr; the directory is still watched, and its changes are read in once GEOS
 has finished.
 
 Where DESK TOP shows each file (its page and place, or the border) is kept: when GEOS has changed it (an icon
-moved), it's written to .geos-tnfsd-order.json in the folder, and each build puts the files back there; new files
+moved), it's written to .geos-tnfsd-order.json in the directory, and each build puts the files back there; new files
 take the first free places, as GEOS gives them.
 
 Restarting geos-tnfsd (Ctrl+C, or kill) keeps FujiNet's connection: it's saved in .geos-tnfsd-sessions.json
@@ -112,13 +112,13 @@ def plain_cvt(name, data, mtime):
     h[3:66] = PLAIN_ICON
     h[66], h[67], h[68] = 0x83, DATA, SEQUENTIAL
     h[75:75 + len(PLAIN_CLASS)] = PLAIN_CLASS
-    note = b"A plain file (not GEOS's): in the folder on the PC as it is."
+    note = b"A plain file (not GEOS's): in the directory on the PC as it is."
     h[158:158 + len(note)] = note
     return bytes(e) + bytes(h) + data
 
 
 def is_plain(cvt):
-    """A GEOS file that's written to the folder as it is: sequential, and not GEOS's (no type), or the FujiNet
+    """A GEOS file that's written to the directory as it is: sequential, and not GEOS's (no type), or the FujiNet
     Terminal's download or its XMODEM LOG (a transfer that failed: to be looked at on the PC), ATR Import's disk
     image, or a file DOS File Copy took off a DOS disk. Its data then, else None."""
     entry, header, kind, data = geosimg.parse_cvt(cvt)
@@ -131,7 +131,7 @@ def is_plain(cvt):
 
 
 def plain_name(fn):
-    """A file in the folder: a plain one (not a .cvt, not hidden)."""
+    """A file in the directory: a plain one (not a .cvt, not hidden)."""
     return not fn.startswith(".") and not fn.lower().endswith(".cvt")
 
 
@@ -150,8 +150,8 @@ def safe_name(name):
 
 
 class Disk:
-    """The folder's .cvt files as a big GEOS volume in an ATR, built again when they change; with writable, GEOS's
-    changes written back to the folder."""
+    """The directory's .cvt files as a big GEOS volume in an ATR, built again when they change; with writable, GEOS's
+    changes written back to the directory."""
 
     def __init__(self, folder, name="BUILD", tracks=geosimg.DEFAULT_TRACKS, first=geosimg.DEFAULT_FIRST, log=print,
                  writable=True):
@@ -166,8 +166,8 @@ class Disk:
         self.image = bytearray()
         self.mtime = int(time.time())
         self.lock = threading.RLock()
-        self.files = None           # the folder as last read in or written (scan())
-        self.known = {}             # GEOS name: (entry_norm(cvt), file name in the folder), as last read or written
+        self.files = None           # the directory as last read in or written (scan())
+        self.known = {}             # GEOS name: (entry_norm(cvt), file name in the directory), as last read or written
         self.dirty = False          # GEOS wrote since the last write-back
         self.lastwrite = 0.0        # time.monotonic() of GEOS's last write
         self.problems = []          # what the last write-back found wrong with the disk (it waited)
@@ -175,7 +175,7 @@ class Disk:
         self.build()
 
     def scan(self):
-        """The folder's files, .cvt and plain, with their size and time: (name, size, mtime) sorted."""
+        """The directory's files, .cvt and plain, with their size and time: (name, size, mtime) sorted."""
         out = []
         for fn in os.listdir(self.folder):
             p = os.path.join(self.folder, fn)
@@ -261,7 +261,7 @@ class Disk:
         return len(data)
 
     def write_back(self):
-        """GEOS's changes to the folder, if the disk is consistent; returns True when done (or nothing to do)."""
+        """GEOS's changes to the directory, if the disk is consistent; returns True when done (or nothing to do)."""
         with self.lock:
             if not self.dirty:
                 return True
@@ -310,7 +310,7 @@ class Disk:
             if layout != self.layout:
                 self.write_order(layout)
             now = {f[0]: f for f in self.scan()}
-            # written by us: not a change to read in; only those (another change to the folder meanwhile stays one)
+            # written by us: not a change to read in; only those (another change to the directory meanwhile stays one)
             files = [f for f in (self.files or []) if f[0] not in touched]
             files += [now[fn] for fn in touched if fn in now]
             self.files = sorted(files, key=lambda f: f[0].lower())
@@ -335,7 +335,7 @@ class Disk:
         return None
 
     def write_order(self, layout):
-        """The pages and border as GEOS left them, for the next build (a restart, the folder changed)"""
+        """The pages and border as GEOS left them, for the next build (a restart, the directory changed)"""
         tmp = os.path.join(self.folder, ORDER + ".tmp")
         try:
             with open(tmp, "w") as f:
@@ -346,15 +346,15 @@ class Disk:
             self.log(f"{ORDER}: {e}")
 
     def keep_aside(self):
-        """GEOS wrote from an earlier view: nothing to the folder; the image as it left it into the trash, and drive
-        B built again from the folder"""
+        """GEOS wrote from an earlier view: nothing to the directory; the image as it left it into the trash, and drive
+        B built again from the directory"""
         os.makedirs(os.path.join(self.folder, TRASH), exist_ok=True)
         fn = os.path.join(TRASH, f"drive-B-{time.strftime('%Y%m%d-%H%M%S')}.atr")
         with open(os.path.join(self.folder, fn), "wb") as f:
             f.write(self.image)
-        self.log("GEOS wrote to drive B as it was before the folder changed (it hadn't opened drive B again):")
-        self.log(f"  nothing saved to the folder; what GEOS wrote is in {fn} (geosimg.py extract gets a file off it)")
-        self.log("  drive B is the folder again: open it again on the Atari")
+        self.log("GEOS wrote to drive B as it was before the directory changed (it hadn't opened drive B again):")
+        self.log(f"  nothing saved to the directory; what GEOS wrote is in {fn} (geosimg.py extract gets a file off it)")
+        self.log("  drive B is the directory again: open it again on the Atari")
         self.build()
         return True
 
@@ -373,7 +373,7 @@ class Disk:
         return fn
 
     def plain_files(self):
-        """The folder's plain files, as FujiNet sees them beside the image."""
+        """The directory's plain files, as FujiNet sees them beside the image."""
         with self.lock:
             files = self.files or []
         return [fn for fn, _, _ in files if plain_name(fn)]
@@ -391,10 +391,10 @@ class Disk:
         return True
 
     def watch(self, every=0.5, settle=1.0, hold=3.0, stuck_after=STUCK):
-        """GEOS's writes to the folder once it has stopped writing for `settle` seconds; the folder's changes read in
+        """GEOS's writes to the directory once it has stopped writing for `settle` seconds; the directory's changes read in
         once they stayed the same for `settle` seconds (make has finished) and GEOS hasn't written for `hold`.
         A disk GEOS left half-written (it wrote nothing more for stuck_after seconds, the check still failing) is
-        reported once, the image kept aside; the folder is watched all along, its changes waiting (and said so)."""
+        reported once, the image kept aside; the directory is watched all along, its changes waiting (and said so)."""
         seen, since, stuck, told_stuck, told_folder = self.files, None, None, False, False
         while True:
             time.sleep(every)
@@ -422,7 +422,7 @@ class Disk:
                     since, told_folder = None, False
                 elif stuck is not None and not told_folder:
                     told_folder = True
-                    self.log("the folder changed: drive B is built again once GEOS has finished writing to it")
+                    self.log("the directory changed: drive B is built again once GEOS has finished writing to it")
 
     def report_stuck(self):
         """drive B left half-written: what's wrong, and the image as it is kept aside"""
@@ -432,14 +432,14 @@ class Disk:
             image, problems = bytes(self.image), list(self.problems)
         with open(os.path.join(self.folder, fn), "wb") as f:
             f.write(image)
-        self.log(f"drive B has been half-written for over a minute (GEOS writes nothing more): not saved to the folder")
+        self.log(f"drive B has been half-written for over a minute (GEOS writes nothing more): not saved to the directory")
         for p in problems[:5]:
             self.log(f"  {p}")
         if len(problems) > 5:
             self.log(f"  ... and {len(problems) - 5} more")
         self.log(f"  the image as it is: {fn}")
         self.log("  if a GEOS program is still working (a dialog open), finish it; otherwise restarting geos-tnfsd")
-        self.log("  builds drive B from the folder again (open drive B again on the Atari)")
+        self.log("  builds drive B from the directory again (open drive B again on the Atari)")
 
 
 class Session:
@@ -459,7 +459,7 @@ class Session:
 
 
 class Server:
-    """TNFS over UDP: one root folder with the disk image in it, and the folder's plain files."""
+    """TNFS over UDP: one root directory with the disk image in it, and the directory's plain files."""
 
     def __init__(self, disk, log=print, verbose=False):
         self.disk, self.log, self.verbose = disk, log, verbose
@@ -503,7 +503,7 @@ class Server:
             self.log(f"FujiNet's connection{'s' if len(self.sessions) > 1 else ''} from before the restart taken up: "
                      "open drive B again on the Atari to see the disk as it is now")
 
-    # --- the virtual file system: "/", "/<NAME>.ATR" and the folder's plain files ---
+    # --- the virtual file system: "/", "/<NAME>.ATR" and the directory's plain files ---
 
     def lookup(self, path):
         """"dir", "file" (the image), a plain file's path, or None"""
@@ -685,7 +685,7 @@ class Server:
                 done = disk.write(pos, data)
             elif not disk.writable:
                 done = None
-            else:                           # (FujiNet writing to a mounted .ATR of the folder's)
+            else:                           # (FujiNet writing to a mounted .ATR of the directory's)
                 try:
                     with open(target, "r+b") as f:
                         f.seek(pos)
@@ -732,10 +732,10 @@ class Server:
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("folder", help="the folder with the .cvt files")
+    p.add_argument("folder", metavar="DIRECTORY", help="the directory with the .cvt files")
     p.add_argument("--host", default="0.0.0.0")
     p.add_argument("--port", type=int, default=16384, help="TNFS's port (default %(default)s)")
-    p.add_argument("--name", help="disk name and image name (default: the folder's name, BUILD for 'build')")
+    p.add_argument("--name", help="disk name and image name (default: the directory's name, BUILD for 'build')")
     p.add_argument("--tracks", type=int, default=geosimg.DEFAULT_TRACKS,
                    help="the GEOS driver's BIG_TRACKS (default %(default)s)")
     p.add_argument("--read-only", action="store_true", help="GEOS can't write to the disk (nothing written back)")
@@ -743,7 +743,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     folder = os.path.abspath(args.folder)
     if not os.path.isdir(folder):
-        raise SystemExit(f"{folder}: not a folder")
+        raise SystemExit(f"{folder}: not a directory")
     name = args.name or os.path.basename(folder.rstrip("/")) or "GEOS"
     name = "".join(c for c in name.upper() if c.isalnum() or c in "-_")[:16] or "GEOS"
 

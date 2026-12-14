@@ -200,7 +200,7 @@ class TnfsdTest(unittest.TestCase):
         self.geos_writes(change)
         self.assertTrue(self.disk.write_back())
         self.assertIn(tnfsd.ORDER, os.listdir(self.dir))
-        shutil.copy(os.path.join(CVT, "ROMA.CVT"), self.dir)       # the folder changes: a rebuild
+        shutil.copy(os.path.join(CVT, "ROMA.CVT"), self.dir)       # the directory changes: a rebuild
         self.disk.build()
         vol = self.disk.volume()
         self.assertEqual(vol.layout()["pages"], [["Roma", None, None, None, None, "GeoTile", None, None]])
@@ -315,19 +315,19 @@ class TnfsdTest(unittest.TestCase):
         serial = self.disk.serial
         threading.Thread(target=self.disk.watch, kwargs={"every": 0.05, "settle": 0.1, "hold": 0.2,
                                                          "stuck_after": 0.3}, daemon=True).start()
-        shutil.copy(os.path.join(CVT, "UNIVERSI.CVT"), self.dir)     # the folder changes meanwhile
+        shutil.copy(os.path.join(CVT, "UNIVERSI.CVT"), self.dir)     # the directory changes meanwhile
         time.sleep(1.0)
         kept = os.listdir(os.path.join(self.dir, tnfsd.TRASH))
         self.assertEqual(len([f for f in kept if f.endswith("-unfinished.atr")]), 1)     # reported once
         self.assertTrue(any("half-written" in m for m in logs))
-        self.assertTrue(any("the folder changed" in m for m in logs))
+        self.assertTrue(any("the directory changed" in m for m in logs))
         self.assertEqual(self.disk.serial, serial)                  # not built again over GEOS's writes
         put(0)                                      # GEOS finishes: the header
         for _ in range(60):
             time.sleep(0.05)
             if self.disk.serial != serial:
                 break
-        self.assertIn("Roma.cvt", os.listdir(self.dir))             # saved, then the folder's change read in
+        self.assertIn("Roma.cvt", os.listdir(self.dir))             # saved, then the directory's change read in
         self.assertNotEqual(self.disk.serial, serial)
         self.assertIn("UNIVERSITY", [geosimg.entry_name(e).upper() for _, _, e in self.disk.volume().entries()])
 
@@ -372,7 +372,7 @@ class TnfsdTest(unittest.TestCase):
         self.geos_writes(lambda v: None)            # (GEOS has drive B open)
         before = self.disk.volume()
         volid = self.disk.volid
-        shutil.copy(os.path.join(CVT, "ROMA.CVT"), self.dir)       # the folder changes: built again
+        shutil.copy(os.path.join(CVT, "ROMA.CVT"), self.dir)       # the directory changes: built again
         self.disk.build()
         self.assertNotEqual(self.disk.volid, volid)
         listing = sorted(os.listdir(self.dir))
@@ -385,7 +385,7 @@ class TnfsdTest(unittest.TestCase):
         kept = [f for f in os.listdir(os.path.join(self.dir, tnfsd.TRASH)) if f.startswith("drive-B-")]
         self.assertEqual(len(kept), 1)
         self.assertFalse(self.disk.stale)
-        self.assertEqual(self.disk.volume().check(), [])          # drive B is the folder again
+        self.assertEqual(self.disk.volume().check(), [])          # drive B is the directory again
 
     def test_old_volume_id_in_a_header_is_stale(self):
         self.geos_writes(lambda v: None)
