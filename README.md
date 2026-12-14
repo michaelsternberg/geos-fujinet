@@ -249,6 +249,10 @@ A platform needs:
 
 ## Known limits
 
+- FujiNet Term keeps its screen's display list at $7000, inside the bank-switched window, and relies on the 130XE's
+  separate ANTIC access (ANTIC reads main memory while GEOS has a bank in). Some XL memory upgrades, Rambo-style
+  ones for example, switch ANTIC along with the CPU: there the Terminal's screen may break up. The other programs
+  keep their screen above $A000, outside the window. Not tested on such an upgrade.
 - WiFi passwords are typed in GEOS's text field, as wide as the dialog box (about 30 characters show).
 - The Store tells installed programs by name, and updates by their GEOS class (name and version); it asks before
   installing past DESK TOP's 144 files.
