@@ -156,7 +156,7 @@ early 2027; Ashburn, `iad`, and Frankfurt, `fra`, stay.)
     cd server
     fly launch --no-deploy --copy-config        # once, with your app name in fly.toml
     fly deploy
-    fly scale count 2 --region iad,fra
+    fly scale count 1 --region iad,fra    # one machine in each region
 
 Then build the disk for that server: `make -C platforms/atari FN_SERVER=N:HTTPS://<app>.fly.dev`. Headlines, Weather, Scores and the
 GEOS Store also have "options", "server..." to change it (kept in FujiNet Prefs).
