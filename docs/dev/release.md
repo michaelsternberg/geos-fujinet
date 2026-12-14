@@ -5,17 +5,17 @@ need any of it to build the disk or run a server of your own (README.md, "Buildi
 deploying the public server takes the maintainer's fly.io login.
 
 A release is the Atari disk built for the public server, the PC tools, and the public server updated to match.
-The commands run from geos-fujinet's folder, with geos-atari and syn-ack-wire checked out next to it.
+The commands run from geos-fujinet's directory, with geos-atari and syn-ack-wire checked out next to it.
 
 ## 1. The sources
 
 - geos-fujinet: `main`, everything committed and pushed. `make test` passes.
-- geos-atari: the `big-sio` branch, up to date (`git -C ../geos-atari pull`). The disk's GEOS is built from it.
+- geos-atari: the `big-sio` branch checked out and up to date (`git -C ../geos-atari pull`). The disk's GEOS is built from it.
 - syn-ack-wire: SYN-ACK WIRE and SYN-ACK Help built from its `main` for GEOS:
 
       make -C ../syn-ack-wire/client geos build/geos/synack-help.cvt
 
-  If that checkout is on another branch, build in a worktree of `main` instead, and pass its `client` folder as
+  If that checkout is on another branch, build in a worktree of `main` instead, and pass its `client` directory as
   `SYN_ACK_WIRE=...` to the `make -C platforms/atari` commands below. Without the two files the disk is built
   without the game.
 

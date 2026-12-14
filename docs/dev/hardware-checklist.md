@@ -1,7 +1,13 @@
-# Real-hardware checklist: the Atari Disk Tools and geos-tnfsd
+# Real-hardware test checklist for the Atari Disk Tools and geos-tnfsd
 
-A 130XE (or more) with a FujiNet; GEOS_FUJINET_130XE.ATR in D1:. Note the FujiNet firmware version (FConfig shows it).
-Before writing to a disk, keep a copy of it (an ATR on the PC, or a spare floppy).
+## Setups
+
+- 130XE (or XL with 128K XE-style bank-switched memory)
+- FujiNet
+- GEOS_FUJINET_130XE.ATR mounted in D1: on the FujiNet.
+
+Note the FujiNet firmware version (FConfig shows it).
+Before writing to a disk, make a copy of it (an ATR on the PC, or a spare floppy).
 
 ## 0. Start-up
 - [ ] GEOS boots from D1: at high speed; DESK TOP opens; the clock shows FujiNet's time
@@ -12,11 +18,11 @@ Before writing to a disk, keep a copy of it (an ATR on the PC, or a spare floppy
       it was the start-up's timing; "set GEOS's clock" sets it
 - [ ] FConfig shows the network settings; WiFi Setup shows the current network
 
-## 1. geos-tnfsd (a folder as drive B)
-- [ ] Drive B opens on DESK TOP; the folder's files are there with the right icons (plain files: the download icon)
-- [ ] A file copied to the folder on the PC appears after drive B is opened again
-- [ ] A file copied from A to B on DESK TOP appears in the folder as the right file (a `.cvt`, or a plain file)
-- [ ] A file deleted on B goes to `.geos-trash/` in the folder
+## 1. geos-tnfsd (share a directory as drive B)
+- [ ] Drive B opens on DESK TOP; the directory's files are there with the right icons (plain files: the download icon)
+- [ ] A file copied to the directory on the PC appears after drive B is opened again
+- [ ] A file copied from A to B on DESK TOP appears in the directory as the right file (a `.cvt`, or a plain file)
+- [ ] A file deleted on B goes to `.geos-trash/` in the directory
 - [ ] Restart geos-tnfsd (Ctrl+C, start again) with the Atari on: drive B still opens, no disk error
 - [ ] Stop the WiFi for a moment (or move away) during a copy to B: what GEOS shows, and the geos-tnfsd log
 - [ ] Leave it on for an hour: no "stuck" reports in the log
