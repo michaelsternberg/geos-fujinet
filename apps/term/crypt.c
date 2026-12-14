@@ -1,6 +1,6 @@
 /*
  * FujiNet Terminal, record 3: saved passwords, encrypted with a key made from a master password
- * (docs/terminal.md, "Passwords", mode 2). All the hashing is FujiNet's (SHA-256: HASH_INPUT $C8, HASH_COMPUTE $C7,
+ * (docs/dev/terminal.md, "Passwords", mode 2). All the hashing is FujiNet's (SHA-256: HASH_INPUT $C8, HASH_COMPUTE $C7,
  * HASH_OUTPUT $C5), and its random numbers ($D3): the 6502 does no cryptography.
  *
  *   salt   16 random bytes, made when the master password is set (the phone book's header)

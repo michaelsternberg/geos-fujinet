@@ -1,5 +1,5 @@
 /*
- * FujiNet Terminal, the feasibility test (docs/terminal.md): the 4x8 font, the drawing and scrolling speed, the
+ * FujiNet Terminal, the feasibility test (docs/dev/terminal.md): the 4x8 font, the drawing and scrolling speed, the
  * colour keys, CTRL from POKEY, and a plain terminal on N: (CP/M, telnet, SSH)
  *
  * At the start: every glyph, then 1600 characters and 24 scrolls timed (frames in the status line, and in

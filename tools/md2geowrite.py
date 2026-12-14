@@ -713,7 +713,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         description=__doc__.split("\n\n", 2)[2], formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="examples:\n"
-               "  tools/md2geowrite.py docs/hardware-checklist.md -o ~/mygeos/checklist.cvt --name \"HW Checklist\"\n"
+               "  tools/md2geowrite.py docs/dev/hardware-checklist.md -o ~/mygeos/checklist.cvt --name \"HW Checklist\"\n"
                "      (in a geos-tnfsd folder: on drive B at once, open it in geoWrite and print it)\n\n"
                "GEOS_ATARI=dir: geos-atari (default next to this checkout), for its fonts and tools/geosimg.py.")
     ap.add_argument("md", help="the Markdown file")

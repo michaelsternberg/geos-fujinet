@@ -31,7 +31,7 @@ The commands run from geos-fujinet's folder, with geos-atari and syn-ack-wire ch
 
 ## 3. Test it
 
-On the Atari (`docs/hardware-checklist.md`), at least: it boots, the date is right, and Headlines, Weather,
+On the Atari (`docs/dev/hardware-checklist.md`), at least: it boots, the date is right, and Headlines, Weather,
 FujiNet Books and the GEOS Store work against the public server. The emulator can't judge pictures or colours: it
 shows square pixels.
 
@@ -58,7 +58,7 @@ Write the release notes (what's new; the disk; the PC tools, with `git clone -b 
     git tag v0.2.0 && git push origin v0.2.0
     gh release create v0.2.0 --title "GEOS + FujiNet 0.2.0" --notes-file NOTES.md \
         platforms/atari/build/GEOS_FUJINET_130XE.ATR tools/geos-tnfsd.py tools/md2geowrite.py tools/d64cvt.py \
-        docs/tools.md
+        docs/user/tools.md
 
 A fix found after publishing goes into a new release (v0.2.1) rather than moving the tag: anyone who fetched the
 tag keeps the old commit under it.

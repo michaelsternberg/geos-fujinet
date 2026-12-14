@@ -33,7 +33,7 @@ GEOS's clock comes from FujiNet's at start-up: set FujiNet's time zone on its we
 | FujiNet Config | FujiNet's 8 hosts and 8 drive slots, as FujiNet's CONFIG shows them: edits and clears hosts, ejects drives, mounts them read only or read/write. A double click on a host opens its folders and disk images (a filter such as `*.atr`, at most 200 entries a folder); a double click on an image asks for the drive (D2:-D8:, with what each holds) and whether it's writable, mounts it and goes back to the slots. D1: (GEOS's own disk) and its host are locked. Needs geos-atari's SIO call version 4 (frames over 256 bytes) |
 | FujiNet Clock | FujiNet's clock as GEOS's start-up reads it (device $45, command $93, APETIME): the status, the bytes received, each value against the kernal's limits, whether GEOS would take it, and GEOS's clock. "repeat every 2 s" counts the outcomes and keeps the last reads; "set GEOS's clock" does what the start-up would; $9A (the time zone set with $99) under "command"; the report to the Text Scrap. A diagnostic, for a GEOS whose date stays at its default: in the GEOS Store, not on the disk |
 | WiFi Setup | scans for networks (strongest first), asks for the password, connects; FujiNet keeps the network |
-| FujiNet Term | a terminal for telnet BBSes, SSH hosts, raw TCP services and FujiNet's built-in CP/M: 80×24 text, ADM-3A and VT100, a phone book, XMODEM downloads (docs/terminal.md) |
+| FujiNet Term | a terminal for telnet BBSes, SSH hosts, raw TCP services and FujiNet's built-in CP/M: 80×24 text, ADM-3A and VT100, a phone book, XMODEM downloads (docs/dev/terminal.md) |
 | Headlines | headlines and their short summaries from news sources in the US, Canada, the UK and Europe, in English, German, French, Spanish, Italian, Polish or Czech, and tech news (Ars Technica, Hackaday, heise). A story opens on its page: the headline, when, the summary and below them the story's picture, dithered by the server to fit the Atari's screen and memory (up to 288 pixels wide, its proportions kept for an NTSC or PAL screen); the page scrolls (cursor keys, the scroll bar). options > pictures off: a "Show picture" button instead |
 | Scores | (built, but not on the disk or in the GEOS Store: the ESPN API appears to refuse connections from cloud-based servers; a server at home can turn it on with `--scores`, server/README.md "Scores") the scores of one league at a time (no spoilers from the others): the region's leagues in season are in the "league" menu with their number of games (NFL, NBA, NHL, MLB, MLS; Premier League, Championship, Scottish Premiership, Bundesliga, La Liga, Serie A, Ligue 1, Eredivisie, the Champions and Europa Leagues), ← and → go to the one before or after; a double click on a game (or RETURN) shows its page: the score and status, the line score by period, the scoring plays (goals and red cards in football), the leaders and the venue; before a game, when it starts and the season leaders (server/README.md, "A game's page"). From ESPN, through the server |
 | FujiNet Reader | feeds (blogs, podcasts; RSS and Atom) and their posts, the way a newsreader shows them: a list of feeds with their new posts counted, a feed's posts (new ones bold), a post read in pages with its headings, paragraphs, code and pictures (drawn by the server, loaded as you reach them). SPACE and the arrows read straight through a post, T and B go to its top and bottom; a post or a page prints (as text, or as graphics with its pictures and accents). Feeds are added by a site's or a feed's address, renamed, removed and moved (OPTION+up, down); it keeps your place in each feed. "help", "keys" lists the keys |
@@ -114,7 +114,7 @@ server's (30 characters), and leave off a `/` at the end: the Reader has only a 
 
 ## PC tools
 
-Python scripts for moving GEOS files between your computer and the Atari (`docs/tools.md` has them all, and the disk
+Python scripts for moving GEOS files between your computer and the Atari (`docs/user/tools.md` has them all, and the disk
 has the same as the geoWrite document "PC Tools"):
 
 - `tools/geos-tnfsd.py`: share a folder on your computer as drive B (below).
@@ -245,8 +245,9 @@ the server (`server/packages/atari`). Making a release: `docs/dev/release.md`.
                            (Books' and the Reader's fonts), mkvtfont.py and mkvtlang.py (the Terminal's),
                            calendar2000.py, books_fetch.py (Books' library from Project Gutenberg),
                            books_catalog.py (a web page of the library, for choosing works)
-    docs/                  tools.md (the PC tools; on the disk as "PC Tools"), terminal.md (the Terminal's
-                           design), checklists for testing on hardware, dev/release.md (making a release)
+    docs/user/             tools.md (the PC tools; on the disk as "PC Tools")
+    docs/dev/              terminal.md (the Terminal's design), hardware-checklist.md and cvt-install-tests.md
+                           (testing on the Atari), release.md (making a release)
 
 ## Testing on the Atari
 

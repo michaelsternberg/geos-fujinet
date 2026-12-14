@@ -77,7 +77,7 @@ $(BUILD)/$(1).cvt: $(1)/$(1).c $(1)/$(1).grc $(ICONS)/$(1).raw $(COMMON) $(TRANS
 endef
 $(foreach a,$(APPS),$(eval $(call app,$(a))))
 
-# the FujiNet Terminal (docs/terminal.md): its font from Ice-T's (term/font), and the feasibility test
+# the FujiNet Terminal (docs/dev/terminal.md): its font from Ice-T's (term/font), and the feasibility test
 $(BUILD)/vtfont.s: term/font/vt.fnt ../tools/mkvtfont.py | $(BUILD)
 	$(PYTHON) ../tools/mkvtfont.py $< $@
 

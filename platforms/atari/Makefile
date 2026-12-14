@@ -30,7 +30,7 @@ DISK_CVT   = $(addprefix $(BASE)/,DESKTOP.cvt GEODEX.CVT TEXT_MAN.CVT \
              CALIFORN.CVT ROMA.CVT DWINELLE.CVT UNIVERSI.CVT) cvt/GEOWRITE.CVT cvt/COMMODOR.CVT
 NOTEPAD    = $(BASE)/NotePad 2.0.cvt
 CALENDAR   = $(BUILD)/CALENDAR.CVT
-# "PC Tools": the PC's Python tools in brief, a geoWrite document from ../../docs/tools.md
+# "PC Tools": the PC's Python tools in brief, a geoWrite document from ../../docs/user/tools.md
 TOOLS_DOC  = $(BUILD)/TOOLS.CVT
 # Scores (apps/scores) is built but neither on the disk nor in the GEOS Store: ESPN's API refuses the server's
 # data-centre address (server/serve.py --scores)
@@ -73,7 +73,7 @@ $(BUILD)/DATA.ATR: | geos $(BUILD)
 $(CALENDAR): $(GEOS_ATARI)/ramdisk/cvt-320k/CALENDAR.CVT ../../tools/calendar2000.py | $(BUILD)
 	$(PYTHON) ../../tools/calendar2000.py "$<" $@
 
-$(TOOLS_DOC): ../../docs/tools.md ../../tools/md2geowrite.py | $(BUILD)
+$(TOOLS_DOC): ../../docs/user/tools.md ../../tools/md2geowrite.py | $(BUILD)
 	$(PYTHON) ../../tools/md2geowrite.py $< --name "PC Tools" -o $@
 
 packages: apps

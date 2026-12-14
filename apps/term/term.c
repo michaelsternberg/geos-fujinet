@@ -1,6 +1,6 @@
 /*
  * FujiNet Terminal for GEOS: CP/M (FujiNet's RunCPM), telnet, SSH and TCP through FujiNet's N: device, on an 80x24
- * screen of 4x8 characters (screen.s). The design and what's done: docs/terminal.md.
+ * screen of 4x8 characters (screen.s). The design and what's done: docs/dev/terminal.md.
  *
  * The terminal runs in GEOS's main loop: appMain reads what arrived, keyVector sends keys. The screen is the
  * terminal's own (screen.s's display list) except while a menu or dialog box is up: suspend() gives GEOS its

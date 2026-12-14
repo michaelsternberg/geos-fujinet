@@ -1,5 +1,5 @@
 /*
- * FujiNet Terminal: what its parts share. A VLIR program (docs/terminal.md, "Program structure"):
+ * FujiNet Terminal: what its parts share. A VLIR program (docs/dev/terminal.md, "Program structure"):
  *   record 0  term.c: the main loop, keys, menus, the screen copy, FujiNet (common/), screen.s
  *   record 1  conn.c, pb.c: connecting (the connect dialog, the devicespec), the phone book
  *             (its screen, its file)

@@ -8,7 +8,7 @@
  * the DOS disk is named 8.3 (asked, a name made from the GEOS one offered); one copied to GEOS is a data file of
  * class "Atari File" (on a geos-tnfsd drive the folder's plain file), named NAME.EXT.
  *
- * The DOS disks (docs/terminal.md has what they were checked against: real DOS 2.0S and 2.5 disks, atr's mkfs and
+ * The DOS disks (docs/dev/terminal.md has what they were checked against: real DOS 2.0S and 2.5 disks, atr's mkfs and
  * check, dir2atr's MyDOS):
  *   - VTOC in sector 360: [0] 2 (3: MyDOS with over 1023 sectors), [1-2] usable sectors, [3-4] free, from [10] a
  *     bit a sector (sector 0 first, the high bit first, 1 free); the directory in 361-368, 8 entries of 16 bytes

@@ -36,7 +36,7 @@ the rows that differ.
 - **When a screen differs:** first see if the Atari simply hadn't finished. A chunk of many line inserts
   (vttest 8's accordion) or a full screen of short sequences may want a larger `--gap`. Then look at that
   chunk's bytes.
-- **What's been checked this way** (`docs/terminal.md`, step 4):
+- **What's been checked this way** (`docs/dev/terminal.md`, step 4):
   - vttest tests 1, 2, 3 and 8;
   - vim, less, nano and top;
   - the ADM-3A test pattern and WordStar 3.30's screen.
