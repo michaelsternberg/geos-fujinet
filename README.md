@@ -77,7 +77,7 @@ host: Python 3.11 or later, and Pillow for pictures (`pip install pillow`).
 
 Then choose options > "server..." in Headlines, Weather or the GEOS Store and type its address, such as
 `N:HTTP://192.168.1.20:8089`: all the programs use it (it's kept in FujiNet Prefs). Or build the disk for it
-(below). A new server's Store is empty until `make packages` has copied the programs in, and its Books library until
+(below). A new server's Store is empty until `make packages FN_SERVER=...` has copied the programs in, and its Books library until
 `tools/books_fetch.py` has fetched the works from Project Gutenberg.
 
 ### Building the disk for your server
@@ -98,8 +98,8 @@ network is 192.168.1.20 (`hostname -I` shows it on Linux), on port 8089:
     make FN_SERVER=N:HTTP://192.168.1.20:8089
     # it's platforms/atari/build/GEOS_FUJINET_130XE.ATR: put it on your FujiNet as in Getting started
 
-    # the GEOS Store's programs and the Books library, for your server
-    make packages
+    # the GEOS Store's programs (built for your server too) and the Books library
+    make packages FN_SERVER=N:HTTP://192.168.1.20:8089
     python3 tools/books_fetch.py
 
     # run the server (leave it running)
@@ -219,7 +219,7 @@ expanded RAM). A 130XE (128K) or more.
 needs cc65, Python 3.11+, `dir2atr`, and geos-atari. SYN-ACK WIRE goes on the disk when a
 [syn-ack-wire](https://github.com/michaelsternberg/syn-ack-wire) checkout next to this one has built it
 (`SYN_ACK_WIRE=dir`, its `client` folder); `make -C platforms/atari packages` copies the GEOS Store's programs to
-the server (`server/packages/atari`).
+the server (`server/packages/atari`). Making a release: `docs/dev/release.md`.
 
 ### Layout
 
@@ -238,13 +238,19 @@ the server (`server/packages/atari`).
       icons/               their file icons and Weather's pictures as text (tools/mkicon.py)
     platforms/<platform>/  the disk with GEOS and the programs, and tests in an emulator
     server/                the server (Python's standard library, Pillow for pictures), its tests and deployment
-    tools/                 mkicon.py, mkfont.py (FujiNet Fonts), calendar2000.py, geos-tnfsd.py (a folder as
-                           drive B), md2geowrite.py (a Markdown file as a geoWrite document, text only),
-                           d64cvt.py (a C64 disk image's GEOS files as .cvt files; each script's --help)
+    tools/                 for you (each script's --help): geos-tnfsd.py (a folder as drive B), md2geowrite.py
+                           (a Markdown file as a geoWrite document, with its pictures), d64cvt.py (a C64 disk
+                           image's GEOS files as .cvt files)
+                           for the build: mkfont.py (FujiNet Fonts), mkicon.py, mkbookfont.py and mkfixfont.py
+                           (Books' and the Reader's fonts), mkvtfont.py and mkvtlang.py (the Terminal's),
+                           calendar2000.py, books_fetch.py (Books' library from Project Gutenberg),
+                           books_catalog.py (a web page of the library, for choosing works)
+    docs/                  tools.md (the PC tools; on the disk as "PC Tools"), terminal.md (the Terminal's
+                           design), checklists for testing on hardware, dev/release.md (making a release)
 
 ## Testing on the Atari
 
-    make test                               # the server's and geos-tnfsd's tests
+    make test                               # the server's and the PC tools' tests
 
 To use it: `platforms/atari/run-emu.sh [DISK.ATR [DISK2.ATR]]` (atari800 in a window, FujiNet-PC with the disk in
 D1: read/write, and DISK2 in D2: as drive B, at HSIO index 8; the mouse is the joystick). In atari800 HSIO index 3

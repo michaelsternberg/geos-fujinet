@@ -1,7 +1,8 @@
 # The GEOS FujiNet apps' server
 
-Headlines, Weather, Scores and the GEOS Store (../apps) ask this server, not the news sites, weather and sports
-services themselves: it fetches the feeds, Open-Meteo and ESPN, and answers the 6502 with short ASCII lines it can show as they
+Headlines, Weather, Scores, FujiNet Reader, FujiNet Books and the GEOS Store (../apps) ask this server, not the
+news sites, weather, sports and book services themselves: it fetches the feeds, Open-Meteo, ESPN and Project
+Gutenberg's books, and answers the 6502 with short ASCII lines it can show as they
 are. A feed or API that changes is then fixed here, not on every Atari's disk.
 
 Python 3.11 or later, its standard library, and Pillow for Headlines' pictures (`pip install pillow`, or
@@ -146,7 +147,8 @@ one request.
 
 `Dockerfile` and `fly.toml` (fly.io): one machine in North America and one in Europe behind one hostname.
 
-    make -C platforms/atari packages
+    make packages FN_SERVER=N:HTTPS://<app>.fly.dev      # the Store's programs, built for that server
+    python3 tools/books_fetch.py                         # Books' library: server/books.db, which the image needs
     cd server
     fly launch --no-deploy --copy-config        # once, with your app name in fly.toml
     fly deploy
