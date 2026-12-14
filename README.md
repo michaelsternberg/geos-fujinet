@@ -4,6 +4,29 @@ Programs for GEOS that use [FujiNet](https://fujinet.online)'s network, the serv
 platform a disk that boots GEOS with them. The Atari is the first platform; the layout is ready for the C64 and
 the Apple II.
 
+## Getting started
+
+You need:
+
+- **An Atari 130XE**, or an XL or XE expanded to **128K or more** (an expansion that banks memory into
+  $4000-$7FFF the 130XE's way, through PORTB). GEOS needs the XL/XE's RAM under the OS ROM, so a 400 or 800,
+  even with an Axlon-style upgrade, won't do.
+- **A FujiNet** for the Atari, on your WiFi network.
+- **A joystick** in port 1: it moves GEOS's pointer, and the button clicks.
+- NTSC or PAL; a TV or monitor.
+
+Then:
+
+1. Download `GEOS_FUJINET_130XE.ATR` from the [latest release](https://github.com/michaelsternberg/geos-fujinet/releases/latest).
+2. Put it where your FujiNet can reach it: its SD card, or a TNFS host.
+3. Mount it in **D1:, read/write** (GEOS saves to it), and boot. MyPicoDOS shows its screen for a moment, then GEOS
+   starts with DESK TOP.
+4. Open Headlines, Weather or FujiNet Books: they use the public server, so there is nothing to set up.
+
+GEOS's clock comes from FujiNet's at start-up: set FujiNet's time zone on its web page.
+
+## The programs
+
 | Program | What it does |
 |---|---|
 | FConfig | FujiNet's network settings, as FujiNet's FCONFIG shows them (SSID, hostname, addresses, MAC, BSSID, firmware); copies them to the Text Scrap for geoWrite |
@@ -34,61 +57,12 @@ made from geos-atari's system font at build time). A GEOS font holds at most 127
 ASCII: the server sends a language's letters as those codes (`server/geosnet/charset.py`, `charset=geos1`) and
 spells the rest in ASCII. Without the file the apps use the system font and plain ASCII.
 
-## Layout
-
-    apps/
-      common/              the same on every platform, a library (a program links the modules it calls):
-                           FujiNet's commands (fujinet.c), N1: (net.c), HTTP (http.c), screen pieces (ui.c,
-                           uiwrap.c, uilist.c, password.c), the shared settings "FujiNet Prefs" (prefs.c), a data
-                           file written (datafile.c), a convert file written to the disk as it comes (cvt.c), GEOS
-                           disk calls (disk.s)
-      transport/<platform> how the platform reaches FujiNet: fn_present(), fn_cmd(), and platform.h (device IDs,
-                           free memory for downloads)
-      fconfig/ config/ wifi/ term/ headlines/ scores/ reader/ books/ weather/ store/ clock/
-                           the programs (atrexport/, atrimport/, filecopy/: the Atari Disk Tools;
-                           cvtinst/: CVT Install)
-      printer/             FujiNet Epson (epson.s); where its bytes go is transport/<platform>/prn.inc
-      icons/               their file icons and Weather's pictures as text (tools/mkicon.py)
-    platforms/<platform>/  the disk with GEOS and the programs, and tests in an emulator
-    server/                the server (Python's standard library, Pillow for pictures), its tests and deployment
-    tools/                 mkicon.py, mkfont.py (FujiNet Fonts), calendar2000.py, geos-tnfsd.py (a folder as
-                           drive B), md2geowrite.py (a Markdown file as a geoWrite document, text only),
-                           d64cvt.py (a C64 disk image's GEOS files as .cvt files; each script's --help)
-
-## The Atari
-
-GEOS from [geos-atari](../geos-atari) (`GEOS_ATARI=dir`, default next to this) on its big SIO disk: one ~8MB
-image for D1: of a FujiNet that boots GEOS and is an 8000K GEOS disk (geos-atari's README-BigSIO.md; DESK TOP's
-144 files fill far less). GEOS's clock comes from FujiNet's at start-up (set FujiNet's time zone on its web page;
-run-emu.sh gives FujiNet-PC this PC's). The apps reach FujiNet through that disk driver's SIO entry ($904E), at
-the disk's high speed, and keep downloads in $6000-$7FFF (GEOS on the Atari keeps the screen's back buffer in
-expanded RAM). A 130XE (128K) or more.
-
 On the disk: DESK TOP and, on its first page, FConfig, FujiNet Config, WiFi Setup, the Terminal, Headlines,
 Weather and the GEOS Store; FujiNet Reader, FujiNet Books, DOS File Copy, ATR Import, ATR Export, CVT Install,
 FujiNet Epson, FujiNet Fonts, geoWrite, GeoDex, Calendar (its years 20xx), Note Pad, Text Manager, the fonts
-(California, Roma, Dwinelle, University), "PC Tools" (the PC's Python tools in brief, from docs/tools.md) and,
-when a syn-ack-wire checkout next to this one has built it, the game SYN-ACK WIRE with its instructions.
-Games, calculators, the other desk accessories from geos-atari and the disk's FujiNet programs (updates) and
-FujiNet Clock are in the GEOS Store (`make -C platforms/atari packages`).
-
-    make                                            # platforms/atari/build/GEOS_FUJINET_130XE.ATR
-    make FN_SERVER=N:HTTPS://my.server              # the server the apps ask (default N:HTTP://localhost:8089)
-    make -C platforms/atari data                    # build/DATA.ATR: an empty disk for D2:, GEOS's drive B
-
-needs cc65, Python 3.11+, `dir2atr`, and geos-atari.
-
-## Other platforms
-
-A platform needs:
-
-- `apps/transport/<platform>/`: `fn_present()` and `fn_cmd(device, command, direction, buffer, length, aux1,
-  aux2, timeout)` (FujiNet's command set is the same; how it gets there differs: SIO on the Atari, IEC on the
-  C64, SmartPort on the Apple II), and `platform.h`: `FN_PLATFORM`, `FN_DEV_FUJI`, `FN_DEV_NET`, `FREE_RAM` and
-  `FREE_RAM_SIZE` (on the C64, $6000-$7FFF is GEOS's back buffer: the apps need room elsewhere).
-  Best done like the Atari: the GEOS disk driver offers its bus code to programs, so they don't carry their own.
-- a cc65 target in `apps/Makefile` (geos-cbm for the C64, geos-apple for Apple GEOS) and its transport files.
-- `platforms/<platform>/`: the disk, and `server/packages/<platform>/` for the Store.
+(California, Roma, Dwinelle, University), "PC Tools" (the PC tools below, in brief) and the online game SYN-ACK
+WIRE with its instructions. Games, calculators, the other desk accessories, updates of the disk's programs and
+FujiNet Clock are in the GEOS Store.
 
 ## The server: the public one, or your own
 
@@ -109,7 +83,19 @@ in, and its Books library until `tools/books_fetch.py` has fetched the works fro
 `server/README.md` has the rest: what it answers, the regions (us, ca, uk, eu) and languages, the news sources
 (`feeds.toml`), the Store's programs, privacy, and deploying it to a host.
 
-## geos-tnfsd: share a folder on your computer as drive B
+## PC tools
+
+Python scripts for moving GEOS files between your computer and the Atari (`docs/tools.md` has them all, and the disk
+has the same as the geoWrite document "PC Tools"):
+
+- `tools/geos-tnfsd.py`: share a folder on your computer as drive B (below).
+- `tools/md2geowrite.py`: a Markdown file as a geoWrite document.
+- `tools/d64cvt.py`: the GEOS files on C64 disk images (`.d64`) as `.cvt` files.
+
+geos-tnfsd and md2geowrite use geos-atari's `tools/geosimg.py`: keep a geos-atari checkout next to this one, or set
+`GEOS_ATARI`.
+
+### geos-tnfsd: share a folder on your computer as drive B
 
 `tools/geos-tnfsd.py` is a small TNFS server (the protocol FujiNet's TNFS hosts speak) for your own computer. It
 serves one disk image built from a folder's GEOS files (`.cvt`, as cc65's GEOS target and C64 GEOS archives have
@@ -188,6 +174,45 @@ Limits:
   and quietly doesn't copy between them (geos-atari's own disk is called GEOS, as a folder named geos would be).
 - TNFS has no passwords or encryption: run it on your own network.
 
+## Building
+
+GEOS from [geos-atari](https://github.com/michaelsternberg/geos-atari) (`GEOS_ATARI=dir`, default next to this) on
+its big SIO disk: one ~8MB image for D1: of a FujiNet that boots GEOS and is an 8000K GEOS disk (geos-atari's README-BigSIO.md; DESK TOP's
+144 files fill far less). GEOS's clock comes from FujiNet's at start-up (set FujiNet's time zone on its web page;
+run-emu.sh gives FujiNet-PC this PC's). The apps reach FujiNet through that disk driver's SIO entry ($904E), at
+the disk's high speed, and keep downloads in $6000-$7FFF (GEOS on the Atari keeps the screen's back buffer in
+expanded RAM). A 130XE (128K) or more.
+
+    make                                            # platforms/atari/build/GEOS_FUJINET_130XE.ATR
+    make FN_SERVER=N:HTTPS://my.server              # the server the apps ask (default N:HTTP://localhost:8089)
+    make -C platforms/atari data                    # build/DATA.ATR: an empty disk for D2:, GEOS's drive B
+
+needs cc65, Python 3.11+, `dir2atr`, and geos-atari. SYN-ACK WIRE goes on the disk when a
+[syn-ack-wire](https://github.com/michaelsternberg/syn-ack-wire) checkout next to this one has built it
+(`SYN_ACK_WIRE=dir`, its `client` folder); `make -C platforms/atari packages` copies the GEOS Store's programs to
+the server (`server/packages/atari`).
+
+### Layout
+
+    apps/
+      common/              the same on every platform, a library (a program links the modules it calls):
+                           FujiNet's commands (fujinet.c), N1: (net.c), HTTP (http.c), screen pieces (ui.c,
+                           uiwrap.c, uilist.c, password.c), the shared settings "FujiNet Prefs" (prefs.c), a data
+                           file written (datafile.c), a convert file written to the disk as it comes (cvt.c), GEOS
+                           disk calls (disk.s)
+      transport/<platform> how the platform reaches FujiNet: fn_present(), fn_cmd(), and platform.h (device IDs,
+                           free memory for downloads)
+      fconfig/ config/ wifi/ term/ headlines/ scores/ reader/ books/ weather/ store/ clock/
+                           the programs (atrexport/, atrimport/, filecopy/: the Atari Disk Tools;
+                           cvtinst/: CVT Install)
+      printer/             FujiNet Epson (epson.s); where its bytes go is transport/<platform>/prn.inc
+      icons/               their file icons and Weather's pictures as text (tools/mkicon.py)
+    platforms/<platform>/  the disk with GEOS and the programs, and tests in an emulator
+    server/                the server (Python's standard library, Pillow for pictures), its tests and deployment
+    tools/                 mkicon.py, mkfont.py (FujiNet Fonts), calendar2000.py, geos-tnfsd.py (a folder as
+                           drive B), md2geowrite.py (a Markdown file as a geoWrite document, text only),
+                           d64cvt.py (a C64 disk image's GEOS files as .cvt files; each script's --help)
+
 ## Testing on the Atari
 
     make test                               # the server's and geos-tnfsd's tests
@@ -209,6 +234,18 @@ character), clicks to a point (96,112 is YES/OK in GEOS's standard dialog box). 
 On real hardware: put GEOS_FUJINET_130XE.ATR on the FujiNet, mount it in D1: read/write, boot; then FConfig (matches
 FujiNet's own FCONFIG; paste into geoWrite), WiFi Setup, Headlines and Weather (with a server running, and the disk
 built for it or "server..." set to it), the Store (install a program, run it, delete it).
+
+## Other platforms
+
+A platform needs:
+
+- `apps/transport/<platform>/`: `fn_present()` and `fn_cmd(device, command, direction, buffer, length, aux1,
+  aux2, timeout)` (FujiNet's command set is the same; how it gets there differs: SIO on the Atari, IEC on the
+  C64, SmartPort on the Apple II), and `platform.h`: `FN_PLATFORM`, `FN_DEV_FUJI`, `FN_DEV_NET`, `FREE_RAM` and
+  `FREE_RAM_SIZE` (on the C64, $6000-$7FFF is GEOS's back buffer: the apps need room elsewhere).
+  Best done like the Atari: the GEOS disk driver offers its bus code to programs, so they don't carry their own.
+- a cc65 target in `apps/Makefile` (geos-cbm for the C64, geos-apple for Apple GEOS) and its transport files.
+- `platforms/<platform>/`: the disk, and `server/packages/<platform>/` for the Store.
 
 ## Known limits
 
