@@ -10,20 +10,23 @@ the Apple II.
 | FujiNet Config | FujiNet's 8 hosts and 8 drive slots, as FujiNet's CONFIG shows them: edits and clears hosts, ejects drives, mounts them read only or read/write. A double click on a host opens its folders and disk images (a filter such as `*.atr`, at most 200 entries a folder); a double click on an image asks for the drive (D2:-D8:, with what each holds) and whether it's writable, mounts it and goes back to the slots. D1: (GEOS's own disk) and its host are locked. Needs geos-atari's SIO call version 4 (frames over 256 bytes) |
 | FujiNet Clock | FujiNet's clock as GEOS's start-up reads it (device $45, command $93, APETIME): the status, the bytes received, each value against the kernal's limits, whether GEOS would take it, and GEOS's clock. "repeat every 2 s" counts the outcomes and keeps the last reads; "set GEOS's clock" does what the start-up would; $9A (the time zone set with $99) under "command"; the report to the Text Scrap. A diagnostic, for a GEOS whose date stays at its default: in the GEOS Store, not on the disk |
 | WiFi Setup | scans for networks (strongest first), asks for the password, connects; FujiNet keeps the network |
+| FujiNet Term | a terminal for telnet BBSes, SSH hosts, raw TCP services and FujiNet's built-in CP/M: 80×24 text, ADM-3A and VT100, a phone book, XMODEM downloads (docs/terminal.md) |
 | Headlines | headlines and their short summaries from news sources in the US, Canada, the UK and Europe, in English, German, French, Spanish, Italian, Polish or Czech, and tech news (Ars Technica, Hackaday, heise). A story opens on its page: the headline, when, the summary and below them the story's picture, dithered by the server to fit the Atari's screen and memory (up to 288 pixels wide, its proportions kept for an NTSC or PAL screen); the page scrolls (cursor keys, the scroll bar). options > pictures off: a "Show picture" button instead |
-| Scores | (built, but not on the disk or in the GEOS Store: ESPN refuses the fly.io server, server/README.md "Scores") the scores of one league at a time (no spoilers from the others): the region's leagues in season are in the "league" menu with their number of games (NFL, NBA, NHL, MLB, MLS; Premier League, Championship, Scottish Premiership, Bundesliga, La Liga, Serie A, Ligue 1, Eredivisie, the Champions and Europa Leagues), ← and → go to the one before or after; a double click on a game (or RETURN) shows its page: the score and status, the line score by period, the scoring plays (goals and red cards in football), the leaders and the venue; before a game, when it starts and the season leaders (server/README.md, "A game's page"). From ESPN, through the server |
+| Scores | (built, but not on the disk or in the GEOS Store: the ESPN API appears to refuse connections from cloud-based servers; a server at home can turn it on with `--scores`, server/README.md "Scores") the scores of one league at a time (no spoilers from the others): the region's leagues in season are in the "league" menu with their number of games (NFL, NBA, NHL, MLB, MLS; Premier League, Championship, Scottish Premiership, Bundesliga, La Liga, Serie A, Ligue 1, Eredivisie, the Champions and Europa Leagues), ← and → go to the one before or after; a double click on a game (or RETURN) shows its page: the score and status, the line score by period, the scoring plays (goals and red cards in football), the leaders and the venue; before a game, when it starts and the season leaders (server/README.md, "A game's page"). From ESPN, through the server |
 | FujiNet Reader | feeds (blogs, podcasts; RSS and Atom) and their posts, the way a newsreader shows them: a list of feeds with their new posts counted, a feed's posts (new ones bold), a post read in pages with its headings, paragraphs, code and pictures (drawn by the server, loaded as you reach them). SPACE and the arrows read straight through a post, T and B go to its top and bottom; a post or a page prints (as text, or as graphics with its pictures and accents). Feeds are added by a site's or a feed's address, renamed, removed and moved (OPTION+up, down); it keeps your place in each feed. "help", "keys" lists the keys |
+| FujiNet Books | a library of public-domain science fiction and fantasy from Project Gutenberg, read a page at a time: the server lays out the pages for GEOS's screen. A shelf of your books with your place in each, the library by author, a book's details and cover, its chapters, bookmarks |
 | Weather | now and 15 days from today, three a page, for a place (a name or a postal code), in the region's units, dates and times; it keeps the place and opens with it |
 | GEOS Store | installs, updates and deletes GEOS programs from the server, on drive A or (when GEOS has one) drive B |
-| ATR Export | writes a disk image (`.ATR`, as the FujiNet Terminal downloads one from a BBS) to an Atari disk in D2:, D3: or D4: (FujiNet's or a real drive), a form: the source image, the target drive (what's in it shown as it's chosen), "Format Dn:" (to the image's single, enhanced, double or double-sided double density), Export with a progress bar. Never writes D1:, a GEOS disk, or D2: while GEOS uses it as drive B; puts back the $1A bytes XMODEM's padding took off an image's end. The first of the Atari Disk Tools (ATR Import, a disk to an image, is to come) |
+| ATR Export | writes a disk image (`.ATR`, as the FujiNet Terminal downloads one from a BBS) to an Atari disk in D2:, D3: or D4: (FujiNet's or a real drive), a form: the source image, the target drive (what's in it shown as it's chosen), "Format Dn:" (to the image's single, enhanced, double or double-sided double density), Export with a progress bar. Never writes D1:, a GEOS disk, or D2: while GEOS uses it as drive B; puts back the $1A bytes XMODEM's padding took off an image's end |
 | ATR Import | the other way: an Atari floppy in D2:, D3: or D4: (single, enhanced, double or double-sided double density) read into a disk image on drive A or B, `DISK001.ATR` on (the name typed if wanted), for the terminal to send, or FujiNet or a PC to use (on a geos-tnfsd drive it's the folder's plain `.ATR`). A sector that can't be read stops it, or (unticked) is filled with zeros and listed, in the message and the file's info |
 | DOS File Copy | copies files between a GEOS disk and an Atari DOS disk in D2:, D3: or D4:, both ways: a downloaded `.XEX` onto a DOS floppy to load from DOS, a program off one for the terminal to send. Two panels (GEOS's files, the DOS disk's, sorted by name; a GEOS file's size in the DOS disk's sectors), Copy -> and <- Copy; the file menu renames or deletes a file on the DOS disk. DOS 2.0S, 2.0D, 2.5 and MyDOS double-sided double density (1440 sectors); the data written first, the directory and the allocation table last, so a copy stopped or failed leaves the DOS disk as it was. Checked against atr's own check and dir2atr's MyDOS disks |
 | CVT Install | makes a convert file (`.cvt`, the C64 GEOS world's way of putting a GEOS file on the internet) that's on a GEOS disk as a plain file, an XMODEM download or a file DOS File Copy took off a DOS disk, into the GEOS program, desk accessory, font or document it holds, on the same disk (drive A or B); then offers to delete the `.cvt`. Written as the GEOS Store writes a download (common/cvt.c), so a failure leaves the disk as it was; the `$1A`s XMODEM's padding took off a file's end are put back |
 | FujiNet Epson | a printer driver: geoWrite, geoPaint and the rest print on FujiNet's printer (set to "Epson 80" on its web page, which makes a PDF) or an Epson FX-80 |
 
 They look like any GEOS program: the system font, GEOS's patterns, menus and dialog boxes. Headlines, Weather, Scores,
-the Reader and the Store talk to a small server (`server/`), which reads the feeds, [Open-Meteo](https://open-meteo.com) and ESPN and
-answers in short ASCII lines. Classic FujiNet firmware.
+the Reader, Books and the Store talk to a small server ("The server", below), which reads the feeds,
+[Open-Meteo](https://open-meteo.com), Project Gutenberg's books and ESPN and answers in short ASCII lines. Classic
+FujiNet firmware.
 
 Headlines, Weather and Scores show the letters with accents of their language (ą ł ż, č ř ů, ä ß, é ç, ñ ¿ ...): "FujiNet
 Fonts" on the disk is GEOS's system font with a language's letters added, a font for each (`tools/mkfont.py`,
@@ -41,7 +44,8 @@ spells the rest in ASCII. Without the file the apps use the system font and plai
                            disk calls (disk.s)
       transport/<platform> how the platform reaches FujiNet: fn_present(), fn_cmd(), and platform.h (device IDs,
                            free memory for downloads)
-      fconfig/ wifi/ headlines/ scores/ weather/ store/    the programs (atrexport/, atrimport/, filecopy/: the Atari Disk Tools;
+      fconfig/ config/ wifi/ term/ headlines/ scores/ reader/ books/ weather/ store/ clock/
+                           the programs (atrexport/, atrimport/, filecopy/: the Atari Disk Tools;
                            cvtinst/: CVT Install)
       printer/             FujiNet Epson (epson.s); where its bytes go is transport/<platform>/prn.inc
       icons/               their file icons and Weather's pictures as text (tools/mkicon.py)
@@ -61,12 +65,12 @@ the disk's high speed, and keep downloads in $6000-$7FFF (GEOS on the Atari keep
 expanded RAM). A 130XE (128K) or more.
 
 On the disk: DESK TOP and, on its first page, FConfig, FujiNet Config, WiFi Setup, the Terminal, Headlines,
-Weather and the GEOS Store; FujiNet Reader, DOS File Copy, ATR Import, ATR Export, CVT Install, FujiNet Epson, FujiNet Fonts,
-geoWrite, GeoDex, Calendar (its
-years 20xx), Note Pad, Text Manager, the fonts (California, Roma, Dwinelle, University) and "PC Tools" (the PC's
-Python tools in brief, from docs/tools.md). Games, calculators, the other desk accessories from geos-atari and the
-disk's FujiNet programs (updates) and FujiNet Clock are in the GEOS Store (`make -C platforms/atari
-packages`).
+Weather and the GEOS Store; FujiNet Reader, FujiNet Books, DOS File Copy, ATR Import, ATR Export, CVT Install,
+FujiNet Epson, FujiNet Fonts, geoWrite, GeoDex, Calendar (its years 20xx), Note Pad, Text Manager, the fonts
+(California, Roma, Dwinelle, University), "PC Tools" (the PC's Python tools in brief, from docs/tools.md) and,
+when a syn-ack-wire checkout next to this one has built it, the game SYN-ACK WIRE with its instructions.
+Games, calculators, the other desk accessories from geos-atari and the disk's FujiNet programs (updates) and
+FujiNet Clock are in the GEOS Store (`make -C platforms/atari packages`).
 
     make                                            # platforms/atari/build/GEOS_FUJINET_130XE.ATR
     make FN_SERVER=N:HTTPS://my.server              # the server the apps ask (default N:HTTP://localhost:8089)
@@ -86,16 +90,26 @@ A platform needs:
 - a cc65 target in `apps/Makefile` (geos-cbm for the C64, geos-apple for Apple GEOS) and its transport files.
 - `platforms/<platform>/`: the disk, and `server/packages/<platform>/` for the Store.
 
-## The server
+## The server: the public one, or your own
 
-`server/README.md`: what it answers, the regions (us, ca, uk, eu) and languages, news sources (`feeds.toml`),
-the Store's programs per platform, privacy, and deploying to fly.io (one machine in North America and one in
-Europe behind one hostname).
+The network programs don't talk to news sites, Open-Meteo or Project Gutenberg themselves: a small Python server
+(`server/`) fetches and trims what they need and answers in short lines a 6502 can handle, with pictures dithered
+to fit the screen. It also holds the GEOS Store's programs.
 
-    python3 server/serve.py --port 8089     # for FujiNet-PC on the same PC
-    make test                               # its tests
+The release's disk uses the public server, `N:HTTPS://geos-fujinet.fly.dev`. To run your own, at home or on any
+host: Python 3.11 or later, and Pillow for pictures (`pip install pillow`).
 
-## A folder on your computer as drive B: geos-tnfsd
+    python3 server/serve.py --port 8089
+
+Then choose options > "server..." in Headlines, Weather or the GEOS Store and type its address, such as
+`N:HTTP://192.168.1.20:8089`: all the programs use it (it's kept in FujiNet Prefs). Or build the disk for it:
+`make FN_SERVER=...`. A new server's Store is empty until `make -C platforms/atari packages` has copied the programs
+in, and its Books library until `tools/books_fetch.py` has fetched the works from Project Gutenberg.
+
+`server/README.md` has the rest: what it answers, the regions (us, ca, uk, eu) and languages, the news sources
+(`feeds.toml`), the Store's programs, privacy, and deploying it to a host.
+
+## geos-tnfsd: share a folder on your computer as drive B
 
 `tools/geos-tnfsd.py` is a small TNFS server (the protocol FujiNet's TNFS hosts speak) for your own computer. It
 serves one disk image built from a folder's GEOS files (`.cvt`, as cc65's GEOS target and C64 GEOS archives have
@@ -108,8 +122,8 @@ them): mounted in FujiNet's D2:, GEOS shows the folder as drive B. It works both
   once GEOS has stopped writing for a second and the disk is consistent (named after the GEOS file: "Letter" is
   `Letter.cvt`); a file deleted on drive B moves to `.geos-trash/` in the folder, nothing is erased. These don't
   count as the folder changing. `--read-only` turns this off (GEOS's writes fail). Python 3 only, no packages; it uses
-geos-atari's `tools/geosimg.py` (`GEOS_ATARI=dir`, default next to this checkout). It is not the apps' server:
-that one runs on the internet for everybody, geos-tnfsd on your computer for your folder.
+geos-atari's `tools/geosimg.py` (`GEOS_ATARI=dir`, default next to this checkout). It isn't the apps' server
+(above): that one answers the programs, geos-tnfsd serves a folder as a disk.
 
     python3 tools/geos-tnfsd.py ~/myapp/build              # serves BUILD.ATR on UDP port 16384
     python3 tools/geos-tnfsd.py ~/geos-files --name FILES  # FILES.ATR
@@ -176,6 +190,8 @@ Limits:
 
 ## Testing on the Atari
 
+    make test                               # the server's and geos-tnfsd's tests
+
 To use it: `platforms/atari/run-emu.sh [DISK.ATR [DISK2.ATR]]` (atari800 in a window, FujiNet-PC with the disk in
 D1: read/write, and DISK2 in D2: as drive B, at HSIO index 8; the mouse is the joystick). In atari800 HSIO index 3
 stalls MyPicoDOS on this disk.
@@ -191,8 +207,8 @@ character), clicks to a point (96,112 is YES/OK in GEOS's standard dialog box). 
 `geos-atari/tools/geosimg.py check` can look at it afterwards.
 
 On real hardware: put GEOS_FUJINET_130XE.ATR on the FujiNet, mount it in D1: read/write, boot; then FConfig (matches
-FujiNet's own FCONFIG; paste into geoWrite), WiFi Setup, Headlines and Weather (with the server deployed and the disk
-built for it), the Store (install a program, run it, delete it).
+FujiNet's own FCONFIG; paste into geoWrite), WiFi Setup, Headlines and Weather (with a server running, and the disk
+built for it or "server..." set to it), the Store (install a program, run it, delete it).
 
 ## Known limits
 

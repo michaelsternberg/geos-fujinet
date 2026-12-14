@@ -12,7 +12,7 @@ Python 3.11 or later, and both repositories side by side:
 geosimg and mkbigatr are in geos-atari's tools folder, the others in geos-fujinet's.
 GEOS files travel as convert files (.cvt), the form the GEOS Store and CVT Install use.
 
-## geos-tnfsd: a PC folder as drive B
+## geos-tnfsd: share a folder on your computer as drive B
 
 A TNFS server: the folder's .cvt files are a GEOS disk. Add it as a host in FujiNet and mount its ATR in D2:.
 Files saved on drive B appear in the folder; files copied into the folder appear on drive B (open it again on
