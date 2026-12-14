@@ -1,8 +1,10 @@
 # fly.io: the GEOS FujiNet apps' server (server/README.md, "Deploying"). One app name, one hostname
 # (<app>.fly.dev); fly's anycast sends each FujiNet to the nearest machine: one in North America, one in Europe
-#   fly scale count 2 --region iad,ams
-app = "geos-fujinet"            # your app's name (unique across fly.io)
-primary_region = "iad"          # Ashburn, Virginia; the second machine goes to "ams" (Amsterdam)
+#   fly scale count 2 --region iad,fra
+# "geos-fujinet" is the public server's app, the maintainer's: only its fly.io organization can deploy it. To run
+# your own copy, put your own app's name here first (app names are unique across fly.io).
+app = "geos-fujinet"
+primary_region = "iad"          # Ashburn, Virginia; the second machine goes to "fra" (Frankfurt)
 
 [build]
   dockerfile = "Dockerfile"

@@ -147,12 +147,16 @@ one request.
 
 `Dockerfile` and `fly.toml` (fly.io): one machine in North America and one in Europe behind one hostname.
 
+These steps are for running your own copy on fly.io. `fly.toml` names the public server's app, `geos-fujinet`,
+which only its maintainer can deploy: change `app` to a name of your own first. (fly.io is closing some regions in
+early 2027; Ashburn, `iad`, and Frankfurt, `fra`, stay.)
+
     make packages FN_SERVER=N:HTTPS://<app>.fly.dev      # the Store's programs, built for that server
     python3 tools/books_fetch.py                         # Books' library: server/books.db, which the image needs
     cd server
     fly launch --no-deploy --copy-config        # once, with your app name in fly.toml
     fly deploy
-    fly scale count 2 --region iad,ams
+    fly scale count 2 --region iad,fra
 
 Then build the disk for that server: `make -C platforms/atari FN_SERVER=N:HTTPS://<app>.fly.dev`. Headlines, Weather, Scores and the
 GEOS Store also have "options", "server..." to change it (kept in FujiNet Prefs).

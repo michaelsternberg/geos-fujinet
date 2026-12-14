@@ -1,5 +1,9 @@
 # Making a release
 
+**For the maintainer:** how a release is published and the public server, geos-fujinet.fly.dev, updated. You don't
+need any of it to build the disk or run a server of your own (README.md, "Building the disk for your server");
+deploying the public server takes the maintainer's fly.io login.
+
 A release is the Atari disk built for the public server, the PC tools, and the public server updated to match.
 The commands run from geos-fujinet's folder, with geos-atari and syn-ack-wire checked out next to it.
 
@@ -45,7 +49,7 @@ Then check it:
 
     curl -s https://geos-fujinet.fly.dev/v1/ping
     curl -s "https://geos-fujinet.fly.dev/v1/pkg/store.cvt?platform=atari" | cmp - server/packages/atari/store.cvt
-    fly status -a geos-fujinet          # the machines: one in iad and one in ams (server/README.md, "Deploying")
+    fly status -a geos-fujinet          # the machines: one in iad and one in fra (server/README.md, "Deploying")
 
 ## 5. Tag and publish
 
