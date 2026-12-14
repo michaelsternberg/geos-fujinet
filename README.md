@@ -30,7 +30,7 @@ GEOS's clock comes from FujiNet's at start-up: set FujiNet's time zone on its we
 | Program | What it does |
 |---|---|
 | FConfig | FujiNet's network settings, as FujiNet's FCONFIG shows them (SSID, hostname, addresses, MAC, BSSID, firmware); copies them to the Text Scrap for geoWrite |
-| FujiNet Config | FujiNet's 8 hosts and 8 drive slots, as FujiNet's CONFIG shows them: edits and clears hosts, ejects drives, mounts them read only or read/write. A double click on a host opens its folders and disk images (a filter such as `*.atr`, at most 200 entries a folder); a double click on an image asks for the drive (D2:-D8:, with what each holds) and whether it's writable, mounts it and goes back to the slots. D1: (GEOS's own disk) and its host are locked. Needs geos-atari's SIO call version 4 (frames over 256 bytes) |
+| FujiNet Config | FujiNet's 8 hosts and 8 drive slots, as FujiNet's CONFIG shows them: edits and clears hosts, ejects drives, mounts them read only or read/write. A double click on a host opens its directories and disk images (a filter such as `*.atr`, at most 200 entries a directory); a double click on an image asks for the drive (D2:-D8:, with what each holds) and whether it's writable, mounts it and goes back to the slots. D1: (GEOS's own disk) and its host are locked. Needs geos-atari's SIO call version 4 (frames over 256 bytes) |
 | FujiNet Clock | FujiNet's clock as GEOS's start-up reads it (device $45, command $93, APETIME): the status, the bytes received, each value against the kernal's limits, whether GEOS would take it, and GEOS's clock. "repeat every 2 s" counts the outcomes and keeps the last reads; "set GEOS's clock" does what the start-up would; $9A (the time zone set with $99) under "command"; the report to the Text Scrap. A diagnostic, for a GEOS whose date stays at its default: in the GEOS Store, not on the disk |
 | WiFi Setup | scans for networks (strongest first), asks for the password, connects; FujiNet keeps the network |
 | FujiNet Term | a terminal for telnet BBSes, SSH hosts, raw TCP services and FujiNet's built-in CP/M: 80×24 text, ADM-3A and VT100, a phone book, XMODEM downloads (docs/dev/terminal.md) |
@@ -41,7 +41,7 @@ GEOS's clock comes from FujiNet's at start-up: set FujiNet's time zone on its we
 | Weather | now and 15 days from today, three days per page, for a place (a name or a postal code), in the region's units, dates and times; it keeps the place and opens with it |
 | GEOS Store | installs, updates and deletes GEOS programs on your desktop's drive A or (when GEOS has one) drive B.|
 | ATR Export | writes a disk image (`.ATR`, as the FujiNet Terminal downloads one from a BBS) to an Atari disk in D2:, D3: or D4: (FujiNet's or a real drive), a form: the source image, the target drive (what's in it shown as it's chosen), "Format Dn:" (to the image's single, enhanced, double or double-sided double density), Export with a progress bar. Never writes D1:, a GEOS disk, or D2: while GEOS uses it as drive B; puts back the $1A bytes XMODEM's padding took off an image's end |
-| ATR Import | the other way: an Atari floppy in D2:, D3: or D4: (single, enhanced, double or double-sided double density) read into a disk image on drive A or B, `DISK001.ATR` on (the name typed if wanted), for the terminal to send, or FujiNet or a PC to use (on a geos-tnfsd drive it's the folder's plain `.ATR`). A sector that can't be read stops it, or (unticked) is filled with zeros and listed, in the message and the file's info |
+| ATR Import | the other way: an Atari floppy in D2:, D3: or D4: (single, enhanced, double or double-sided double density) read into a disk image on drive A or B, `DISK001.ATR` on (the name typed if wanted), for the terminal to send, or FujiNet or a PC to use (on a geos-tnfsd drive it's the directory's plain `.ATR`). A sector that can't be read stops it, or (unticked) is filled with zeros and listed, in the message and the file's info |
 | DOS File Copy | copies files between a GEOS disk and an Atari DOS disk in D2:, D3: or D4:, both ways: a downloaded `.XEX` onto a DOS floppy to load from DOS, a program off one for the terminal to send. Two panels (GEOS's files, the DOS disk's, sorted by name; a GEOS file's size in the DOS disk's sectors), Copy -> and <- Copy; the file menu renames or deletes a file on the DOS disk. DOS 2.0S, 2.0D, 2.5 and MyDOS double-sided double density (1440 sectors); the data written first, the directory and the allocation table last, so a copy stopped or failed leaves the DOS disk as it was. Checked against atr's own check and dir2atr's MyDOS disks |
 | CVT Install | makes a convert file (`.cvt`, the C64 GEOS world's way of putting a GEOS file on the internet) that's on a GEOS disk as a plain file, an XMODEM download or a file DOS File Copy took off a DOS disk, into the GEOS program, desk accessory, font or document it holds, on the same disk (drive A or B); then offers to delete the `.cvt`. Written as the GEOS Store writes a download (common/cvt.c), so a failure leaves the disk as it was; the `$1A`s XMODEM's padding took off a file's end are put back |
 | FujiNet Epson | a printer driver: geoWrite, geoPaint and the rest print on FujiNet's printer (set to "Epson 80" on its web page, which makes a PDF) or an Epson FX-80 |
@@ -117,57 +117,57 @@ server's (30 characters), and leave off a `/` at the end: the Reader has only a 
 Python scripts for moving GEOS files between your computer and the Atari (`docs/user/tools.md` has them all, and the disk
 has the same as the geoWrite document "PC Tools"):
 
-- `tools/geos-tnfsd.py`: share a folder on your computer as drive B (below).
+- `tools/geos-tnfsd.py`: share a directory on your computer as drive B (below).
 - `tools/md2geowrite.py`: a Markdown file as a geoWrite document.
 - `tools/d64cvt.py`: the GEOS files on C64 disk images (`.d64`) as `.cvt` files.
 
 geos-tnfsd and md2geowrite use geos-atari's `tools/geosimg.py`: keep a checkout of geos-atari's `big-sio` branch next
 to this one (`git clone -b big-sio https://github.com/michaelsternberg/geos-atari`), or set `GEOS_ATARI`.
 
-### geos-tnfsd: share a folder on your computer as drive B
+### geos-tnfsd: share a directory on your computer as drive B
 
 `tools/geos-tnfsd.py` is a small TNFS server (the protocol FujiNet's TNFS hosts speak) for your own computer. It
-serves one disk image built from a folder's GEOS files (`.cvt`, as cc65's GEOS target and C64 GEOS archives have
-them): mounted in FujiNet's D2:, GEOS shows the folder as drive B. It works both ways:
+serves one disk image built from a directory's GEOS files (`.cvt`, as cc65's GEOS target and C64 GEOS archives have
+them): mounted in FujiNet's D2:, GEOS shows the directory as drive B. It works both ways:
 
-- **The folder to GEOS**: when the folder's `.cvt` files change, it builds the image again (once they have stopped
+- **The directory to GEOS**: when the directory's `.cvt` files change, it builds the image again (once they have stopped
   changing for a second, so a `make` in progress isn't caught halfway, and not while GEOS is writing) with a new
   serial number, and GEOS reads it afresh the next time drive B is opened.
-- **GEOS to the folder**: what GEOS saves, copies or changes on drive B is written to the folder as `.cvt` files
+- **GEOS to the directory**: what GEOS saves, copies or changes on drive B is written to the directory as `.cvt` files
   once GEOS has stopped writing for a second and the disk is consistent (named after the GEOS file: "Letter" is
-  `Letter.cvt`); a file deleted on drive B moves to `.geos-trash/` in the folder, nothing is erased. These don't
-  count as the folder changing. `--read-only` turns this off (GEOS's writes fail). Python 3 only, no packages; it uses
+  `Letter.cvt`); a file deleted on drive B moves to `.geos-trash/` in the directory, nothing is erased. These don't
+  count as the directory changing. `--read-only` turns this off (GEOS's writes fail). Python 3 only, no packages; it uses
 geos-atari's `tools/geosimg.py` (`GEOS_ATARI=dir`, default next to this checkout). It isn't the apps' server
-(above): that one answers the programs, geos-tnfsd serves a folder as a disk.
+(above): that one answers the programs, geos-tnfsd serves a directory as a disk.
 
     python3 tools/geos-tnfsd.py ~/myapp/build              # serves BUILD.ATR on UDP port 16384
     python3 tools/geos-tnfsd.py ~/geos-files --name FILES  # FILES.ATR
-    python3 tools/geos-tnfsd.py ~/geos-files --read-only   # GEOS can't change the folder
+    python3 tools/geos-tnfsd.py ~/geos-files --read-only   # GEOS can't change the directory
     python3 tools/geos-tnfsd.py ... --verbose              # every TNFS request in its output
 
 What for:
 
-- **Developing a GEOS program**: point it at the build folder. Each cycle is `make`, then on the Atari open drive B
+- **Developing a GEOS program**: point it at the build directory. Each cycle is `make`, then on the Atari open drive B
   again (close its window, click its icon) and double click the new build: nothing to copy, install or remount.
-  What the program saves on drive B lands in the folder.
-- **Moving GEOS files between a PC and the Atari**: put `.cvt` files (from a C64 GEOS archive, say) into the folder
+  What the program saves on drive B lands in the directory.
+- **Moving GEOS files between a PC and the Atari**: put `.cvt` files (from a C64 GEOS archive, say) into the directory
   and copy them from drive B to drive A on DESK TOP; copy files from drive A to drive B (a geoWrite document) and
-  they appear in the folder as `.cvt`.
+  they appear in the directory as `.cvt`.
 - **Plain files, both ways**: a GEOS file carries more than its data (an icon, a type, a description, and for a
-  program or document several parts), which a PC's folder can't hold, so on the PC it's packed in a Convert file,
+  program or document several parts), which a PC's directory can't hold, so on the PC it's packed in a Convert file,
   `.cvt`, the C64 GEOS world's way of putting one on the internet. A file that's only data doesn't need that:
   - **A download is the file itself**: what the FujiNet Terminal saves on drive B (an `.XEX`, an `.ATR`, a text
-    file from a BBS) is written to the folder as it is, under its own name, `GAME.XEX`, not `GAME.XEX.cvt`. So is
+    file from a BBS) is written to the directory as it is, under its own name, `GAME.XEX`, not `GAME.XEX.cvt`. So is
     the terminal's XMODEM LOG, a disk image ATR Import makes, and any non-GEOS file.
-  - **The folder's plain files are on drive B**: anything in the folder that isn't a `.cvt` (and isn't hidden)
+  - **The directory's plain files are on drive B**: anything in the directory that isn't a `.cvt` (and isn't hidden)
     shows on drive B as a data file, its name cut to 16 characters: the terminal can send it to a BBS.
-  - **FujiNet sees them too**: besides `BUILD.ATR`, FujiNet's CONFIG lists the folder's plain files: mount a
-    downloaded `.ATR` in a drive, or boot an `.XEX`, straight from the folder.
+  - **FujiNet sees them too**: besides `BUILD.ATR`, FujiNet's CONFIG lists the directory's plain files: mount a
+    downloaded `.ATR` in a drive, or boot an `.XEX`, straight from the directory.
   A file downloaded before this (2026-11-12) stays a `.cvt`; GEOS programs and documents always are.
 
 Setting it up once, on FujiNet's web page (or FujiNet's CONFIG on the Atari): add a host slot of type TNFS with
 your computer's address (`localhost` for FujiNet-PC on the same computer), and mount `BUILD.ATR` from it in D2:,
-read/write (read-only if you only want the folder on the Atari). Drive B is the folder: GEOS looks at D2: at
+read/write (read-only if you only want the directory on the Atari). Drive B is the directory: GEOS looks at D2: at
 start-up and whenever DESK TOP starts again, so mounted after boot, it's there once a program quits (open and
 quit any program, FConfig say; not a desk accessory such as Calendar or Note Pad, which goes back without DESK
 TOP starting again). FujiNet has to mount it then and there: some FujiNet-PC builds' web pages only save the
@@ -177,21 +177,21 @@ choice for FujiNet's next start (the Atari's next reboot). In the emulator:
 
 Limits:
 
-- **After the folder changes, open drive B again before saving to it** (close its window, open drive A, then drive
+- **After the directory changes, open drive B again before saving to it** (close its window, open drive A, then drive
   B): the rebuilt disk has its files in other places, and an open window still shows the old ones (wrong icons).
   If GEOS writes to drive B from that old view anyway, geos-tnfsd notices (each build has a new volume ID, and GEOS
-  must have read the new disk header before writing) and saves nothing to the folder: what GEOS wrote is kept in
+  must have read the new disk header before writing) and saves nothing to the directory: what GEOS wrote is kept in
   `.geos-trash/drive-B-<time>.atr` (`tools/geosimg.py extract` gets a file off it), drive B is built again from the
-  folder, and its output says so.
+  directory, and its output says so.
 - **Restarting geos-tnfsd** (Ctrl+C, then start it again) doesn't need a reboot on the Atari: FujiNet's connection
-  is saved when it stops (`.geos-tnfsd-sessions.json` in the folder) and taken up again when it starts. Open drive B
+  is saved when it stops (`.geos-tnfsd-sessions.json` in the directory) and taken up again when it starts. Open drive B
   again on DESK TOP afterwards: the disk is built afresh. (Killed hard, with `kill -9`, nothing is saved: reboot the
   Atari, and the output says so.)
 - **If GEOS leaves drive B half-written** for over a minute (a program waiting in a dialog, or one that stopped
   part-way), the output says what's wrong and keeps the image as it is in
-  `.geos-trash/drive-B-<time>-unfinished.atr`; nothing goes to the folder until GEOS finishes. Folder changes made
-  meanwhile wait too, and the output says so. Restarting geos-tnfsd builds drive B from the folder again.
-- Don't change the same file on both sides at once: the folder's changes are read in only when GEOS isn't writing,
+  `.geos-trash/drive-B-<time>-unfinished.atr`; nothing goes to the directory until GEOS finishes. Directory changes made
+  meanwhile wait too, and the output says so. Restarting geos-tnfsd builds drive B from the directory again.
+- Don't change the same file on both sides at once: the directory's changes are read in only when GEOS isn't writing,
   and GEOS's are written out only when the disk is consistent; if both changed, the last one written wins.
 - At most 144 files (DESK TOP's limit) and 8000K, `.cvt` and plain ones together; files that don't fit, or `.cvt`s
   that aren't GEOS files, are left out and named in geos-tnfsd's output. Two plain files whose names agree in their
@@ -200,7 +200,7 @@ Limits:
 - FujiNet keeps the last 512 bytes it read of an image: if drive B still shows the old files right after a build,
   open drive A and then drive B again.
 - Drive B's disk needs a name other than drive A's (`--name`): DESK TOP takes two disks of the same name for one
-  and quietly doesn't copy between them (geos-atari's own disk is called GEOS, as a folder named geos would be).
+  and quietly doesn't copy between them (geos-atari's own disk is called GEOS, as a directory named geos would be).
 - TNFS has no passwords or encryption: run it on your own network.
 
 ## Building
@@ -218,7 +218,7 @@ expanded RAM). A 130XE (128K) or more.
 
 needs cc65, Python 3.11+, `dir2atr`, and geos-atari. SYN-ACK WIRE goes on the disk when a
 [syn-ack-wire](https://github.com/michaelsternberg/syn-ack-wire) checkout next to this one has built it
-(`SYN_ACK_WIRE=dir`, its `client` folder); `make -C platforms/atari packages` copies the GEOS Store's programs to
+(`SYN_ACK_WIRE=dir`, its `client` directory); `make -C platforms/atari packages` copies the GEOS Store's programs to
 the server (`server/packages/atari`). Making a release: `docs/dev/release.md`.
 
 ### Layout
@@ -238,7 +238,7 @@ the server (`server/packages/atari`). Making a release: `docs/dev/release.md`.
       icons/               their file icons and Weather's pictures as text (tools/mkicon.py)
     platforms/<platform>/  the disk with GEOS and the programs, and tests in an emulator
     server/                the server (Python's standard library, Pillow for pictures), its tests and deployment
-    tools/                 for you (each script's --help): geos-tnfsd.py (a folder as drive B), md2geowrite.py
+    tools/                 for you (each script's --help): geos-tnfsd.py (a directory as drive B), md2geowrite.py
                            (a Markdown file as a geoWrite document, with its pictures), d64cvt.py (a C64 disk
                            image's GEOS files as .cvt files)
                            for the build: mkfont.py (FujiNet Fonts), mkicon.py, mkbookfont.py and mkfixfont.py

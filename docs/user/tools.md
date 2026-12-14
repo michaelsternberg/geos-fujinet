@@ -8,10 +8,10 @@ Python 3.11 or later, and these repositories side by side:
     github.com/michaelsternberg/geos-atari    (the `big-sio` branch, its default)
     github.com/michaelsternberg/geos-fujinet
 
-`geosimg` and `mkbigatr` are in geos-atari's `tools` folder, the others are in geos-fujinet's.
+`geosimg` and `mkbigatr` are in geos-atari's `tools` directory, the others are in geos-fujinet's.
 GEOS files travel as convert files (.cvt), the form used by the GEOS Store and CVT Install programs.
 
-## geos-tnfsd: share a folder on your computer as drive B
+## geos-tnfsd: share a directory on your computer as drive B
 
 `geos-tnfsd.py` starts a TNFS server for a given directory. The `.cvt` files within that directory
 will be included in a virtual GEOS disk image. In FujiNet Config, add your PC's address as a host, then mount the virtual disk image (`BUILD.ATR`) from it in `D2:`; it will appear on the GEOS desktop as drive B.
