@@ -1,8 +1,7 @@
 # GEOS + FujiNet
 
-Programs for GEOS that use [FujiNet](https://fujinet.online)'s network, the server they talk to, and per
-platform a disk that boots GEOS with them. The Atari is the first platform; the layout is ready for the C64 and
-the Apple II.
+This project provides a set of [FujiNet](https://fujinet.online)-enabled programs for GEOS, the server some of them need, PC tools for working with GEOS data, and for each
+platform a disk that boots GEOS with them. The Atari is the first platform. The layout should provide a basis for Apple IIs and C64s with GEOS.
 
 ## Getting started
 
@@ -19,11 +18,12 @@ Then:
 
 1. Download `GEOS_FUJINET_130XE.ATR` from the [latest release](https://github.com/michaelsternberg/geos-fujinet/releases/latest).
 2. Put it where your FujiNet can reach it: its SD card, or a TNFS host.
-3. Mount it in **D1:, read/write** (GEOS saves to it), and boot. MyPicoDOS shows its screen for a moment, then GEOS
+3. (Recommended, for faster loading) On your FujiNet's web server, set the HSIO Index to "8. 58Kb".
+4. Mount it in **D1:, read/write** (GEOS saves to it), and boot. MyPicoDOS shows its screen for a moment, then GEOS
    starts with DESK TOP.
-4. Open Headlines, Weather or FujiNet Books: they use the public server, so there is nothing to set up.
+5. Try Headlines, Weather, or FujiNet Books. These programs query a public server, so there is nothing to set up.
 
-GEOS's clock comes from FujiNet's at start-up: set FujiNet's time zone on its web page.
+At startup, GEOS sets its clock from FujiNet's, so set your time zone on FujiNet's web page.
 
 ## The programs
 
@@ -66,12 +66,12 @@ FujiNet Clock are in the GEOS Store.
 
 ## The server: the public one, or your own
 
-The network programs don't talk to news sites, Open-Meteo or Project Gutenberg themselves: a small Python server
+The network programs don't talk to news sites, Open-Meteo, or Project Gutenberg themselves: a small Python server
 (`server/`) fetches and trims what they need and answers in short lines a 6502 can handle, with pictures dithered
 to fit the screen. It also holds the GEOS Store's programs.
 
 The release's disk uses the public server, `N:HTTPS://geos-fujinet.fly.dev`. To run your own, at home or on any
-host: Python 3.11 or later, and Pillow for pictures (`pip install pillow`).
+host, you need Python 3.11 or later, plus Pillow for pictures (`pip install pillow`).
 
     python3 server/serve.py --port 8089
 
