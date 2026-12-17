@@ -3,7 +3,7 @@
 To create a PDF of a geoWrite document, using a web browser, visit your FujiNet's web server, set the printer to "Epson 80", then choose print from geoWrite's file menu. When printing is complete, return to your FujiNet's web server and click on the printer icon to retrieve the PDF.
 
 Use the following Python scripts on your Linux, macOS, or Windows PC for moving GEOS files between the PC and the Atari. They need
-Python 3.11 or later, and these repositories side by side:
+Python 3.11 or later. `md2geowrite` and `d64cvt` work on their own; the others need these repositories side by side:
 
     github.com/michaelsternberg/geos-atari    (the `big-sio` branch, its default)
     github.com/michaelsternberg/geos-fujinet

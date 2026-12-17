@@ -9,7 +9,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import md2geowrite as m  # noqa: E402
-import geosimg  # noqa: E402  (md2geowrite put geos-atari's tools on the path)
+import mkfontwidths  # noqa: E402  (it puts geos-atari's tools on the path: geosimg reads the documents back)
+import geosimg  # noqa: E402
 
 FONTS = m.Fonts()
 
@@ -57,6 +58,11 @@ def picture_doc(md, folder, narrow=False):
 
 
 class TestMd2GeoWrite(unittest.TestCase):
+    def test_font_widths_are_the_fonts(self):
+        # md2geowrite's own table (it needs neither the fonts nor geos-atari): as the fonts on the disk have them
+        self.assertEqual(m.FONT_WIDTHS, mkfontwidths.font_widths(),
+                         "the fonts changed: tools/mkfontwidths.py's table into md2geowrite.py")
+
     def test_a_geowrite_document(self):
         entry, header, kind, text, records = pages("# Title\n\nSome *text*.\n")
         self.assertEqual(kind, "VLIR")

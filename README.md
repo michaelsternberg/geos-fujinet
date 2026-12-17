@@ -121,8 +121,9 @@ has the same as the geoWrite document "PC Tools"):
 - `tools/md2geowrite.py`: a Markdown file as a geoWrite document.
 - `tools/d64cvt.py`: the GEOS files on C64 disk images (`.d64`) as `.cvt` files.
 
-geos-tnfsd and md2geowrite use geos-atari's `tools/geosimg.py`: keep a checkout of geos-atari's `big-sio` branch next
-to this one (`git clone -b big-sio https://github.com/michaelsternberg/geos-atari`), or set `GEOS_ATARI`.
+geos-tnfsd uses geos-atari's `tools/geosimg.py`: keep a checkout of geos-atari's `big-sio` branch next to this one
+(`git clone -b big-sio https://github.com/michaelsternberg/geos-atari`), or set `GEOS_ATARI`. md2geowrite and d64cvt
+work on their own.
 
 ### geos-tnfsd: share a directory on your computer as drive B
 
@@ -244,7 +245,8 @@ the server (`server/packages/atari`). Making a release: `docs/dev/release.md`.
                            for the build: mkfont.py (FujiNet Fonts), mkicon.py, mkbookfont.py and mkfixfont.py
                            (Books' and the Reader's fonts), mkvtfont.py and mkvtlang.py (the Terminal's),
                            calendar2000.py, books_fetch.py (Books' library from Project Gutenberg),
-                           books_catalog.py (a web page of the library, for choosing works)
+                           books_catalog.py (a web page of the library, for choosing works), mkfontwidths.py
+                           (md2geowrite's font widths, from the disk's fonts)
     docs/user/             tools.md (the PC tools; on the disk as "PC Tools")
     docs/dev/              terminal.md (the Terminal's design), hardware-checklist.md and cvt-install-tests.md
                            (testing on the Atari), release.md (making a release)

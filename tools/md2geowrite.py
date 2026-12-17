@@ -27,8 +27,8 @@ The document is geoWrite 2.1's ("Write Image V2.0"): a VLIR file, a record a pag
 its escapes: $10 a picture (its width in bytes, height, record: 64-126; the record its width, height, bitmap
 and colours, compacted), $11 a ruler (margins, tabs, paragraph indent, alignment), $17 a font (ID and size, style), $0D a
 paragraph's end, $0C a page's end and $00 the document's. The tool lays out the lines with the fonts' own widths
-(geos-atari's ramdisk/cvt-320k fonts and platforms/atari/cvt/COMMODOR.CVT, the ones on GEOS_FUJINET_130XE.ATR) to put
-the page breaks where geoWrite would. A code block's line longer than 57 characters wraps.
+(FONT_WIDTHS: University, California, Roma and Commodore's, the fonts on GEOS_FUJINET_130XE.ATR, from
+tools/mkfontwidths.py) to put the page breaks where geoWrite would. A code block's line longer than 57 characters wraps.
 """
 
 import argparse
@@ -38,14 +38,6 @@ import sys
 import time
 import unicodedata
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-GEOS_ATARI = os.path.abspath(os.environ.get("GEOS_ATARI", os.path.join(HERE, "..", "..", "geos-atari")))
-sys.path.insert(0, os.path.join(GEOS_ATARI, "tools"))
-import geosimg  # noqa: E402
-
-FONT_DIR = os.path.join(GEOS_ATARI, "ramdisk", "cvt-320k")
-COMMODORE_CVT = os.path.join(HERE, "..", "platforms", "atari", "cvt", "COMMODOR.CVT")
-FONT_FILES = {1: "UNIVERSI.CVT", 2: "CALIFORN.CVT", 3: "ROMA.CVT", 26: COMMODORE_CVT}
 UNIVERSITY, CALIFORNIA, ROMA, COMMODORE = 1, 2, 3, 26
 
 BOLD, ITALIC, UNDERLINE = 0x40, 0x10, 0x80
@@ -79,18 +71,46 @@ PICTURES = range(64, 127)   # the pictures' records
 
 # --- fonts ---
 
+# (font ID, size): the widths of characters 32-127, tools/mkfontwidths.py's (test_md2geowrite checks them)
+FONT_WIDTHS = {
+    (1, 6): bytes.fromhex("030204060406060203030604030402050403040404040404040402030304030405050504050404050502030504060505"
+                           "050505040405060604040403060304070304040304040304040203040206040404040304030404060404040402040507"),
+    (1, 10): bytes.fromhex("040204080609080204040606030502050603060607060606060602030406040608060606060505060602060605080606"
+                            "060606060606060a0606060305030407020505050505050505030405030805050505050504050608060505040204060a"),
+    (1, 12): bytes.fromhex("040204080608090204040706030602060703070708070707070702030506050709080707070606070702070706080707"
+                            "070707070807080a0606060306030408020606060606050606030406030a0606060606060506060a060606040204070a"),
+    (1, 14): bytes.fromhex("04020508060a0a020404080803070206080308080808080808080203050805070b0a08080807070908020808070a0909"
+                            "0809090808090a0c0808080406040609020708070808050807030408030c0708080807070607080a080807040204080c"),
+    (1, 18): bytes.fromhex("0602050b080b0d020505090a030902070a040a0a0b0a0a0a0a090203060906090d0c0a0a0a08080a0a02090a080d0a0b"
+                            "0a0c0b0a0b0a0c100a0a09040804060c020808080808080808030608030e08080808080807080a0e080a08050205090f"),
+    (1, 24): bytes.fromhex("0702060f0a0f100206060f0a040b020a0d040d0d0f0d0d0d0d0d0204080b080c10100d0d0d0b0b0d0d020d0e0b100d0e"
+                            "0c0e0d0d0e0d0e140c0c0b050a050710020b0b0b0b0b090b0b04070a04120b0b0b0b0a0b090b0c120b0c0b0602060d14"),
+    (2, 10): bytes.fromhex("03030407060807030404040603040304060306060606060606060303050505060a090708080707080803060706090808"
+                            "070907070708090b07080703040304060306060506060506050203050208050606060405040506080606050403040500"),
+    (2, 12): bytes.fromhex("03020407060a08030404040604050305070407070807070707070303060607070b0908090908080909030708070b090a"
+                            "080a08080908090b090909030403040703070605060604060602030602080606060604050406060a070605050205050a"),
+    (2, 14): bytes.fromhex("03020408060909030404060803050204060407070807070707070203070707070c0a08090908080909020609070a0909"
+                            "080909080809080e0a0a080304030608020807060707050707020306020c0707070705060407060a060807040204070e"),
+    (2, 18): bytes.fromhex("0503040b0a0f0d03050506090306030609060909090909090909030309080908110b0b0c0c0a0a0c0a03080d080e0b0e"
+                            "0a0e0b0b0b0b0b100c0b0b050605070a05080a090a09070a09030509030d090a0a0a07080709090d0909080703070711"),
+    (3, 9): bytes.fromhex("0302040606080803040405060204020405040505050505050505020205060504080806070706060708040507060a0807"
+                           "060707050608080b0808060304040305030406040504040506030307040806050505040405050609060605040204040b"),
+    (3, 12): bytes.fromhex("0402040606090a030404060603050204060606060606060606060303060506050b0a08080908080909050509070b0a09"
+                            "0809090708090a0d0909080404040607030606050606040706030407040a0705060605060507060a070706060206050d"),
+    (3, 18): bytes.fromhex("0503070b080e0d030505080904050306090808080908090809090304090909070f0e0b0d0c0a0a0d0c05070c0b0f0c0d"
+                            "090d0b090b0c0d130d0d0b050605070903080908090807090b050509050f0a0909090706070a0a0e0909080802080713"),
+    (3, 24): bytes.fromhex("0704070c0c1211040707090b040703080b090b0a0b0b0b0b0b0b03040c0a0c0913120f0f100e0d1112070a100e151111"
+                            "0e11100c0f11121813110e060806070c040a0b0a0b0a080c0c05050c05130c0b0b0b0709080c0c120c0c090903090718"),
+    (26, 10): bytes.fromhex("080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808"
+                             "080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808"),
+}
+
+
 class Fonts:
     """The GEOS fonts' widths: width(text, (id, size), style)."""
 
-    def __init__(self, folder=FONT_DIR):
-        self.widths = {}
-        for fid, fn in FONT_FILES.items():
-            _, _, kind, data = geosimg.parse_cvt(open(os.path.join(folder, fn), "rb").read())
-            for size, (count, _, b) in enumerate(data[0]):
-                if count:
-                    io = b[4] | b[5] << 8
-                    idx = [b[io + 2 * j] | b[io + 2 * j + 1] << 8 for j in range(97)]
-                    self.widths[(fid, size)] = [idx[j + 1] - idx[j] for j in range(96)]
+    def __init__(self):
+        self.widths = FONT_WIDTHS
 
     def width(self, text, font, style=0):
         w = self.widths[font]
@@ -714,8 +734,7 @@ def main(argv=None):
         description=__doc__.split("\n\n", 2)[2], formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="examples:\n"
                "  tools/md2geowrite.py docs/dev/hardware-checklist.md -o ~/mygeos/checklist.cvt --name \"HW Checklist\"\n"
-               "      (in a geos-tnfsd folder: on drive B at once, open it in geoWrite and print it)\n\n"
-               "GEOS_ATARI=dir: geos-atari (default next to this checkout), for its fonts and tools/geosimg.py.")
+               "      (in a geos-tnfsd folder: on drive B at once, open it in geoWrite and print it)")
     ap.add_argument("md", help="the Markdown file")
     ap.add_argument("-o", "--out", help="the .cvt to write (default: the Markdown's name, .cvt)")
     ap.add_argument("--name", help="its GEOS name, 16 characters at most (default: the Markdown's name)")
