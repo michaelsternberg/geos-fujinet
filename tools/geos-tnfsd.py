@@ -4,8 +4,8 @@
     tools/geos-tnfsd.py DIRECTORY [--port 16384] [--name BUILD] [--tracks 126] [--read-only]
 
 A TNFS server (UDP, the protocol FujiNet's TNFS hosts speak) that serves one disk image, NAME.ATR (BUILD.ATR by
-default): a big GEOS volume (geos-atari's drv/siodrv-big-atari.s, tools/geosimg.py) holding the directory's .cvt
-files. Mounted in FujiNet's D2: it is GEOS's drive B, and its files are the directory's.
+default): a big GEOS volume (geos-atari's drv/siodrv-big-atari.s) holding the directory's .cvt files, made with
+geosimg.py next to this (a copy of geos-atari's tools/geosimg.py: the two go together, nothing else is needed). Mounted in FujiNet's D2: it is GEOS's drive B, and its files are the directory's.
 
 Both ways:
 - The directory to GEOS: whenever its .cvt files change (added, rebuilt, deleted), once they have stopped changing
@@ -64,8 +64,7 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEOS_ATARI = os.path.abspath(os.environ.get("GEOS_ATARI", os.path.join(HERE, "..", "..", "geos-atari")))
-sys.path.insert(0, os.path.join(GEOS_ATARI, "tools"))
+sys.path.insert(0, HERE)
 import geosimg  # noqa: E402
 
 # TNFS commands, results and flags (fujinet-firmware lib/TNFSlib/tnfslib.h)

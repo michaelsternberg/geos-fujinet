@@ -10,7 +10,8 @@ The commands run from geos-fujinet's directory, with geos-atari and syn-ack-wire
 ## 1. The sources
 
 - geos-fujinet: `main`, everything committed and pushed. `make test` passes.
-- geos-atari: the `big-sio` branch checked out and up to date (`git -C ../geos-atari pull`). The disk's GEOS is built from it.
+- geos-atari: the `big-sio` branch checked out and up to date (`git -C ../geos-atari pull`). The disk's GEOS is built from it,
+  and `tools/geosimg.py` is a copy of its own (`make test` fails if they differ: copy it over and commit).
 - syn-ack-wire: SYN-ACK WIRE and SYN-ACK Help built from its `main` for GEOS:
 
       make -C ../syn-ack-wire/client geos build/geos/synack-help.cvt
@@ -53,12 +54,12 @@ Then check it:
 
 ## 5. Tag and publish
 
-Write the release notes (what's new; the disk; the PC tools, with `git clone -b big-sio` for geos-atari), then:
+Write the release notes (what's new; the disk; the PC tools: geos-tnfsd needs geosimg.py beside it), then:
 
     git tag v0.2.0 && git push origin v0.2.0
     gh release create v0.2.0 --title "GEOS + FujiNet 0.2.0" --notes-file NOTES.md \
-        platforms/atari/build/GEOS_FUJINET_130XE.ATR tools/geos-tnfsd.py tools/md2geowrite.py tools/d64cvt.py \
-        docs/user/tools.md
+        platforms/atari/build/GEOS_FUJINET_130XE.ATR tools/geos-tnfsd.py tools/geosimg.py tools/md2geowrite.py \
+        tools/d64cvt.py docs/user/tools.md
 
 A fix found after publishing goes into a new release (v0.2.1) rather than moving the tag: anyone who fetched the
 tag keeps the old commit under it.

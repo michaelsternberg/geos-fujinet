@@ -9,7 +9,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import md2geowrite as m  # noqa: E402
-import mkfontwidths  # noqa: E402  (it puts geos-atari's tools on the path: geosimg reads the documents back)
+import mkfontwidths  # noqa: E402
 import geosimg  # noqa: E402
 
 FONTS = m.Fonts()

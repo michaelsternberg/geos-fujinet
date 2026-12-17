@@ -3,16 +3,15 @@
 
     tools/mkfontwidths.py
 
-University, California and Roma from geos-atari's ramdisk/cvt-320k (GEOS_ATARI=dir, default next to this checkout;
-its tools/geosimg.py reads them), Commodore from platforms/atari/cvt/COMMODOR.CVT. md2geowrite lays out its pages
-with these widths, so it needs neither the fonts nor geos-atari. test_md2geowrite.py checks the table against them.
+University, California and Roma from geos-atari's ramdisk/cvt-320k (GEOS_ATARI=dir, default next to this checkout),
+Commodore from platforms/atari/cvt/COMMODOR.CVT. md2geowrite lays out its pages with these widths, so it needs neither the fonts nor geos-atari. test_md2geowrite.py checks the table against them.
 """
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GEOS_ATARI = os.path.abspath(os.environ.get("GEOS_ATARI", os.path.join(HERE, "..", "..", "geos-atari")))
-sys.path.insert(0, os.path.join(GEOS_ATARI, "tools"))
+sys.path.insert(0, HERE)
 import geosimg  # noqa: E402
 
 FONT_DIR = os.path.join(GEOS_ATARI, "ramdisk", "cvt-320k")

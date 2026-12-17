@@ -16,7 +16,8 @@ spec = importlib.util.spec_from_file_location("geos_tnfsd", os.path.join(HERE, "
 tnfsd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tnfsd)
 geosimg = tnfsd.geosimg
-CVT = os.path.join(tnfsd.GEOS_ATARI, "ramdisk", "cvt-320k")
+GEOS_ATARI = os.path.abspath(os.environ.get("GEOS_ATARI", os.path.join(HERE, "..", "..", "geos-atari")))
+CVT = os.path.join(GEOS_ATARI, "ramdisk", "cvt-320k")
 
 
 def quiet(*_):
@@ -61,6 +62,16 @@ class Client:
         r = self.call(tnfsd.READ, struct.pack("<BH", h, n))
         assert r[0] == 0, r[0]
         return r[3:3 + struct.unpack_from("<H", r, 1)[0]]
+
+
+class GeosimgCopyTest(unittest.TestCase):
+    def test_geosimg_is_geos_atari_s(self):
+        # geos-tnfsd's geosimg.py is a copy of geos-atari's, which goes with its big SIO driver: they must not drift
+        theirs = os.path.join(GEOS_ATARI, "tools", "geosimg.py")
+        if not os.path.exists(theirs):
+            self.skipTest(f"no geos-atari at {GEOS_ATARI}")
+        self.assertEqual(read(os.path.join(HERE, "geosimg.py")), read(theirs),
+                         f"tools/geosimg.py isn't geos-atari's: cp {theirs} tools/")
 
 
 class TnfsdTest(unittest.TestCase):

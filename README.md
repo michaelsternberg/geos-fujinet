@@ -121,9 +121,8 @@ has the same as the geoWrite document "PC Tools"):
 - `tools/md2geowrite.py`: a Markdown file as a geoWrite document.
 - `tools/d64cvt.py`: the GEOS files on C64 disk images (`.d64`) as `.cvt` files.
 
-geos-tnfsd uses geos-atari's `tools/geosimg.py`: keep a checkout of geos-atari's `big-sio` branch next to this one
-(`git clone -b big-sio https://github.com/michaelsternberg/geos-atari`), or set `GEOS_ATARI`. md2geowrite and d64cvt
-work on their own.
+They need nothing else: geos-tnfsd uses `tools/geosimg.py` next to it, a copy of geos-atari's (`make test` checks
+that the two are the same).
 
 ### geos-tnfsd: share a directory on your computer as drive B
 
@@ -138,7 +137,7 @@ them): mounted in FujiNet's D2:, GEOS shows the directory as drive B. It works b
   once GEOS has stopped writing for a second and the disk is consistent (named after the GEOS file: "Letter" is
   `Letter.cvt`); a file deleted on drive B moves to `.geos-trash/` in the directory, nothing is erased. These don't
   count as the directory changing. `--read-only` turns this off (GEOS's writes fail). Python 3 only, no packages; it uses
-geos-atari's `tools/geosimg.py` (`GEOS_ATARI=dir`, default next to this checkout). It isn't the apps' server
+`tools/geosimg.py`, next to it. It isn't the apps' server
 (above): that one answers the programs, geos-tnfsd serves a directory as a disk.
 
     python3 tools/geos-tnfsd.py ~/myapp/build              # serves BUILD.ATR on UDP port 16384
@@ -241,7 +240,7 @@ the server (`server/packages/atari`). Making a release: `docs/dev/release.md`.
     server/                the server (Python's standard library, Pillow for pictures), its tests and deployment
     tools/                 for you (each script's --help): geos-tnfsd.py (a directory as drive B), md2geowrite.py
                            (a Markdown file as a geoWrite document, with its pictures), d64cvt.py (a C64 disk
-                           image's GEOS files as .cvt files)
+                           image's GEOS files as .cvt files), geosimg.py (geos-tnfsd's: a copy of geos-atari's)
                            for the build: mkfont.py (FujiNet Fonts), mkicon.py, mkbookfont.py and mkfixfont.py
                            (Books' and the Reader's fonts), mkvtfont.py and mkvtlang.py (the Terminal's),
                            calendar2000.py, books_fetch.py (Books' library from Project Gutenberg),
