@@ -266,7 +266,7 @@ Headless, for tests (geos-atari's tools/emushot.py runs atari800 and FujiNet-PC 
 
 The app runs as DESK TOP of a fresh disk; keys go into GEOS's keyboard queue (13 RETURN, 16 up, 17 down, or a
 character), clicks to a point (96,112 is YES/OK in GEOS's standard dialog box). The disk is written back, so
-`geos-atari/tools/geosimg.py check` can look at it afterwards.
+`tools/geosimg.py check` can look at it afterwards.
 
 On real hardware: put GEOS_FUJINET_130XE.ATR on the FujiNet, mount it in D1: read/write, boot; then FConfig (matches
 FujiNet's own FCONFIG; paste into geoWrite), WiFi Setup, Headlines and Weather (with a server running, and the disk

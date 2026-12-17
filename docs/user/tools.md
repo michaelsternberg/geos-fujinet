@@ -3,11 +3,8 @@
 To create a PDF of a geoWrite document, using a web browser, visit your FujiNet's web server, set the printer to "Epson 80", then choose print from geoWrite's file menu. When printing is complete, return to your FujiNet's web server and click on the printer icon to retrieve the PDF.
 
 Use the following Python scripts on your Linux, macOS, or Windows PC for moving GEOS files between the PC and the Atari. They need
-Python 3.11 or later. They are in geos-fujinet's `tools` directory (`geos-tnfsd` needs `geosimg.py` beside it),
-except `mkbigatr`, which is in geos-atari's (the `big-sio` branch, its default):
-
-    github.com/michaelsternberg/geos-fujinet
-    github.com/michaelsternberg/geos-atari
+Python 3.11 or later. They are in the `tools` directory of github.com/michaelsternberg/geos-fujinet (`geos-tnfsd`
+needs `geosimg.py` beside it), except `mkbigatr` (below).
 
 GEOS files travel as convert files (.cvt), the form used by the GEOS Store and CVT Install programs.
 
@@ -50,7 +47,8 @@ Create a geoWrite document from Markdown. Pictures need Pillow (`pip install pil
 
 ## mkbigatr: Create a fresh GEOS disk
 
-Builds an ATR that boots GEOS. Needs `dir2atr` and a GEOS build (GEOS_BIGSIO.XEX: `make bigsio` in geos-atari).
+Builds an ATR that boots GEOS. It's in the `tools` directory of github.com/michaelsternberg/geos-atari (the `big-sio`
+branch, its default), and needs `dir2atr` and a GEOS build (GEOS_BIGSIO.XEX: `make bigsio` in geos-atari).
 
     mkbigatr.py --xex GEOS_BIGSIO.XEX -o NEW.ATR
     mkbigatr.py --xex GEOS_BIGSIO.XEX -o NEW.ATR *.cvt
