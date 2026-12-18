@@ -21,8 +21,18 @@
  *     image's; or it's formatted first to the image's geometry, known from its size: single density 40x18x1,
  *     enhanced 40x26x1, double 40x18x1, double-sided double 40x18x2 (also 80 tracks single-sided: taken as two
  *     sides, the XF551's). A drive with PERCOM is told the geometry, then formats; without, single density is
- *     '!', enhanced '"' (a 1050's), double can't be had. FujiNet formats by clearing the image, its size kept;
+ *     '!', enhanced '"' (a 1050's), double can't be had. FujiNet's format only answers (no bad sectors): its image
+ *     is left as it was, its size kept;
  *   - then it's confirmed. Stop (or ESC) stops the writing.
+ *
+ * "Skip empty sectors" (under Format, only while it's ticked: on a disk not formatted first an old sector would show
+ * through; ticked to start with): after a format, a sector of the image that's all $00 isn't written, as the format
+ * left it so and checked it reads. Only when the format is seen to clear the disk, whatever the drive is (a real
+ * one, an SIO2SD, SIO2PC, an emulator's): a disk that already has the image's geometry gets a pattern in the image's
+ * last sector first, and after formatting that sector has to read back all $00 (a format that changes nothing
+ * leaves the pattern; a blank floppy's format has written every sector), else every sector is written and the
+ * finished message says so. On FujiNet's drives (an image in the drive's slot) the format changes nothing: there a
+ * note says every sector is written, in place of the checkbox.
  */
 
 #include <geos.h>
@@ -31,7 +41,7 @@
 #include "fujinet.h"
 #include "ui.h"
 
-#define VERSION "1.1"
+#define VERSION "1.2"
 
 #define DIR_HEAD ((unsigned char *)0x8200)  /* curDirHead: the directory's first block at 0, 1 */
 #define DISK_NAME (DIR_HEAD + 0x90)
@@ -56,16 +66,17 @@ static struct window win = { 22, 190, 8, 311 };
 #define TGT_R 152
 #define DISK_Y 106
 #define FMT_Y 128
-#define BTN_T 141                           /* Close and Export */
+#define SKIP_Y 142                          /* Skip empty sectors, under Format, its box under Format's */
+#define BTN_T 155                           /* Close and Export */
 #define BTN_B (BTN_T + 14)
 #define CLOSE_L 176
 #define CLOSE_R 231
 #define EXPORT_L 240
 #define EXPORT_R 295
-#define BAR_T 167                           /* the progress bar */
-#define BAR_B 175
+#define BAR_T (BTN_T + 3)                   /* the progress bar, left of the buttons; its "sector n of m" on DISK_Y */
+#define BAR_B (BAR_T + 8)
 #define BAR_L 20
-#define BAR_R 200
+#define BAR_R 160
 
 /* the image */
 static char name[17];                       /* its GEOS name, "" none */
@@ -79,10 +90,16 @@ static unsigned long size;                  /* its data, after the header */
 /* the target */
 static unsigned char target = 3;            /* D2: to D4: */
 static unsigned char format_it;
+static unsigned char skip_empty = 1;        /* (only when formatting) */
+static unsigned skipped;                    /* empty sectors not written */
+static unsigned char not_empty;             /* the format didn't clear the disk: every sector written */
+static unsigned char marked;                /* the pattern written to the image's last sector, before formatting */
 static unsigned char answered;              /* the drive answered its status */
 static unsigned char has_percom;            /* and PERCOM's configuration */
 static unsigned char disk_dd, disk_ok;      /* 256-byte sectors; sector 1 read (a formatted disk is in) */
 static unsigned char is_geos;               /* GEOS's drive B, or a GEOS disk */
+static unsigned char on_fujinet;            /* FujiNet's (an image in its slot): its format changes nothing */
+static fn_drive slots[FN_DRIVES];
 static unsigned disk_sectors;
 static unsigned char status[4], percom[12];
 
@@ -154,12 +171,24 @@ static void box(unsigned char y, unsigned left, unsigned right, const char *text
     FrameRectangle(0xff);
 }
 
+/* greyed: the area's pixels thinned to a checkerboard (GEOS has no grey), whole bytes */
+static void thin(unsigned char top, unsigned char bot, unsigned left, unsigned right)
+{
+    unsigned char y, x;
+    unsigned char *p;
+
+    for (y = top; y <= bot; ++y) {
+        p = SCREEN + y * 40u;
+        for (x = left >> 3; x <= right >> 3; ++x)
+            p[x] &= y & 1 ? 0xaa : 0x55;
+    }
+}
+
 /* a button as GEOS draws its own, 15 lines from top: a frame, a shadow right and below, the label bold in the
    middle; greyed, its pixels thinned to a checkerboard (GEOS has no grey) */
 static void button(unsigned char top, unsigned left, unsigned right, const char *label, unsigned char grey)
 {
-    unsigned char y, x, bot = top + 14;
-    unsigned char *p;
+    unsigned char bot = top + 14;
 
     blank(top, bot + 1, left, right + 1);
     ui_rect(top, bot - 1, left, right - 1);
@@ -170,11 +199,7 @@ static void button(unsigned char top, unsigned left, unsigned right, const char 
     PutString((char *)label, top + 10, left + (right - left - ui_width(label)) / 2);
     PutString(CPLAINTEXT, 0, 0);
     if (grey)
-        for (y = top; y <= bot; ++y) {
-            p = SCREEN + y * 40u;
-            for (x = left >> 3; x <= right >> 3; ++x)
-                p[x] &= y & 1 ? 0xaa : 0x55;
-        }
+        thin(top, bot, left, right);
 }
 
 /* the small arrow at a choice box's right: it goes round when clicked */
@@ -200,6 +225,20 @@ static void drawSource(void)
         strcpy(line, "Browse... for a disk image (.ATR)");
     }
     ui_text(line, INFO_Y, BOX_X);
+}
+
+#define SKIP_TEXT "Skip empty sectors"
+
+/* Skip empty sectors is offered: formatting, not on FujiNet */
+static unsigned char can_skip(void)
+{
+    return format_it && !on_fujinet;
+}
+
+/* the right end of Skip empty sectors (its box and text) */
+static unsigned skip_right(void)
+{
+    return LABEL_X + 12 + ui_width(SKIP_TEXT);
 }
 
 static void drawTarget(void)
@@ -229,6 +268,13 @@ static void drawTarget(void)
     strcpy(line, "Format D2:");
     line[8] += target - 2;
     ui_text(line, FMT_Y, LABEL_X + 12);
+    blank(SKIP_Y - 8, SKIP_Y + 2, LABEL_X, win.right - 4);    /* (nothing without Format) */
+    if (can_skip()) {
+        ui_checkbox(SKIP_Y - 7, LABEL_X, skip_empty);
+        ui_text(SKIP_TEXT, SKIP_Y, LABEL_X + 12);
+    } else if (format_it) {
+        ui_text("FujiNet drive: every sector written", SKIP_Y, LABEL_X + 12);
+    }
 }
 
 static void drawButtons(void)
@@ -241,7 +287,7 @@ static void bar(unsigned done)
 {
     unsigned x;
 
-    blank(BAR_T - 1, BAR_B + 2, BAR_L, win.right - 4);
+    blank(BAR_T - 1, BAR_B + 1, BAR_L, BAR_R + 1);
     if (!writing)
         return;
     ui_rect(BAR_T, BAR_B, BAR_L, BAR_R);
@@ -252,11 +298,12 @@ static void bar(unsigned done)
         ui_rect(BAR_T, BAR_B, BAR_L, x);
         Rectangle();
     }
-    strcpy(line, "sector ");
+    strcpy(line, "Writing sector ");
     cat_num(done);
     strcat(line, " of ");
     cat_num(sectors);
-    ui_text(line, BAR_B, BAR_R + 8);
+    blank(DISK_Y - 8, DISK_Y + 2, BOX_X, win.right - 4);
+    ui_text(line, DISK_Y, BOX_X);
 }
 
 static void show(void)
@@ -291,7 +338,7 @@ static unsigned char read_sector(unsigned n, unsigned len)
 static void probe(void)
 {
     dev = 0x30 + target;
-    answered = has_percom = disk_ok = is_geos = 0;
+    answered = has_percom = disk_ok = is_geos = on_fujinet = 0;
     if (target == 2 && DRIVE_TYPE[1])       /* (GEOS's drive B: not asked) */
         return;
     strcpy(line, "asking D2:...");
@@ -301,6 +348,7 @@ static void probe(void)
     if (sio('S', FN_READ, status, 4, 0, 5) != FN_OK)
         return;
     answered = 1;
+    on_fujinet = fn_long_frames() && fn_get_drives(slots) == FN_OK && slots[target - 1].host != FN_NO_HOST;
     disk_dd = (status[0] & 0x20) != 0;
     if (sio('N', FN_READ, percom, 12, 0, 5) == FN_OK) {     /* (PERCOM: FujiNet, an XF551, an upgraded 1050) */
         has_percom = 1;
@@ -553,6 +601,45 @@ static char *dn(void)
     return d;
 }
 
+/* sec's first n bytes all $00: 1 yes (n 0: 256) */
+static unsigned char empty(unsigned char n)
+{
+    unsigned char k = 0;
+
+    do {
+        if (sec[k])
+            return 0;
+    } while (++k != n);
+    return 1;
+}
+
+/* the image's last sector's length on the wire (0: 256) */
+static unsigned char last_len(void)
+{
+    return dd && sectors > 3 ? 0 : 128;
+}
+
+/* before formatting: a pattern in the image's last sector, when the disk already has the image's geometry (a
+   format that changes nothing would leave it); 1 written */
+static unsigned char mark(void)
+{
+    unsigned char len = last_len();
+
+    if (!disk_ok || disk_dd != dd || disk_sectors < sectors)
+        return 0;
+    memset(sec, 0xa5, 256);
+    return sio('W', FN_WRITE, sec, len ? len : 256, sectors, 10) == FN_OK;
+}
+
+/* after formatting: the format cleared the disk (the image's last sector reads back all $00), so an empty sector
+   needn't be written */
+static unsigned char cleared(void)
+{
+    unsigned char len = last_len();
+
+    return read_sector(sectors, len ? len : 256) && empty(len);
+}
+
 /* formatted to the image's geometry: 1 done */
 static unsigned char format_disk(void)
 {
@@ -582,10 +669,12 @@ static unsigned char format_disk(void)
     strcat(line, dn());
     strcat(line, "...");
     ui_text(line, DISK_Y, BOX_X);
+    if (can_skip() && skip_empty)           /* (so that a format that changes nothing shows) */
+        marked = mark();
     if (sio(cmd, FN_READ, sec, dd ? 256 : 128, 0, 120) != FN_OK) {
         strcpy(line, dn());
         strcat(line, " couldn't be formatted.");
-        problem(line, "Nothing was written.");
+        problem(line, marked ? "Only its last sector was written." : "Nothing was written.");
         return 0;
     }
     return 1;
@@ -617,11 +706,14 @@ static unsigned char fits(void)
     return 1;
 }
 
-static void write_image(void)
+/* skip: an empty sector isn't written (the disk just formatted, $00) */
+static void write_image(unsigned char skip)
 {
     unsigned n;
     unsigned char len;
+    char *m;
 
+    skipped = 0;
     rewind_image();
     take(sec, 16);                          /* (the header) */
     for (n = 1; n <= sectors; ++n) {
@@ -635,6 +727,10 @@ static void write_image(void)
         if (!take(sec, dd && n <= 3 && !packed ? 256 : len ? len : 256)) {
             problem("The image file couldn't be read", "(or it ends too early).");
             return;
+        }
+        if (skip && empty(len)) {
+            ++skipped;
+            continue;
         }
         if (sio('W', FN_WRITE, sec, len ? len : 256, n, 10) != FN_OK) {
             strcpy(line, "Sector ");
@@ -656,14 +752,29 @@ static void write_image(void)
     strcat(line, name);
     strcat(line, " to ");
     strcat(line, dn());
-    if (padded) {                           /* ("(3 $1A bytes at its end, cut by XMODEM, put back)") */
-        strcpy((char *)sec, "(");
-        strcat((char *)sec, utoa(padded, num, 10));
-        strcat((char *)sec, " $1A bytes at its end, cut by XMODEM, put back)");
-        ui_message(line, (char *)sec);
-    } else {
-        ui_message(line, "");
+    /* the second line, in brackets, short enough for GEOS's dialog box (about 37 characters): "707 empty sectors
+       skipped", or that the format didn't clear the disk; the $1A bytes put back ("3 $1A bytes XMODEM cut, put back") */
+    m = (char *)sec + 1;
+    *m = 0;
+    if (not_empty) {
+        strcpy(m, padded ? "not cleared" : "format didn't clear: all written");
+    } else if (skipped) {
+        strcpy(m, utoa(skipped, num, 10));
+        strcat(m, padded ? " empty skipped" : " empty sectors skipped");
     }
+    if (padded) {
+        if (*m)
+            strcat(m, "; ");
+        strcat(m, utoa(padded, num, 10));
+        strcat(m, skipped || not_empty ? " $1A put back" : " $1A bytes XMODEM cut, put back");
+    }
+    if (*m) {
+        sec[0] = '(';
+        strcat(m, ")");
+    } else {
+        sec[0] = 0;
+    }
+    ui_message(line, (char *)sec);
 }
 
 static void export(void)
@@ -701,6 +812,7 @@ static void export(void)
         return;
     writing = 1;
     drawButtons();
+    marked = 0;
     if (format_it) {
         if (!format_disk())
             goto done;
@@ -709,7 +821,8 @@ static void export(void)
         if (!fits())
             goto done;
     }
-    write_image();
+    not_empty = can_skip() && skip_empty && !cleared();
+    write_image(can_skip() && skip_empty && !not_empty);
 done:
     writing = 0;
     probe();
@@ -739,6 +852,9 @@ static void click(void)
         drawTarget();
     } else if (in(FMT_Y - 8, FMT_Y + 2, LABEL_X, LABEL_X + 70)) {
         format_it ^= 1;
+        drawTarget();
+    } else if (can_skip() && in(SKIP_Y - 8, SKIP_Y + 2, LABEL_X, skip_right())) {
+        skip_empty ^= 1;
         drawTarget();
     } else if (in(BTN_T, BTN_B, CLOSE_L, CLOSE_R)) {
         EnterDeskTop();

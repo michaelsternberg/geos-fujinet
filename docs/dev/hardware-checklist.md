@@ -44,6 +44,12 @@ double-sided double density. On a FujiNet D2: first, then a real drive if there 
 ## 3. ATR Export
 - [ ] Export a single-density and a double-density image to D2: (with "Format D2:"); boot it or read it in DOS
 - [ ] Export to a real drive in D3: or D4:, if there is one
+- [ ] On a real drive, a mostly empty image with "Format" and "Skip empty sectors": the message says how many were
+      skipped, and the disk boots / reads the same; time it, and the same image with Skip unticked
+- [ ] "Skip empty sectors" shows only while Format is ticked; on a FujiNet drive a note says every sector is
+      written in its place
+- [ ] On another virtual drive (SIO2SD, SIO2PC, RespeQt), if there is one: with Format and Skip, the message says
+      how many were skipped, or "format didn't clear: all written"; either way the disk reads the same as the image
 - [ ] D2: while it's GEOS's drive B is refused; D1: is never offered
 
 ## 4. ATR Import
